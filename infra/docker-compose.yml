@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hasp-postgres
+    environment:
+      POSTGRES_USER: hasp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hasp_dev}
+      POSTGRES_DB: hasp
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hasp"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      hasp-net:
+        ipv4_address: 172.28.0.5
+
+  fnn-hub:
+    build:
+      context: ./fnn
+      args:
+        FNN_VERSION: ${FNN_VERSION:-v0.11.0-rc2}
+    image: hasp-fnn:v0.11.0-rc2
+    container_name: hasp-fnn-hub
+    environment:
+      FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD:-hasp-dev-testnet}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "127.0.0.1:8227:8227"
+      - "8228:8228"
+    volumes:
+      - ./data/hub:/fiber
+      - ./configs/hub.yml:/etc/fnn/config.yml:ro
+    networks:
+      hasp-net:
+        ipv4_address: 172.28.0.10
+
+  fnn-organiser:
+    build:
+      context: ./fnn
+      args:
+        FNN_VERSION: ${FNN_VERSION:-v0.11.0-rc2}
+    image: hasp-fnn:v0.11.0-rc2
+    container_name: hasp-fnn-organiser
+    environment:
+      FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD:-hasp-dev-testnet}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "127.0.0.1:8327:8227"
+      - "8328:8228"
+    volumes:
+      - ./data/organiser:/fiber
+      - ./configs/organiser.yml:/etc/fnn/config.yml:ro
+    networks:
+      hasp-net:
+        ipv4_address: 172.28.0.11
+
+  fnn-attendee:
+    build:
+      context: ./fnn
+      args:
+        FNN_VERSION: ${FNN_VERSION:-v0.11.0-rc2}
+    image: hasp-fnn:v0.11.0-rc2
+    container_name: hasp-fnn-attendee
+    environment:
+      FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD:-hasp-dev-testnet}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "127.0.0.1:8427:8227"
+      - "8428:8228"
+    volumes:
+      - ./data/attendee:/fiber
+      - ./configs/attendee.yml:/etc/fnn/config.yml:ro
+    networks:
+      hasp-net:
+        ipv4_address: 172.28.0.12
+
+networks:
+  hasp-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
