@@ -1,0 +1,30 @@
+{
+  "ranAt": "2026-12-04T22:59:45.299Z",
+  "scenarioA": {
+    "commitmentId": "1e9f8e76-402b-4644-9fbc-cde6f8227d96",
+    "finalState": "RELEASED",
+    "lockMs": 233,
+    "releaseMs": 4,
+    "auditTransitions": [
+      "REGISTERED->INVITED_TO_LOCK",
+      "INVITED_TO_LOCK->LOCK_PENDING",
+      "LOCK_PENDING->LOCKED",
+      "LOCKED->CHECKED_IN",
+      "CHECKED_IN->RELEASING",
+      "RELEASING->RELEASED"
+    ]
+  },
+  "scenarioB": {
+    "commitmentId": "5fc2088f-1f94-4ba7-ba00-97604f842270",
+    "finalState": "FORFEITED",
+    "settleMs": 197,
+    "auditTransitions": [
+      "REGISTERED->INVITED_TO_LOCK",
+      "INVITED_TO_LOCK->LOCK_PENDING",
+      "LOCK_PENDING->LOCKED",
+      "LOCKED->NO_SHOW",
+      "NO_SHOW->SETTLING",
+      "SETTLING->FORFEITED"
+    ]
+  }
+}
