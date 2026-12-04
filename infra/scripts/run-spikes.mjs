@@ -41,15 +41,20 @@ function channelStateName(ch) {
   return typeof ch.state === 'string' ? ch.state : ch.state?.state_name ?? 'UNKNOWN';
 }
 
+function isChannelReady(ch) {
+  const name = channelStateName(ch).toLowerCase();
+  return name === 'channelready' || name === 'channel_ready';
+}
+
 async function waitForChannelReady(client, peerPubkey, timeoutMs = 180_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const res = await client.listChannels({ pubkey: peerPubkey });
-    const ready = res.channels.find((c) => channelStateName(c) === 'CHANNEL_READY');
+    const ready = res.channels.find((c) => isChannelReady(c));
     if (ready) return ready;
     await sleep(3000);
   }
-  throw new Error(`Timed out waiting for CHANNEL_READY with peer ${peerPubkey}`);
+  throw new Error(`Timed out waiting for ChannelReady with peer ${peerPubkey}`);
 }
 
 async function waitForInvoiceStatus(client, paymentHash, targetStatuses, timeoutMs = 30_000) {
@@ -110,32 +115,40 @@ async function cmdOpenChannels(amountCkbStr = '250') {
 
   // 1. attendee -> hub
   const attChannels = await attendee.listChannels({ pubkey: hubInfo.pubkey });
-  if (!attChannels.channels.some((c) => channelStateName(c) === 'CHANNEL_READY')) {
-    console.log(`Opening channel attendee -> hub (${amountCkbStr} CKB)...`);
-    await attendee.openChannel({
-      pubkey: hubInfo.pubkey,
-      funding_amount: fundingHex,
-      public: true,
-    });
+  if (!attChannels.channels.some((c) => isChannelReady(c))) {
+    if (attChannels.channels.length === 0) {
+      console.log(`Opening channel attendee -> hub (${amountCkbStr} CKB)...`);
+      await attendee.openChannel({
+        pubkey: hubInfo.pubkey,
+        funding_amount: fundingHex,
+        public: true,
+      });
+    } else {
+      console.log('Channel attendee -> hub already pending, waiting for ChannelReady...');
+    }
     await waitForChannelReady(attendee, hubInfo.pubkey);
-    console.log('Channel attendee <-> hub is CHANNEL_READY!');
+    console.log('Channel attendee <-> hub is ChannelReady!');
   } else {
-    console.log('Channel attendee <-> hub already CHANNEL_READY.');
+    console.log('Channel attendee <-> hub already ChannelReady.');
   }
 
   // 2. hub -> organiser
   const hubChannels = await hub.listChannels({ pubkey: orgInfo.pubkey });
-  if (!hubChannels.channels.some((c) => channelStateName(c) === 'CHANNEL_READY')) {
-    console.log(`Opening channel hub -> organiser (${amountCkbStr} CKB)...`);
-    await hub.openChannel({
-      pubkey: orgInfo.pubkey,
-      funding_amount: fundingHex,
-      public: true,
-    });
+  if (!hubChannels.channels.some((c) => isChannelReady(c))) {
+    if (hubChannels.channels.length === 0) {
+      console.log(`Opening channel hub -> organiser (${amountCkbStr} CKB)...`);
+      await hub.openChannel({
+        pubkey: orgInfo.pubkey,
+        funding_amount: fundingHex,
+        public: true,
+      });
+    } else {
+      console.log('Channel hub -> organiser already pending, waiting for ChannelReady...');
+    }
     await waitForChannelReady(hub, orgInfo.pubkey);
-    console.log('Channel hub <-> organiser is CHANNEL_READY!');
+    console.log('Channel hub <-> organiser is ChannelReady!');
   } else {
-    console.log('Channel hub <-> organiser already CHANNEL_READY.');
+    console.log('Channel hub <-> organiser already ChannelReady.');
   }
 
   console.log('Topology ready:', {
@@ -157,10 +170,11 @@ async function cmdS1() {
     currency: 'Fibt',
     description: 'S1 1-hop plain payment',
     payment_preimage: `0x${preimage1.toString('hex')}`,
+    hash_algorithm: 'sha256',
     allow_mpp: false,
   });
   await attendee.sendPayment({ invoice: inv1.invoice_address });
-  const pay1 = await waitForPaymentTerminal(attendee, hash1);
+  const pay1 = await waitForPaymentTerminal(attendee, inv1.invoice.data.payment_hash);
   console.log('S1 1-hop payment:', { status: pay1.status, fee: pay1.fee, error: pay1.failed_error });
 
   // 2-hop plain payment: attendee -> hub -> organiser (wait briefly for gossip sync if just opened)
@@ -171,10 +185,11 @@ async function cmdS1() {
     currency: 'Fibt',
     description: 'S1 2-hop plain payment',
     payment_preimage: `0x${preimage2.toString('hex')}`,
+    hash_algorithm: 'sha256',
     allow_mpp: false,
   });
   await attendee.sendPayment({ invoice: inv2.invoice_address });
-  const pay2 = await waitForPaymentTerminal(attendee, hash2);
+  const pay2 = await waitForPaymentTerminal(attendee, inv2.invoice.data.payment_hash);
   console.log('S1 2-hop payment:', { status: pay2.status, fee: pay2.fee, error: pay2.failed_error });
 }
 
@@ -196,6 +211,7 @@ async function runCancelBatch(label, payer, payee, count) {
       currency: 'Fibt',
       description: `S2 ${label} #${i + 1}`,
       payment_hash: paymentHash,
+      hash_algorithm: 'sha256',
       final_expiry_delta: toHex(16 * 3600 * 1000),
       allow_mpp: false,
     });
@@ -260,6 +276,7 @@ async function cmdS3Probe() {
         currency: 'Fibt',
         description: `S3 probe ${h}h`,
         payment_hash: hash,
+        hash_algorithm: 'sha256',
         final_expiry_delta: toHex(ms),
         allow_mpp: false,
       });
@@ -289,6 +306,7 @@ async function cmdS3StartLong() {
       currency: 'Fibt',
       description: `S3 long hold ${t.label}`,
       payment_hash: paymentHash,
+      hash_algorithm: 'sha256',
       final_expiry_delta: toHex(t.ms),
       expiry: toHex(Number(t.ms / 1000n)),
       allow_mpp: false,
@@ -307,6 +325,54 @@ async function cmdS3StartLong() {
   await mkdir(dirname(outPath), { recursive: true });
   await writeFile(outPath, JSON.stringify(started, null, 2));
   console.log('Started S3 long holds:', started);
+}
+
+async function cmdS3SendProbe() {
+  const durationsHours = [24, 36, 48, 72, 24 * 7, 24 * 14];
+  const results = [];
+  for (const h of durationsHours) {
+    const ms = BigInt(h) * 3600n * 1000n;
+    const hash = sha256Hex(randomBytes(32));
+    try {
+      const inv = await organiser.newInvoice({
+        amount: toHex(ckbToShannons('1')),
+        currency: 'Fibt',
+        description: `S3 send probe ${h}h`,
+        payment_hash: hash,
+        hash_algorithm: 'sha256',
+        final_expiry_delta: toHex(ms),
+        allow_mpp: false,
+      });
+      await attendee.sendPayment({ invoice: inv.invoice_address });
+      const rec = await waitForInvoiceStatus(organiser, hash, ['Received'], 10_000);
+      await organiser.cancelInvoice({ payment_hash: hash });
+      results.push({ hours: h, defaultSendAccepted: true, status: rec.status });
+    } catch (err) {
+      results.push({
+        hours: h,
+        defaultSendAccepted: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  console.table(results);
+}
+
+async function cmdS8Payout() {
+  // Test payout from organiser -> hub -> attendee (reverse direction)
+  const preimage = randomBytes(32);
+  const amount = toHex(ckbToShannons('1'));
+  const inv = await attendee.newInvoice({
+    amount,
+    currency: 'Fibt',
+    description: 'S8 organiser payout test',
+    payment_preimage: `0x${preimage.toString('hex')}`,
+    hash_algorithm: 'sha256',
+    allow_mpp: false,
+  });
+  await organiser.sendPayment({ invoice: inv.invoice_address });
+  const pay = await waitForPaymentTerminal(organiser, inv.invoice.data.payment_hash);
+  console.log('S8 organiser->attendee payout:', { status: pay.status, fee: pay.fee, error: pay.failed_error });
 }
 
 const cmd = process.argv[2];
@@ -329,7 +395,13 @@ switch (cmd) {
   case 's3-long':
     await cmdS3StartLong();
     break;
+  case 's3-send':
+    await cmdS3SendProbe();
+    break;
+  case 's8-payout':
+    await cmdS8Payout();
+    break;
   default:
-    console.error('Usage: node infra/scripts/run-spikes.mjs <connect|open-channels|s1|s2|s3-probe|s3-long>');
+    console.error('Usage: node infra/scripts/run-spikes.mjs <connect|open-channels|s1|s2|s3-probe|s3-long|s3-send|s8-payout>');
     process.exit(1);
 }

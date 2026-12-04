@@ -89,11 +89,14 @@ export interface AcceptChannelResult {
 export interface Channel {
   channel_id: HexString;
   is_public: boolean;
+  is_acceptor?: boolean;
   is_one_way: boolean;
   channel_outpoint?: string | null;
-  peer_id: string;
+  pubkey?: string;
+  peer_id?: string;
+  channel_features?: string;
   funding_udt_type_script?: Script | null;
-  state: { state_name: string; state_flags?: string[] } | string;
+  state: { state_name: string; state_flags?: string[] | string } | string;
   local_balance: HexString;
   offered_tlc_balance: HexString;
   remote_balance: HexString;
