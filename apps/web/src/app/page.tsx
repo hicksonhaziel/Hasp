@@ -98,6 +98,12 @@ export default function HomePage() {
         >
           Browser WASM Node (S4)
         </Link>
+        <Link
+          href="/ui"
+          className="rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-medium text-zinc-900 hover:bg-zinc-50"
+        >
+          Design System
+        </Link>
       </div>
 
       {error && (

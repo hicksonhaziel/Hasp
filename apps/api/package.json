@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@fastify/cors": "10.0.1",
+    "@fastify/swagger": "9.9.5",
     "@hasp/db": "workspace:*",
     "@hasp/engine": "workspace:*",
     "@hasp/fiber-client": "workspace:*",

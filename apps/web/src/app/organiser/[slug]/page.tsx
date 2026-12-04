@@ -133,9 +133,9 @@ export default function OrganiserConsolePage() {
                 <div className="font-medium text-zinc-900">{a.attendee_name}</div>
                 <div className="text-xs text-zinc-500">
                   {a.attendee_email} ·{' '}
-                  <Link href={`/commitments/${a.commitment_id}`} className="underline">
+                  <a href={`/commitments/${a.commitment_id}`} className="underline">
                     Ticket
-                  </Link>
+                  </a>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -146,22 +146,22 @@ export default function OrganiserConsolePage() {
                   <span className="text-xs text-emerald-700">{a.release_latency_ms} ms</span>
                 )}
                 {a.commitment_state === 'LOCKED' && (
-                  <>
-                    <button
-                      onClick={() => handleManualCheckin(a.commitment_id)}
-                      disabled={busyId === a.commitment_id}
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                    >
-                      Manual Check-in
-                    </button>
-                    <button
-                      onClick={() => handleForfeit(a.commitment_id)}
-                      disabled={busyId === a.commitment_id}
-                      className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 disabled:opacity-50"
-                    >
-                      Settle Forfeit
-                    </button>
-                  </>
+                  <button
+                    onClick={() => handleManualCheckin(a.commitment_id)}
+                    disabled={busyId === a.commitment_id}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  >
+                    Manual Check-in
+                  </button>
+                )}
+                {(a.commitment_state === 'LOCKED' || a.commitment_state === 'NO_SHOW') && (
+                  <button
+                    onClick={() => handleForfeit(a.commitment_id)}
+                    disabled={busyId === a.commitment_id}
+                    className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 disabled:opacity-50"
+                  >
+                    Settle Forfeit
+                  </button>
                 )}
               </div>
             </div>

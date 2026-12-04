@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import swagger from '@fastify/swagger';
 import type { DbPool } from '@hasp/db';
 import { z } from 'zod';
 import { ckbToShannons, type FiberClient } from '@hasp/fiber-client';
@@ -51,12 +52,24 @@ export interface ServerDeps {
   config: ApiConfig;
 }
 
-export function buildServer(deps: ServerDeps): {
+export async function buildServer(deps: ServerDeps): Promise<{
   app: FastifyInstance;
   service: CommitmentService;
-} {
+}> {
   const app = Fastify({ logger: true });
-  app.register(cors, { origin: true });
+  await app.register(cors, { origin: true });
+  await app.register(swagger, {
+    openapi: {
+      openapi: '3.0.3',
+      info: {
+        title: 'Hasp Commitment API',
+        version: '0.1.0',
+        description: 'Refundable commitment deposits built on Nervos Fiber Network hold invoices.',
+      },
+    },
+  });
+
+  app.get('/openapi.json', async () => app.swagger());
 
   const service = new CommitmentService(
     deps.pool,

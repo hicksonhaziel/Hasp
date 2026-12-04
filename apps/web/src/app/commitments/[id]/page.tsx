@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
+import { getStatusMeta } from '@hasp/ui';
 import { apiFetch, formatShannonsAsCkb } from '@/lib/api';
+import { bootBrowserFiberNode } from '@/lib/wasm-wallet';
 
 interface CommitmentBundle {
   commitment: {
@@ -42,7 +44,14 @@ export default function CommitmentPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [venueToken, setVenueToken] = useState('');
   const [showHood, setShowHood] = useState(false);
+  const [wasmStatus, setWasmStatus] = useState<'idle' | 'booting' | 'ready' | 'error'>('idle');
+  const [wasmInfo, setWasmInfo] = useState<{ pubkey: string; channelsCount: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const wasmFiberRef = useRef<{
+    sendPayment: (params: { invoice: string }) => Promise<unknown>;
+    listChannels: (params: Record<string, never>) => Promise<{ channels: unknown[] }>;
+    stop: () => Promise<void>;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -116,6 +125,48 @@ export default function CommitmentPage() {
     }
   }
 
+  async function handleStartWasmWallet() {
+    if (typeof window !== 'undefined' && !window.crossOriginIsolated) {
+      window.location.reload();
+      return;
+    }
+    setWasmStatus('booting');
+    setError(null);
+    try {
+      const { fiber, metrics } = await bootBrowserFiberNode();
+      const localHubWs = process.env.NEXT_PUBLIC_HUB_WS_ADDR ?? '/ip4/127.0.0.1/tcp/8228/ws';
+      await fiber.connectPeer({ address: localHubWs, save: false }).catch(() => undefined);
+      const chRes = await fiber.listChannels({});
+      wasmFiberRef.current = fiber;
+      setWasmInfo({ pubkey: metrics.pubkey, channelsCount: chRes.channels.length });
+      setWasmStatus('ready');
+    } catch (err) {
+      setWasmStatus('error');
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleWasmPay() {
+    if (!wasmFiberRef.current) return;
+    setBusy('wasm-pay');
+    setError(null);
+    try {
+      const invRes = await apiFetch<{ invoice: { invoice_address: string } }>(
+        `/api/commitments/${id}/lock-invoice`,
+        { method: 'POST', body: '{}' },
+      );
+      await wasmFiberRef.current.sendPayment({ invoice: invRes.invoice.invoice_address });
+      await apiFetch(`/api/commitments/${id}/sync`, { method: 'POST', body: '{}' });
+      await load();
+    } catch (err) {
+      setError(
+        `Browser wallet payment failed: ${err instanceof Error ? err.message : String(err)}. (Ensure your browser node has an open funded channel, or use Path B / Path C below.)`,
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (!data) {
     return (
       <main className="mx-auto max-w-lg px-6 py-12 text-sm text-zinc-500">
@@ -125,6 +176,7 @@ export default function CommitmentPage() {
   }
 
   const { commitment: c, invoice, auditLog } = data;
+  const statusMeta = getStatusMeta(c.state);
   const depositLabel = formatShannonsAsCkb(c.deposit_amount_shannons);
   const autoReturnDate = c.invoice_expires_at
     ? new Date(c.invoice_expires_at).toLocaleString()
@@ -155,7 +207,7 @@ export default function CommitmentPage() {
                     : 'bg-zinc-100 text-zinc-700'
             }`}
           >
-            {c.state}
+            {statusMeta.label}
           </span>
         </div>
 
@@ -166,7 +218,7 @@ export default function CommitmentPage() {
               ? `${depositLabel} locked for your spot`
               : c.state === 'FORFEITED'
                 ? `Deposit forfeited (${depositLabel})`
-                : `Confirm your seat (${depositLabel})`}
+                : `${statusMeta.headline} (${depositLabel})`}
         </h1>
 
         {c.state === 'RELEASED' && (
@@ -199,6 +251,42 @@ export default function CommitmentPage() {
                 </div>
               </div>
             )}
+
+            <div className="rounded-xl border border-zinc-200 p-4">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                  Path A: Built-in Browser Fiber Wallet (WASM)
+                </div>
+                {wasmStatus === 'ready' && (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                    Node Ready
+                  </span>
+                )}
+              </div>
+              {wasmStatus !== 'ready' ? (
+                <button
+                  onClick={handleStartWasmWallet}
+                  disabled={wasmStatus === 'booting' || busy !== null}
+                  className="mt-3 w-full rounded-xl border border-zinc-300 bg-white py-2.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-50 disabled:opacity-50"
+                >
+                  {wasmStatus === 'booting' ? 'Starting Browser WASM Node...' : 'Boot Built-in WASM Wallet'}
+                </button>
+              ) : (
+                <div className="mt-3 space-y-2 text-xs text-zinc-600">
+                  <div className="break-all font-mono text-[11px]">
+                    pubkey: {wasmInfo?.pubkey}
+                  </div>
+                  <div>Open channels: {wasmInfo?.channelsCount ?? 0}</div>
+                  <button
+                    onClick={handleWasmPay}
+                    disabled={busy !== null}
+                    className="w-full rounded-xl bg-zinc-900 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {busy === 'wasm-pay' ? 'Paying from Browser Node...' : `Lock ${depositLabel} from Browser Wallet`}
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               onClick={handleSandboxPay}

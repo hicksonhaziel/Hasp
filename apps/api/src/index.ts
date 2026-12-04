@@ -24,7 +24,7 @@ const attendeeSandboxNode = new FiberClient({
   evidenceSink,
 });
 
-const { app, service } = buildServer({
+const { app, service } = await buildServer({
   pool,
   hubNode,
   organiserNode,

@@ -320,7 +320,7 @@ export class CommitmentService {
       }
     }
 
-    if (row.state === 'LOCKED' && inv.status === 'Expired') {
+    if ((row.state === 'LOCKED' || row.state === 'NO_SHOW') && inv.status === 'Expired') {
       return (
         await this.applyTransition(commitmentId, {
           action: 'HOLD_EXPIRED',
@@ -462,28 +462,58 @@ export class CommitmentService {
       nowMs: Date.now(),
     });
 
-    const latest = await this.pool.query<{ payment_hash: string; state: CommitmentState }>(
-      'SELECT payment_hash, state FROM commitments WHERE id = $1',
-      [params.commitmentId],
+    const release = await this.releaseHoldOnNode(
+      params.commitmentId,
+      `confirm-release:${params.commitmentId}`,
+    );
+
+    return {
+      commitmentId: params.commitmentId,
+      ...release,
+    };
+  }
+
+  /** Shared helper to cancel a Fiber hold invoice (with ENG-07 fallback if enabled) and transition to RELEASED. */
+  private async releaseHoldOnNode(
+    commitmentId: string,
+    idempotencyPrefix: string,
+  ): Promise<{ invoiceStatus: string; releaseLatencyMs: number; refundFallbackUsed: boolean }> {
+    const latest = await this.pool.query<{ payment_hash: string }>(
+      'SELECT payment_hash FROM commitments WHERE id = $1',
+      [commitmentId],
     );
     const paymentHash = latest.rows[0]?.payment_hash as HexString | undefined;
     if (!paymentHash) throw new Error('Missing payment_hash on release');
 
     const t0 = performance.now();
-    const cancelRes = await this.organiserNode.cancelInvoice({ payment_hash: paymentHash });
+    let invoiceStatus: string;
+    let refundFallbackUsed = false;
+
+    try {
+      const cancelRes = await this.organiserNode.cancelInvoice({ payment_hash: paymentHash });
+      invoiceStatus = cancelRes.status;
+    } catch (cancelErr) {
+      if (!this.config.enableRefundFallback) {
+        throw cancelErr;
+      }
+      const fallback = await this.refundByPaymentFallback(commitmentId, paymentHash);
+      invoiceStatus = fallback.invoiceStatus;
+      refundFallbackUsed = true;
+    }
+
     const releaseLatencyMs = Math.max(1, Math.round(performance.now() - t0));
 
     await this.pool.query(
       'UPDATE invoices SET fiber_status = $2, updated_at = NOW() WHERE payment_hash = $1',
-      [paymentHash, cancelRes.status],
+      [paymentHash, invoiceStatus],
     );
 
-    if (cancelRes.status === 'Cancelled') {
+    if (invoiceStatus === 'Cancelled' || refundFallbackUsed) {
       await this.applyTransition(
-        params.commitmentId,
+        commitmentId,
         {
           action: 'CONFIRM_RELEASED',
-          idempotencyKey: `confirm-release:${params.commitmentId}:${paymentHash}`,
+          idempotencyKey: `${idempotencyPrefix}:${paymentHash}`,
           actor: { kind: 'system', id: 'release-worker' },
           nowMs: Date.now(),
         },
@@ -491,11 +521,86 @@ export class CommitmentService {
       );
     }
 
-    return {
-      commitmentId: params.commitmentId,
-      invoiceStatus: cancelRes.status,
-      releaseLatencyMs,
-    };
+    return { invoiceStatus, releaseLatencyMs, refundFallbackUsed };
+  }
+
+  /**
+   * ENG-07 (feature-flagged): settle hold invoice and refund attendee via normal Fiber payment.
+   */
+  async refundByPaymentFallback(
+    commitmentId: string,
+    paymentHash: HexString,
+    refundInvoiceAddress?: string,
+  ): Promise<{ invoiceStatus: string; payoutId: string }> {
+    const invRow = await this.pool.query<{
+      preimage_ciphertext_b64: string;
+      preimage_iv_b64: string;
+      preimage_auth_tag_b64: string;
+      preimage_key_version: string;
+      amount_raw: string;
+      asset: string;
+      organisation_id: string;
+      event_id: string;
+    }>(
+      `SELECT i.preimage_ciphertext_b64, i.preimage_iv_b64, i.preimage_auth_tag_b64, i.preimage_key_version,
+              i.amount_raw, i.asset, e.organisation_id, e.id AS event_id
+       FROM invoices i
+       JOIN commitments c ON c.id = i.commitment_id
+       JOIN registrations r ON r.id = c.registration_id
+       JOIN events e ON e.id = r.event_id
+       WHERE i.commitment_id = $1`,
+      [commitmentId],
+    );
+    const inv = invRow.rows[0];
+    if (!inv) throw new Error('Invoice missing for ENG-07 refund fallback');
+
+    const preimageHex = decryptPreimage(
+      {
+        paymentHash,
+        ciphertextB64: inv.preimage_ciphertext_b64,
+        ivB64: inv.preimage_iv_b64,
+        authTagB64: inv.preimage_auth_tag_b64,
+        keyVersion: inv.preimage_key_version,
+      },
+      this.config.preimageMasterKeyHex,
+    );
+
+    await this.organiserNode.settleInvoice({
+      payment_hash: paymentHash,
+      payment_preimage: preimageHex,
+    });
+
+    const payoutId = randomUUID();
+    let payoutStatus: 'PENDING' | 'SUBMITTED' = 'PENDING';
+    let refundHash: string | null = null;
+
+    if (refundInvoiceAddress) {
+      const pay = await this.organiserNode.sendPayment({ invoice: refundInvoiceAddress });
+      refundHash = pay.payment_hash;
+      payoutStatus = 'SUBMITTED';
+    }
+
+    await this.pool.query(
+      `INSERT INTO payouts (id, organisation_id, event_id, commitment_id, kind, destination, amount_raw, asset, status, fiber_payment_hash)
+       VALUES ($1, $2, $3, $4, 'refund_fallback', $5, $6, $7, $8, $9)`,
+      [
+        payoutId,
+        inv.organisation_id,
+        inv.event_id,
+        commitmentId,
+        refundInvoiceAddress ?? 'pending-attendee-invoice',
+        inv.amount_raw,
+        inv.asset,
+        payoutStatus,
+        refundHash,
+      ],
+    );
+    await this.pool.query(
+      'UPDATE commitments SET refund_fallback_used = TRUE, updated_at = NOW() WHERE id = $1',
+      [commitmentId],
+    );
+
+    return { invoiceStatus: 'Paid', payoutId };
   }
 
   /**
@@ -517,35 +622,12 @@ export class CommitmentService {
       nowMs: Date.now(),
     });
 
-    const res = await this.pool.query<{ payment_hash: string }>(
-      'SELECT payment_hash FROM commitments WHERE id = $1',
-      [commitmentId],
-    );
-    const paymentHash = res.rows[0]?.payment_hash as HexString;
-
-    const t0 = performance.now();
-    const cancelRes = await this.organiserNode.cancelInvoice({ payment_hash: paymentHash });
-    const releaseLatencyMs = Math.max(1, Math.round(performance.now() - t0));
-
-    await this.pool.query(
-      'UPDATE invoices SET fiber_status = $2, updated_at = NOW() WHERE payment_hash = $1',
-      [paymentHash, cancelRes.status],
+    const release = await this.releaseHoldOnNode(
+      commitmentId,
+      `confirm-release-early:${commitmentId}`,
     );
 
-    if (cancelRes.status === 'Cancelled') {
-      await this.applyTransition(
-        commitmentId,
-        {
-          action: 'CONFIRM_RELEASED',
-          idempotencyKey: `confirm-release-early:${commitmentId}:${paymentHash}`,
-          actor: { kind: 'system', id: 'release-worker' },
-          nowMs: Date.now(),
-        },
-        { releaseLatencyMs },
-      );
-    }
-
-    return { commitmentId, invoiceStatus: cancelRes.status, releaseLatencyMs };
+    return { commitmentId, ...release };
   }
 
   /**
@@ -553,13 +635,19 @@ export class CommitmentService {
    */
   async forfeitNoShow(commitmentId: string, actor: TransitionActor, reason?: string) {
     const nowMs = Date.now();
-    await this.applyTransition(commitmentId, {
-      action: 'MARK_NO_SHOW',
-      idempotencyKey: `noshow:${commitmentId}`,
-      actor,
-      nowMs,
-      reason,
-    });
+    const currentRes = await this.pool.query<{ state: CommitmentState }>(
+      'SELECT state FROM commitments WHERE id = $1',
+      [commitmentId],
+    );
+    if (currentRes.rows[0]?.state === 'LOCKED') {
+      await this.applyTransition(commitmentId, {
+        action: 'MARK_NO_SHOW',
+        idempotencyKey: `noshow:${commitmentId}`,
+        actor,
+        nowMs,
+        reason,
+      });
+    }
 
     await this.applyTransition(commitmentId, {
       action: 'BEGIN_SETTLE',
@@ -671,10 +759,26 @@ export class CommitmentService {
       }).catch(() => undefined);
     }
 
-    // 3. Sync active Fiber invoices (LOCK_PENDING, LOCKED, RELEASING, SETTLING)
+    // 3. Grace end: mark LOCKED commitments without check-in as NO_SHOW once grace_ends_at has passed
+    const graceEnded = await this.pool.query<{ id: string }>(
+      `SELECT id FROM commitments
+       WHERE state = 'LOCKED'
+         AND NOW() >= grace_ends_at`,
+    );
+    for (const row of graceEnded.rows) {
+      await this.applyTransition(row.id, {
+        action: 'MARK_NO_SHOW',
+        idempotencyKey: `sched:noshow:${row.id}`,
+        actor: sys,
+        nowMs,
+        reason: 'Grace period ended without check-in',
+      }).catch(() => undefined);
+    }
+
+    // 4. Pre-expiry sweep & active Fiber invoice sync (LOCK_PENDING, LOCKED, NO_SHOW, RELEASING, SETTLING)
     const active = await this.pool.query<{ id: string }>(
       `SELECT id FROM commitments
-       WHERE state IN ('LOCK_PENDING', 'LOCKED', 'RELEASING', 'SETTLING')
+       WHERE state IN ('LOCK_PENDING', 'LOCKED', 'NO_SHOW', 'RELEASING', 'SETTLING')
          AND payment_hash IS NOT NULL`,
     );
     for (const row of active.rows) {

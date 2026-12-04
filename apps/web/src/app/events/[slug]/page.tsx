@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { apiFetch, formatShannonsAsCkb } from '@/lib/api';
 
 interface EventDetail {
@@ -27,7 +27,6 @@ interface EventDetail {
 
 export default function EventRsvpPage() {
   const { slug } = useParams<{ slug: string }>();
-  const router = useRouter();
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -49,7 +48,7 @@ export default function EventRsvpPage() {
         method: 'POST',
         body: JSON.stringify({ name, email }),
       });
-      router.push(`/commitments/${res.commitment.id}`);
+      window.location.assign(`/commitments/${res.commitment.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

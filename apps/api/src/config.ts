@@ -14,6 +14,7 @@ export interface ApiConfig {
   provenMinHoldDeltaMs: number;
   provenMaxHoldDeltaMs: number;
   safetyMarginMs: number;
+  enableRefundFallback: boolean;
 }
 
 let cachedDevKey: string | null = null;
@@ -57,5 +58,6 @@ export function loadConfig(): ApiConfig {
     provenMinHoldDeltaMs: 9_600_000,
     provenMaxHoldDeltaMs: 7 * 24 * 3600 * 1000,
     safetyMarginMs: 5 * 60 * 1000,
+    enableRefundFallback: process.env.ENABLE_REFUND_FALLBACK === 'true',
   };
 }

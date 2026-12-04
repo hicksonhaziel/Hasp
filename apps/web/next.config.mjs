@@ -9,6 +9,7 @@ const nextConfig = {
     return [
       { source: '/s4-spike', headers: wasmIsolationHeaders },
       { source: '/wallet', headers: wasmIsolationHeaders },
+      { source: '/commitments/:path*', headers: wasmIsolationHeaders },
       { source: '/events/:path*/confirm', headers: wasmIsolationHeaders },
     ];
   },

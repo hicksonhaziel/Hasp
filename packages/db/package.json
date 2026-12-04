@@ -16,7 +16,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "tsc -p tsconfig.json --noEmit",
-    "migrate": "node dist/migrate.js"
+    "migrate": "node dist/migrate.js",
+    "seed": "node dist/seed.js"
   },
   "dependencies": {
     "pg": "8.13.1"

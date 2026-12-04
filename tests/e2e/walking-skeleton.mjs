@@ -22,6 +22,9 @@ const health = await req('/health');
 assert(health.status === 200 && health.data.ok, `API health check failed: ${JSON.stringify(health)}`);
 console.log('Health OK:', health.data.nodes);
 
+const openapi = await req('/openapi.json');
+assert(openapi.status === 200 && openapi.data.openapi === '3.0.3', 'OpenAPI doc check failed');
+
 // 1. Scenario A: lock -> check-in (venue_qr) -> release
 const now = Date.now();
 const evA = await req('/api/events', 'POST', {

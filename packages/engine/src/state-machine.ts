@@ -56,6 +56,7 @@ const TRANSITION_TABLE: Record<CommitmentState, Partial<Record<TransitionAction,
   NO_SHOW: {
     BEGIN_SETTLE: 'SETTLING',
     EVENT_CANCELLED: 'CANCELLED_EARLY',
+    HOLD_EXPIRED: 'EXPIRED',
     OPEN_DISPUTE: 'DISPUTED',
   },
   SETTLING: {

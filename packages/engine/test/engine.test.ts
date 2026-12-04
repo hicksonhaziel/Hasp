@@ -156,6 +156,15 @@ describe('commitment state machine', () => {
       nowMs: locked.graceEndsAtMs + 5000,
     }).commitment;
     expect(settling.state).toBe('SETTLING');
+
+    // If organiser never settles and hold expires, NO_SHOW transitions safely to EXPIRED
+    const expired = transitionCommitment(noShow, {
+      action: 'HOLD_EXPIRED',
+      idempotencyKey: 'noshow-expired',
+      actor: SYSTEM,
+      nowMs: locked.invoiceExpiresAtMs! + 1000,
+    }).commitment;
+    expect(expired.state).toBe('EXPIRED');
   });
 
   it('supports waitlist promotion and dispute resolution with mandatory reason', () => {
