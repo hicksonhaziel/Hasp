@@ -1,0 +1,41 @@
+# Planning / local context files (explicitly excluded from git)
+HASP_BUILD_PLAN.md
+HASP_PROJECT_SPEC.md
+context.txt
+*.context.txt
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+
+# Logs & runtime state
+*.log
+npm-debug.log*
+pnpm-debug.log*
+infra/data/
+infra/.tmp/
+evidence/raw/*.jsonl
+evidence/raw/*.log
+
+# Node keys & backups
+*.key
+*.pem
+sk
+secret_key
+store/
+lsp/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
