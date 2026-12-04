@@ -87,8 +87,8 @@ async function cmdConnect() {
     attendee: attInfo.version,
   });
 
-  const hubAddr = `/ip4/172.28.0.10/tcp/8228/p2p/${hubInfo.pubkey}`;
-  const orgAddr = `/ip4/172.28.0.11/tcp/8228/p2p/${orgInfo.pubkey}`;
+  const hubAddr = `/ip4/172.28.0.10/tcp/8228`;
+  const orgAddr = `/ip4/172.28.0.11/tcp/8228`;
 
   await attendee.connectPeer({ address: hubAddr, save: true });
   await hub.connectPeer({ address: orgAddr, save: true });
