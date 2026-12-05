@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
   FiberClient,
@@ -358,6 +358,56 @@ async function cmdS3SendProbe() {
   console.table(results);
 }
 
+async function cmdS3Check() {
+  const path = resolve(process.cwd(), 'evidence/raw/s3-long-holds.json');
+  const records = JSON.parse(await readFile(path, 'utf8'));
+  const checkedAt = new Date().toISOString();
+  const updated = [];
+  for (const r of records) {
+    const [inv, pay] = await Promise.all([
+      organiser.getInvoice({ payment_hash: r.paymentHash }),
+      attendee.getPayment(r.paymentHash),
+    ]);
+    updated.push({
+      ...r,
+      lastCheckedAt: checkedAt,
+      invoiceStatus: inv.status,
+      paymentStatus: pay.status,
+      failedError: pay.failed_error ?? null,
+    });
+  }
+  const [attCh, hubCh, orgCh] = await Promise.all([
+    attendee.listChannels({}),
+    hub.listChannels({}),
+    organiser.listChannels({}),
+  ]);
+  const channelSummary = (label, res) =>
+    res.channels.map((c) => ({
+      node: label,
+      channelId: c.channel_id,
+      state: channelStateName(c),
+      localCkb: shannonsToCkb(fromHex(c.local_balance)),
+      remoteCkb: shannonsToCkb(fromHex(c.remote_balance)),
+      offeredTlc: shannonsToCkb(fromHex(c.offered_tlc_balance)),
+      receivedTlc: shannonsToCkb(fromHex(c.received_tlc_balance)),
+    }));
+  console.log('S3 long holds status at', checkedAt);
+  console.table(updated.map(({ label, paymentHash, invoiceStatus, paymentStatus, failedError, expectedExpiryAt }) => ({
+    label,
+    paymentHash: `${paymentHash.slice(0, 14)}...`,
+    invoiceStatus,
+    paymentStatus,
+    failedError,
+    expectedExpiryAt,
+  })));
+  console.table([
+    ...channelSummary('attendee', attCh),
+    ...channelSummary('hub', hubCh),
+    ...channelSummary('organiser', orgCh),
+  ]);
+  await writeFile(path, JSON.stringify(updated, null, 2));
+}
+
 async function cmdS8Payout() {
   // Test payout from organiser -> hub -> attendee (reverse direction)
   const preimage = randomBytes(32);
@@ -398,10 +448,13 @@ switch (cmd) {
   case 's3-send':
     await cmdS3SendProbe();
     break;
+  case 's3-check':
+    await cmdS3Check();
+    break;
   case 's8-payout':
     await cmdS8Payout();
     break;
   default:
-    console.error('Usage: node infra/scripts/run-spikes.mjs <connect|open-channels|s1|s2|s3-probe|s3-long|s3-send|s8-payout>');
+    console.error('Usage: node infra/scripts/run-spikes.mjs <connect|open-channels|s1|s2|s3-probe|s3-long|s3-send|s3-check|s8-payout>');
     process.exit(1);
 }

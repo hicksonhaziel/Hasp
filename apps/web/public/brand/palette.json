@@ -1,0 +1,35 @@
+{
+  "stripes": [
+    {
+      "name": "ice-sky",
+      "hex": "#D4EAFF"
+    },
+    {
+      "name": "mist-blue",
+      "hex": "#C5E4FF"
+    },
+    {
+      "name": "periwinkle-tint",
+      "hex": "#C9D5FF"
+    },
+    {
+      "name": "soft-lilac",
+      "hex": "#D7B2FF"
+    },
+    {
+      "name": "vibrant-orchid",
+      "hex": "#C997FA"
+    }
+  ],
+  "mark": {
+    "anchorStem": "#D4ECFF",
+    "hingedLatch": "#9EB3F7",
+    "catchBlock": "#D99BFF"
+  },
+  "ink": {
+    "darkInk": "#171A21",
+    "darkSurface": "#11131A",
+    "darkCard": "#161923",
+    "lightSurface": "#F6F9FF"
+  }
+}
