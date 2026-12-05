@@ -1,4 +1,4 @@
-import type { ThemeMode } from './tokens.js';
+import { tokens, type ThemeMode } from './tokens.js';
 
 export type CommitmentBadgeKind =
   | 'registered'
@@ -43,22 +43,21 @@ export function getStatusMeta(state: string): StatusMeta {
 }
 
 export function getThemeStyleVars(mode: ThemeMode): Record<string, string> {
-  if (mode === 'dark') {
-    return {
-      '--hasp-bg': '#09090B',
-      '--hasp-surface': '#18181B',
-      '--hasp-surface-muted': '#27272A',
-      '--hasp-text': '#FAFAFA',
-      '--hasp-text-muted': '#A1A1AA',
-      '--hasp-border': '#27272A',
-    };
-  }
+  const palette = tokens.color[mode];
   return {
-    '--hasp-bg': '#FAFAF9',
-    '--hasp-surface': '#FFFFFF',
-    '--hasp-surface-muted': '#F4F4F5',
-    '--hasp-text': '#18181B',
-    '--hasp-text-muted': '#52525B',
-    '--hasp-border': '#E4E4E7',
+    '--hasp-bg': palette.bg,
+    '--hasp-surface': palette.surface,
+    '--hasp-surface-muted': palette.surfaceMuted,
+    '--hasp-text': palette.text,
+    '--hasp-text-muted': palette.textMuted,
+    '--hasp-border': palette.border,
+    '--hasp-locked': palette.locked,
+    '--hasp-locked-soft': palette.lockedSoft,
+    '--hasp-released': palette.released,
+    '--hasp-released-soft': palette.releasedSoft,
+    '--hasp-forfeited': palette.forfeited,
+    '--hasp-forfeited-soft': palette.forfeitedSoft,
+    '--hasp-primary': palette.primary,
+    '--hasp-primary-text': palette.primaryText,
   };
 }

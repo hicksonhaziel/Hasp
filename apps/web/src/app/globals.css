@@ -2,8 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --font-sans: 'Schibsted Grotesk Variable', 'Schibsted Grotesk', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Schibsted Grotesk Variable', system-ui, sans-serif;
+  --font-mono: 'Martian Mono Variable', 'Martian Mono', ui-monospace, monospace;
+  --hasp-bg: #f6f9ff;
+  --hasp-surface: #ffffff;
+  --hasp-surface-muted: #ecf2fc;
+  --hasp-text: #171a21;
+  --hasp-text-muted: #4c5468;
+  --hasp-border: #d9e3f5;
+  --hasp-locked: #6d48c5;
+  --hasp-locked-soft: #efe7ff;
+  --hasp-released: #0f766e;
+  --hasp-released-soft: #d7f5ee;
+  --hasp-forfeited: #4c5468;
+  --hasp-forfeited-soft: #e9eef7;
+  --hasp-primary: #171a21;
+  --hasp-primary-text: #f6f9ff;
+}
+
+[data-theme='dark'] {
+  --hasp-bg: #11131a;
+  --hasp-surface: #161923;
+  --hasp-surface-muted: #1f2433;
+  --hasp-text: #f6f9ff;
+  --hasp-text-muted: #a1aac2;
+  --hasp-border: #272d40;
+  --hasp-locked: #d7b2ff;
+  --hasp-locked-soft: #251d3d;
+  --hasp-released: #5eead4;
+  --hasp-released-soft: #112e2c;
+  --hasp-forfeited: #a1aac2;
+  --hasp-forfeited-soft: #1f2433;
+  --hasp-primary: #d4eaff;
+  --hasp-primary-text: #11131a;
+}
+
 body {
-  background-color: #fafaf9;
-  color: #18181b;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--hasp-bg);
+  color: var(--hasp-text);
+  font-family: var(--font-sans);
+  transition: background-color 180ms ease, color 180ms ease;
 }

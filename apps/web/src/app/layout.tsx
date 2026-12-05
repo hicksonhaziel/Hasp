@@ -1,15 +1,41 @@
 import type { Metadata } from 'next';
+import '@fontsource-variable/schibsted-grotesk';
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/martian-mono';
+import { AppShell } from '@/components/AppShell';
+import { ThemeProvider } from '@/components/ThemeProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Hasp — Lock your spot. Get it back when you show up.',
-  description: 'Refundable commitment deposits for events on Fiber Network.',
+  description:
+    'Refundable commitment deposits for events and programmes, built on Nervos Fiber Network hold invoices.',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+  openGraph: {
+    title: 'Hasp — Lock your spot. Get it back when you show up.',
+    description:
+      'Deposits stay in your Fiber channel and return instantly when you check in with zero fee.',
+    images: [{ url: '/brand/hasp-og-1200x630.png', width: 1200, height: 630 }],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen antialiased">{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <body className="min-h-screen font-sans antialiased">
+        <ThemeProvider>
+          <AppShell>{children}</AppShell>
+        </ThemeProvider>
+      </body>
     </html>
   );
 }

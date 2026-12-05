@@ -12,8 +12,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource-variable/martian-mono": "5.3.0",
+    "@fontsource-variable/schibsted-grotesk": "5.3.0",
     "@hasp/ui": "workspace:*",
     "@nervosnetwork/fiber-js": "0.11.0-rc2",
+    "@phosphor-icons/react": "2.1.10",
+    "jsqr": "1.4.0",
     "next": "15.1.6",
     "qrcode.react": "4.2.0",
     "react": "19.0.0",
