@@ -8,13 +8,20 @@ export interface ApiConfig {
   hubRpcUrl: string;
   organiserRpcUrl: string;
   attendeeSandboxRpcUrl: string;
+  hubP2pAddr: string;
+  organiserP2pAddr: string;
   preimageMasterKeyHex: string;
   checkinHmacSecret: string;
+  authSessionSecret: string;
   evidenceFilePath: string;
   provenMinHoldDeltaMs: number;
   provenMaxHoldDeltaMs: number;
   safetyMarginMs: number;
   enableRefundFallback: boolean;
+  enableSandboxAuth: boolean;
+  publicWebUrl: string;
+  smtpUrl?: string;
+  smtpFrom: string;
 }
 
 let cachedDevKey: string | null = null;
@@ -22,7 +29,6 @@ function getPreimageMasterKey(): string {
   const fromEnv = process.env.HASP_PREIMAGE_KEY_HEX?.trim();
   if (fromEnv) return fromEnv;
   if (!cachedDevKey) {
-    // Ephemeral dev key only if unset; staging/prod must supply HASP_PREIMAGE_KEY_HEX
     cachedDevKey = randomBytes(32).toString('hex');
   }
   return cachedDevKey;
@@ -38,6 +44,16 @@ function getCheckinHmacSecret(): string {
   return cachedHmacSecret;
 }
 
+let cachedSessionSecret: string | null = null;
+function getSessionSecret(): string {
+  const fromEnv = process.env.HASP_SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  if (!cachedSessionSecret) {
+    cachedSessionSecret = randomBytes(32).toString('hex');
+  }
+  return cachedSessionSecret;
+}
+
 export function loadConfig(): ApiConfig {
   return {
     port: Number(process.env.PORT ?? 4000),
@@ -48,8 +64,11 @@ export function loadConfig(): ApiConfig {
     organiserRpcUrl: process.env.FIBER_ORGANISER_RPC_URL ?? 'http://127.0.0.1:8327',
     attendeeSandboxRpcUrl:
       process.env.FIBER_ATTENDEE_RPC_URL ?? 'http://127.0.0.1:8427',
+    hubP2pAddr: process.env.FIBER_HUB_P2P_ADDR ?? '/ip4/172.28.0.10/tcp/8228',
+    organiserP2pAddr: process.env.FIBER_ORGANISER_P2P_ADDR ?? '/ip4/172.28.0.11/tcp/8228',
     preimageMasterKeyHex: getPreimageMasterKey(),
     checkinHmacSecret: getCheckinHmacSecret(),
+    authSessionSecret: getSessionSecret(),
     evidenceFilePath: resolve(
       process.env.HASP_EVIDENCE_DIR ?? resolve(process.cwd(), 'evidence'),
       'raw/api-rpc.jsonl',
@@ -59,5 +78,9 @@ export function loadConfig(): ApiConfig {
     provenMaxHoldDeltaMs: 7 * 24 * 3600 * 1000,
     safetyMarginMs: 5 * 60 * 1000,
     enableRefundFallback: process.env.ENABLE_REFUND_FALLBACK === 'true',
+    enableSandboxAuth: process.env.ENABLE_SANDBOX_AUTH !== 'false',
+    publicWebUrl: process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000',
+    smtpUrl: process.env.SMTP_URL?.trim() || undefined,
+    smtpFrom: process.env.SMTP_FROM ?? 'Hasp Events <no-reply@hasp.local>',
   };
 }

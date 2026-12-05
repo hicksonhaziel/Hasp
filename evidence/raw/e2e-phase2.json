@@ -1,0 +1,18 @@
+{
+  "ranAt": "2026-12-05T13:18:53.854Z",
+  "steps": {
+    "auth": "PASS",
+    "validationAndRbac": "PASS",
+    "waitlistRace": "PASS",
+    "checkinReplayAndForgive": "PASS",
+    "batchSettleAndPayout": {
+      "status": "PASS",
+      "payoutHash": "0x66087bfd375e981b77587489775037a1e61b51662d7e8573976bf4a40c47f74b"
+    },
+    "eventCancelReleaseAll": {
+      "status": "PASS",
+      "releasedCount": 3
+    },
+    "reconcileAndAdmin": "PASS"
+  }
+}

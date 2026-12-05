@@ -1,0 +1,7 @@
+{
+  "ranAt": "2026-12-05T13:19:17.882Z",
+  "commitmentId": "353f3809-1565-4f68-be2b-95e9ed8fc475",
+  "driftAfterSigkill": 0,
+  "postCrashReleaseLatencyMs": 4,
+  "finalState": "RELEASED"
+}

@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import {
   computeHoldExpiryDelta,
@@ -13,6 +13,8 @@ import {
 } from '@hasp/engine';
 import { toHex, type FiberClient, type HexString } from '@hasp/fiber-client';
 import type { ApiConfig } from './config.js';
+import { generateIcsEvent, sendNotificationEmail, type MailTransporter } from './mailer.js';
+import { getKillSwitch, runReconciliation } from './operations-service.js';
 
 interface DbCommitmentRow {
   id: string;
@@ -55,7 +57,36 @@ export class CommitmentService {
     private readonly organiserNode: FiberClient,
     private readonly attendeeSandboxNode: FiberClient,
     private readonly config: ApiConfig,
+    private readonly mailer: MailTransporter = null,
+    private readonly hubNode?: FiberClient,
   ) {}
+
+  /** Reconnect sandbox attendee <-> hub <-> organiser P2P peers after crashes/restarts. */
+  async ensureSandboxMeshConnected(): Promise<void> {
+    if (!this.hubNode) return;
+    const [hubInfo, orgInfo, attPeers, hubPeers] = await Promise.all([
+      this.hubNode.nodeInfo(),
+      this.organiserNode.nodeInfo(),
+      this.attendeeSandboxNode.listPeers(),
+      this.hubNode.listPeers(),
+    ]);
+    let reconnected = false;
+    if (!attPeers.peers.some((p) => p.pubkey === hubInfo.pubkey)) {
+      await this.attendeeSandboxNode
+        .connectPeer({ address: this.config.hubP2pAddr, save: true })
+        .catch(() => undefined);
+      reconnected = true;
+    }
+    if (!hubPeers.peers.some((p) => p.pubkey === orgInfo.pubkey)) {
+      await this.hubNode
+        .connectPeer({ address: this.config.organiserP2pAddr, save: true })
+        .catch(() => undefined);
+      reconnected = true;
+    }
+    if (reconnected) {
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
 
   /**
    * Execute a commitment state transition strictly via @hasp/engine inside a row-locked transaction,
@@ -174,6 +205,13 @@ export class CommitmentService {
       throw new Error(`Cannot create lock invoice when state is ${meta.state}`);
     }
 
+    const killSwitch = await getKillSwitch(this.pool);
+    if (killSwitch.enabled) {
+      throw new Error(
+        `Deposits are temporarily paused (${killSwitch.reason || 'maintenance'}); existing locked funds remain safe.`,
+      );
+    }
+
     const nowMs = Date.now();
     const expiry = computeHoldExpiryDelta({
       nowMs,
@@ -256,6 +294,7 @@ export class CommitmentService {
     });
 
     if (current.status === 'Open') {
+      await this.ensureSandboxMeshConnected().catch(() => undefined);
       await this.attendeeSandboxNode.sendPayment({ invoice: inv.invoice_address });
     }
 
@@ -299,14 +338,16 @@ export class CommitmentService {
 
     if (row.state === 'LOCK_PENDING') {
       if (inv.status === 'Received') {
-        return (
-          await this.applyTransition(commitmentId, {
-            action: 'LOCK_CONFIRMED',
-            idempotencyKey: `watch:locked:${commitmentId}:${row.payment_hash}`,
-            actor: sys,
-            nowMs,
-          })
-        ).commitment;
+        const resLocked = await this.applyTransition(commitmentId, {
+          action: 'LOCK_CONFIRMED',
+          idempotencyKey: `watch:locked:${commitmentId}:${row.payment_hash}`,
+          actor: sys,
+          nowMs,
+        });
+        if (resLocked.changed) {
+          await this.notifyCommitmentLifecycle(commitmentId, 'lock_receipt').catch(() => undefined);
+        }
+        return resLocked.commitment;
       }
       if (inv.status === 'Expired' || inv.status === 'Cancelled') {
         return (
@@ -335,7 +376,7 @@ export class CommitmentService {
       return (
         await this.applyTransition(commitmentId, {
           action: 'CONFIRM_RELEASED',
-          idempotencyKey: `watch:released:${commitmentId}:${row.payment_hash}`,
+          idempotencyKey: `confirm-release:${commitmentId}:${row.payment_hash}`,
           actor: sys,
           nowMs,
         })
@@ -346,7 +387,7 @@ export class CommitmentService {
       return (
         await this.applyTransition(commitmentId, {
           action: 'CONFIRM_FORFEITED',
-          idempotencyKey: `watch:forfeited:${commitmentId}:${row.payment_hash}`,
+          idempotencyKey: `confirm-forfeit:${commitmentId}:${row.payment_hash}`,
           actor: sys,
           nowMs,
         })
@@ -383,22 +424,46 @@ export class CommitmentService {
     return sig === expected;
   }
 
+  /** Generate signed personal attendee QR token bound to registration secret nonce (`CHK-02`). */
+  generatePersonalQrToken(commitmentId: string, eventId: string, secretNonce: string): string {
+    const sig = createHmac('sha256', this.config.checkinHmacSecret)
+      .update(`ticket:${commitmentId}:${eventId}:${secretNonce}`)
+      .digest('hex')
+      .slice(0, 20);
+    return `hasp1.${commitmentId}.${sig}`;
+  }
+
+  verifyPersonalQrToken(
+    token: string,
+    commitmentId: string,
+    eventId: string,
+    secretNonce: string,
+  ): boolean {
+    return token.trim() === this.generatePersonalQrToken(commitmentId, eventId, secretNonce);
+  }
+
   /**
    * Check in attendee (`manual_override`, `venue_qr`, or `staff_scan`) and immediately release hold via cancel_invoice.
+   * Enforces single-use nonces against forwarded/replayed QRs (`CHK-01`/`CHK-02`).
    */
   async checkInAndRelease(params: {
     commitmentId: string;
     method: 'venue_qr' | 'staff_scan' | 'manual_override';
     actor: TransitionActor;
     venueToken?: string;
+    personalToken?: string;
     overrideReason?: string;
+    softSignals?: Record<string, unknown>;
   }) {
     const infoRes = await this.pool.query<{
       state: CommitmentState;
       payment_hash: string | null;
       event_id: string;
+      checkin_secret_nonce: string;
+      event_ends_at: Date;
+      grace_ends_at: Date;
     }>(
-      `SELECT c.state, c.payment_hash, r.event_id
+      `SELECT c.state, c.payment_hash, r.event_id, r.checkin_secret_nonce, c.event_ends_at, c.grace_ends_at
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
        WHERE c.id = $1`,
@@ -407,24 +472,61 @@ export class CommitmentService {
     const info = infoRes.rows[0];
     if (!info) throw new Error('Commitment not found');
 
+    if (info.state === 'CHECKED_IN' || info.state === 'RELEASING' || info.state === 'RELEASED') {
+      throw new Error('Already checked in — deposit already released (duplicate scan blocked)');
+    }
+
     // Sync first in case watcher hasn't polled yet
     if (info.state === 'LOCK_PENDING') {
       await this.syncInvoiceState(params.commitmentId);
     }
 
+    let tokenRef: string | null = null;
     if (params.method === 'venue_qr') {
       if (!params.venueToken || !this.verifyVenueQrToken(info.event_id, params.venueToken)) {
         throw new Error('Invalid or expired rotating venue QR token');
       }
+      tokenRef = params.venueToken;
+    } else if (params.method === 'staff_scan') {
+      if (
+        !params.personalToken ||
+        !this.verifyPersonalQrToken(
+          params.personalToken,
+          params.commitmentId,
+          info.event_id,
+          info.checkin_secret_nonce,
+        )
+      ) {
+        throw new Error('Invalid or forged personal ticket QR token');
+      }
+      tokenRef = params.personalToken;
     }
+
     if (params.method === 'manual_override' && !params.overrideReason?.trim()) {
       throw new Error('Manual override requires a mandatory reason');
+    }
+
+    if (tokenRef) {
+      const nonceInput =
+        params.method === 'venue_qr'
+          ? `venue:${params.commitmentId}:${tokenRef}`
+          : `ticket:${params.commitmentId}:${tokenRef}`;
+      const nonceHash = createHash('sha256').update(nonceInput).digest('hex');
+      const nonceInsert = await this.pool.query<{ nonce_hash: string }>(
+        `INSERT INTO used_checkin_nonces (nonce_hash, event_id, expires_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (nonce_hash) DO NOTHING
+         RETURNING nonce_hash`,
+        [nonceHash, info.event_id, new Date(info.grace_ends_at.getTime() + 24 * 3600_000)],
+      );
+      if (nonceInsert.rowCount === 0) {
+        throw new Error('Check-in token replay rejected');
+      }
     }
 
     const nowMs = Date.now();
     const checkinId = randomUUID();
 
-    // Idempotent checkins insert (UNIQUE on commitment_id)
     const existingCheckin = await this.pool.query<{ id: string }>(
       'SELECT id FROM checkins WHERE commitment_id = $1',
       [params.commitmentId],
@@ -432,16 +534,17 @@ export class CommitmentService {
     const resolvedCheckinId = existingCheckin.rows[0]?.id ?? checkinId;
     if (!existingCheckin.rows[0]) {
       await this.pool.query(
-        `INSERT INTO checkins (id, commitment_id, event_id, method, token_id, override_reason)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO checkins (id, commitment_id, event_id, method, token_id, override_reason, soft_signals)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
          ON CONFLICT (commitment_id) DO NOTHING`,
         [
           resolvedCheckinId,
           params.commitmentId,
           info.event_id,
           params.method,
-          params.venueToken ?? null,
+          tokenRef,
           params.overrideReason ?? null,
+          JSON.stringify(params.softSignals ?? {}),
         ],
       );
     }
@@ -466,6 +569,10 @@ export class CommitmentService {
       params.commitmentId,
       `confirm-release:${params.commitmentId}`,
     );
+
+    await this.notifyCommitmentLifecycle(params.commitmentId, 'release_receipt', {
+      releaseLatencyMs: release.releaseLatencyMs,
+    }).catch(() => undefined);
 
     return {
       commitmentId: params.commitmentId,
@@ -513,7 +620,7 @@ export class CommitmentService {
         commitmentId,
         {
           action: 'CONFIRM_RELEASED',
-          idempotencyKey: `${idempotencyPrefix}:${paymentHash}`,
+          idempotencyKey: `confirm-release:${commitmentId}:${paymentHash}`,
           actor: { kind: 'system', id: 'release-worker' },
           nowMs: Date.now(),
         },
@@ -604,7 +711,7 @@ export class CommitmentService {
   }
 
   /**
-   * Early cancel before cutoff -> release hold via cancel_invoice.
+   * Early cancel before cutoff -> release hold via cancel_invoice, free registration seat & promote waitlist.
    */
   async cancelEarlyAndRelease(commitmentId: string, actor: TransitionActor) {
     const nowMs = Date.now();
@@ -627,6 +734,175 @@ export class CommitmentService {
       `confirm-release-early:${commitmentId}`,
     );
 
+    const meta = await this.pool.query<{ registration_id: string; event_id: string }>(
+      `SELECT r.id AS registration_id, r.event_id
+       FROM commitments c
+       JOIN registrations r ON r.id = c.registration_id
+       WHERE c.id = $1`,
+      [commitmentId],
+    );
+    if (meta.rows[0]) {
+      await this.pool.query(
+        `UPDATE registrations SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`,
+        [meta.rows[0].registration_id],
+      );
+      await this.promoteNextWaitlisted(meta.rows[0].event_id).catch(() => undefined);
+    }
+
+    await this.notifyCommitmentLifecycle(commitmentId, 'release_receipt', {
+      releaseLatencyMs: release.releaseLatencyMs,
+    }).catch(() => undefined);
+
+    return { commitmentId, ...release };
+  }
+
+  /**
+   * Drop an unpaid RSVP seat (`REGISTERED`, `INVITED_TO_LOCK`, or `LOCK_FAILED`), freeing inventory and promoting waitlist (`P2-04`).
+   */
+  async dropSeatAndPromote(commitmentId: string, actor: TransitionActor) {
+    const meta = await this.pool.query<{
+      state: CommitmentState;
+      registration_id: string;
+      event_id: string;
+    }>(
+      `SELECT c.state, r.id AS registration_id, r.event_id
+       FROM commitments c
+       JOIN registrations r ON r.id = c.registration_id
+       WHERE c.id = $1`,
+      [commitmentId],
+    );
+    const row = meta.rows[0];
+    if (!row) throw new Error('Commitment not found');
+    if (row.state === 'LOCKED') {
+      return this.cancelEarlyAndRelease(commitmentId, actor);
+    }
+
+    await this.applyTransition(commitmentId, {
+      action: 'LOCK_EXPIRED_UNPAID',
+      idempotencyKey: `drop-seat:${commitmentId}`,
+      actor,
+      nowMs: Date.now(),
+      reason: 'Attendee released seat before locking deposit',
+    });
+
+    await this.pool.query(
+      `UPDATE registrations SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`,
+      [row.registration_id],
+    );
+
+    const promoted = await this.promoteNextWaitlisted(row.event_id);
+    return { commitmentId, dropped: true, promoted };
+  }
+
+  /**
+   * Atomically promote the earliest WAITLISTED attendee using `FOR UPDATE SKIP LOCKED` so concurrent drops cannot double-promote (`P2-04`).
+   */
+  async promoteNextWaitlisted(eventId: string): Promise<{ promotedCommitmentId: string | null }> {
+    const client = await this.pool.connect();
+    let promotedCommitmentId: string | null = null;
+    try {
+      await client.query('BEGIN');
+      const evRes = await client.query<{
+        id: string;
+        capacity: number;
+        status: string;
+        mode: string;
+      }>('SELECT id, capacity, status, mode FROM events WHERE id = $1 FOR UPDATE', [eventId]);
+      const ev = evRes.rows[0];
+      if (!ev || ev.status !== 'published') {
+        await client.query('COMMIT');
+        return { promotedCommitmentId: null };
+      }
+
+      const activeRes = await client.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM registrations
+         WHERE event_id = $1 AND status IN ('REGISTERED', 'PROMOTED')`,
+        [eventId],
+      );
+      if (activeRes.rows[0]!.cnt >= ev.capacity) {
+        await client.query('COMMIT');
+        return { promotedCommitmentId: null };
+      }
+
+      const nextRes = await client.query<{ reg_id: string; cmt_id: string }>(
+        `SELECT r.id AS reg_id, c.id AS cmt_id
+         FROM registrations r
+         JOIN commitments c ON c.registration_id = r.id
+         WHERE r.event_id = $1 AND r.status = 'WAITLISTED' AND c.state = 'WAITLISTED'
+         ORDER BY r.waitlist_position ASC NULLS LAST, r.created_at ASC
+         FOR UPDATE OF r SKIP LOCKED
+         LIMIT 1`,
+        [eventId],
+      );
+      const next = nextRes.rows[0];
+      if (!next) {
+        await client.query('COMMIT');
+        return { promotedCommitmentId: null };
+      }
+
+      const claimExpiresAt = new Date(Date.now() + 2 * 3600_000);
+      await client.query(
+        `UPDATE registrations
+         SET status = 'PROMOTED', waitlist_position = NULL, claim_expires_at = $2, updated_at = NOW()
+         WHERE id = $1`,
+        [next.reg_id, claimExpiresAt],
+      );
+      promotedCommitmentId = next.cmt_id;
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    if (promotedCommitmentId) {
+      await this.applyTransition(promotedCommitmentId, {
+        action: 'PROMOTE_FROM_WAITLIST',
+        idempotencyKey: `promote:${promotedCommitmentId}`,
+        actor: { kind: 'system', id: 'waitlist-promoter' },
+        nowMs: Date.now(),
+        reason: 'Promoted from waitlist as a seat opened',
+      });
+      await this.notifyCommitmentLifecycle(promotedCommitmentId, 'waitlist_promoted').catch(
+        () => undefined,
+      );
+    }
+
+    return { promotedCommitmentId };
+  }
+
+  /**
+   * Forgive a LOCKED or NO_SHOW commitment via DISPUTED -> RELEASING -> RELEASED (`P2-07` / `ORG-12`).
+   */
+  async forgiveNoShow(commitmentId: string, actor: TransitionActor, reason: string) {
+    if (!reason?.trim()) {
+      throw new Error('Mandatory reason required to forgive/override a commitment.');
+    }
+    const nowMs = Date.now();
+    await this.applyTransition(commitmentId, {
+      action: 'OPEN_DISPUTE',
+      idempotencyKey: `forgive-dispute:${commitmentId}`,
+      actor,
+      nowMs,
+      reason,
+    });
+    await this.applyTransition(commitmentId, {
+      action: 'RESOLVE_RELEASE',
+      idempotencyKey: `forgive-resolve:${commitmentId}`,
+      actor,
+      nowMs: Date.now(),
+      reason,
+    });
+
+    const release = await this.releaseHoldOnNode(
+      commitmentId,
+      `confirm-forgive-release:${commitmentId}`,
+    );
+    await this.notifyCommitmentLifecycle(commitmentId, 'release_receipt', {
+      releaseLatencyMs: release.releaseLatencyMs,
+    }).catch(() => undefined);
+
     return { commitmentId, ...release };
   }
 
@@ -639,6 +915,9 @@ export class CommitmentService {
       'SELECT state FROM commitments WHERE id = $1',
       [commitmentId],
     );
+    if (currentRes.rows[0]?.state === 'FORFEITED' || currentRes.rows[0]?.state === 'PAID_OUT') {
+      return { commitmentId, invoiceStatus: 'Paid' };
+    }
     if (currentRes.rows[0]?.state === 'LOCKED') {
       await this.applyTransition(commitmentId, {
         action: 'MARK_NO_SHOW',
@@ -711,18 +990,249 @@ export class CommitmentService {
         actor: { kind: 'system', id: 'settlement-worker' },
         nowMs: Date.now(),
       });
+      await this.notifyCommitmentLifecycle(commitmentId, 'forfeit_notice').catch(() => undefined);
     }
 
     return { commitmentId, invoiceStatus: finalStatus };
   }
 
+  /** Batch-settle eligible NO_SHOW commitments for an event (`P2-07`). */
+  async batchSettleNoShows(eventId: string, actor: TransitionActor, reason?: string) {
+    const rows = await this.pool.query<{ id: string }>(
+      `SELECT c.id
+       FROM commitments c
+       JOIN registrations r ON r.id = c.registration_id
+       WHERE r.event_id = $1 AND c.state IN ('LOCKED', 'NO_SHOW') AND NOW() >= c.grace_ends_at`,
+      [eventId],
+    );
+    let settledCount = 0;
+    let skippedCount = 0;
+    const errors: Array<{ commitmentId: string; error: string }> = [];
+    for (const row of rows.rows) {
+      try {
+        const res = await this.forfeitNoShow(
+          row.id,
+          actor,
+          reason ?? 'Batch resolution after grace period',
+        );
+        if (res.invoiceStatus === 'Paid') settledCount += 1;
+        else skippedCount += 1;
+      } catch (err) {
+        skippedCount += 1;
+        errors.push({
+          commitmentId: row.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    return { total: rows.rows.length, settledCount, skippedCount, errors };
+  }
+
   /**
-   * Periodic background reconciliation & scheduler (`P1-06` + `P1-08`).
+   * Cancel entire event & release every active Fiber hold cleanly (`P2-08` / `ORG-13`).
+   */
+  async cancelEventAndReleaseAll(eventId: string, actor: TransitionActor, reason?: string) {
+    await this.pool.query(
+      `UPDATE events SET status = 'cancelled', updated_at = NOW() WHERE id = $1`,
+      [eventId],
+    );
+
+    const lockedRows = await this.pool.query<{ id: string }>(
+      `SELECT c.id
+       FROM commitments c
+       JOIN registrations r ON r.id = c.registration_id
+       WHERE r.event_id = $1 AND c.state IN ('LOCKED', 'NO_SHOW', 'RELEASING')`,
+      [eventId],
+    );
+
+    let releasedCount = 0;
+    let failedCount = 0;
+    for (const row of lockedRows.rows) {
+      try {
+        await this.applyTransition(row.id, {
+          action: 'EVENT_CANCELLED',
+          idempotencyKey: `event-cancel:${eventId}:${row.id}`,
+          actor,
+          nowMs: Date.now(),
+          reason: reason ?? 'Event cancelled by organiser',
+        }).catch(() => undefined);
+
+        await this.applyTransition(row.id, {
+          action: 'BEGIN_RELEASE',
+          idempotencyKey: `event-cancel-begin-release:${row.id}`,
+          actor: { kind: 'system', id: 'event-cancel-worker' },
+          nowMs: Date.now(),
+        }).catch(() => undefined);
+
+        const release = await this.releaseHoldOnNode(row.id, `event-cancel-release:${row.id}`);
+        if (release.invoiceStatus === 'Cancelled' || release.refundFallbackUsed) {
+          releasedCount += 1;
+        }
+        await this.notifyCommitmentLifecycle(row.id, 'event_cancelled', {
+          releaseLatencyMs: release.releaseLatencyMs,
+        }).catch(() => undefined);
+      } catch {
+        failedCount += 1;
+      }
+    }
+
+    // Timeout any unpaid registrations
+    const unpaidRows = await this.pool.query<{ id: string; registration_id: string }>(
+      `SELECT c.id, c.registration_id
+       FROM commitments c
+       JOIN registrations r ON r.id = c.registration_id
+       WHERE r.event_id = $1 AND c.state IN ('REGISTERED', 'WAITLISTED', 'INVITED_TO_LOCK', 'LOCK_PENDING', 'LOCK_FAILED')`,
+      [eventId],
+    );
+    let cancelledUnpaidCount = 0;
+    for (const row of unpaidRows.rows) {
+      await this.applyTransition(row.id, {
+        action: 'LOCK_EXPIRED_UNPAID',
+        idempotencyKey: `event-cancel-unpaid:${row.id}`,
+        actor,
+        nowMs: Date.now(),
+        reason: 'Event cancelled by organiser',
+      }).catch(() => undefined);
+      await this.pool.query(
+        `UPDATE registrations SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`,
+        [row.registration_id],
+      );
+      cancelledUnpaidCount += 1;
+    }
+
+    return {
+      eventId,
+      totalLockedOrHeld: lockedRows.rows.length,
+      releasedCount,
+      failedCount,
+      cancelledUnpaidCount,
+    };
+  }
+
+  /** Send transactional email / calendar notification for a commitment lifecycle step (`P2-12`). */
+  async notifyCommitmentLifecycle(
+    commitmentId: string,
+    template:
+      | 'rsvp_confirmation'
+      | 'waitlist_joined'
+      | 'waitlist_promoted'
+      | 'lock_reminder_24h'
+      | 'lock_reminder_3h'
+      | 'lock_reminder_manual'
+      | 'lock_receipt'
+      | 'release_receipt'
+      | 'forfeit_notice'
+      | 'event_cancelled',
+    extra?: { releaseLatencyMs?: number },
+  ) {
+    const res = await this.pool.query<{
+      registration_id: string;
+      attendee_name: string;
+      attendee_email: string | null;
+      claim_expires_at: Date | null;
+      event_title: string;
+      event_description: string;
+      location_or_url: string;
+      starts_at: Date;
+      ends_at: Date;
+      deposit_amount_shannons: string;
+      invoice_expires_at: Date | null;
+      slug: string;
+    }>(
+      `SELECT r.id AS registration_id, r.attendee_name, r.attendee_email, r.claim_expires_at,
+              e.title AS event_title, e.description AS event_description, e.location_or_url,
+              e.starts_at, e.ends_at, e.deposit_amount_shannons, e.slug, c.invoice_expires_at
+       FROM commitments c
+       JOIN registrations r ON r.id = c.registration_id
+       JOIN events e ON e.id = r.event_id
+       WHERE c.id = $1`,
+      [commitmentId],
+    );
+    const row = res.rows[0];
+    if (!row?.attendee_email) return null;
+
+    const ticketUrl = `${this.config.publicWebUrl}/commitments/${commitmentId}`;
+    const ckb = (Number(row.deposit_amount_shannons) / 1e8).toString();
+    const ics =
+      template === 'rsvp_confirmation' || template === 'lock_receipt'
+        ? generateIcsEvent({
+            uid: commitmentId,
+            title: row.event_title,
+            description: `${row.event_description}\nTicket: ${ticketUrl}`,
+            location: row.location_or_url || 'Online',
+            startsAt: row.starts_at,
+            endsAt: row.ends_at,
+            url: ticketUrl,
+          })
+        : undefined;
+
+    const subjects: Record<typeof template, string> = {
+      rsvp_confirmation: `Spot reserved: ${row.event_title}`,
+      waitlist_joined: `Waitlist confirmation: ${row.event_title}`,
+      waitlist_promoted: `Spot opened! Confirm within 2h: ${row.event_title}`,
+      lock_reminder_24h: `24h reminder — Lock ${ckb} CKB for ${row.event_title}`,
+      lock_reminder_3h: `Final reminder (3h left) — Lock seat for ${row.event_title}`,
+      lock_reminder_manual: `Confirm your seat for ${row.event_title}`,
+      lock_receipt: `Deposit locked (${ckb} CKB): ${row.event_title}`,
+      release_receipt: `Deposit returned (${ckb} CKB): ${row.event_title}`,
+      forfeit_notice: `No-show forfeit settled: ${row.event_title}`,
+      event_cancelled: `Event cancelled & deposits released: ${row.event_title}`,
+    };
+
+    const texts: Record<typeof template, string> = {
+      rsvp_confirmation: `Hi ${row.attendee_name}, your seat for ${row.event_title} is reserved. Manage or confirm your seat: ${ticketUrl}`,
+      waitlist_joined: `Hi ${row.attendee_name}, ${row.event_title} is currently full. You're on the waitlist — we'll notify you right away if a seat opens: ${ticketUrl}`,
+      waitlist_promoted: `Hi ${row.attendee_name}, a seat opened for ${row.event_title}! Confirm your ${ckb} CKB refundable deposit before ${row.claim_expires_at?.toISOString() ?? 'window closes'}: ${ticketUrl}`,
+      lock_reminder_24h: `Hi ${row.attendee_name}, ${row.event_title} starts in ~24 hours. Lock your ${ckb} CKB refundable deposit to keep your spot: ${ticketUrl}`,
+      lock_reminder_3h: `Hi ${row.attendee_name}, ${row.event_title} starts in ~3 hours. Confirm your ${ckb} CKB refundable deposit now: ${ticketUrl}`,
+      lock_reminder_manual: `Hi ${row.attendee_name}, reminder from the organiser: confirm your seat for ${row.event_title}: ${ticketUrl}`,
+      lock_receipt: `Hi ${row.attendee_name}, your ${ckb} CKB deposit is locked in your Fiber channel. If anything goes wrong, it returns automatically around ${row.invoice_expires_at?.toISOString() ?? 'event expiry'}. Ticket: ${ticketUrl}`,
+      release_receipt: `Hi ${row.attendee_name}, latch open! Your ${ckb} CKB deposit for ${row.event_title} returned in ${extra?.releaseLatencyMs ?? 0} ms with zero fee.`,
+      forfeit_notice: `Hi ${row.attendee_name}, check-in grace ended for ${row.event_title} without check-in, so your ${ckb} CKB deposit was settled per event policy.`,
+      event_cancelled: `Hi ${row.attendee_name}, ${row.event_title} was cancelled by the organiser. Any locked ${ckb} CKB deposit was cancelled and returned with zero fee.`,
+    };
+
+    return sendNotificationEmail(this.pool, this.mailer, this.config, {
+      registrationId: row.registration_id,
+      channel: 'email',
+      template,
+      recipient: row.attendee_email,
+      subject: subjects[template],
+      text: texts[template],
+      icsContent: ics,
+      payload: { commitmentId, eventSlug: row.slug },
+    });
+  }
+
+  /** Bulk remind unlocked attendees for an event (`P2-05`). */
+  async sendBulkReminders(eventId: string): Promise<{ sentCount: number }> {
+    const rows = await this.pool.query<{ id: string }>(
+      `SELECT c.id
+       FROM commitments c
+       JOIN registrations r ON r.id = c.registration_id
+       WHERE r.event_id = $1 AND c.state IN ('REGISTERED', 'INVITED_TO_LOCK', 'LOCK_PENDING', 'LOCK_FAILED')`,
+      [eventId],
+    );
+    let sentCount = 0;
+    for (const row of rows.rows) {
+      const sent = await this.notifyCommitmentLifecycle(row.id, 'lock_reminder_manual').catch(
+        () => null,
+      );
+      if (sent) sentCount += 1;
+    }
+    return { sentCount };
+  }
+
+  /**
+   * Periodic background reconciliation & scheduler (`P1-06`, `P1-08`, `P2-04`, `P2-12`, `P2-13`).
    */
   async runSchedulerTick(): Promise<void> {
     const now = new Date();
     const nowMs = now.getTime();
     const sys: TransitionActor = { kind: 'system', id: 'scheduler' };
+
+    // 0. Ensure P2P peer mesh stays connected cleanly across restarts
+    await this.ensureSandboxMeshConnected().catch(() => undefined);
 
     // 1. Open lock windows for REGISTERED commitments whose lock window is now open
     const toInvite = await this.pool.query<{ id: string }>(
@@ -731,6 +1241,7 @@ export class CommitmentService {
        JOIN registrations r ON r.id = c.registration_id
        JOIN events e ON e.id = r.event_id
        WHERE c.state = 'REGISTERED'
+         AND e.status = 'published'
          AND e.mode <> 'baseline_off'
          AND NOW() >= (c.event_starts_at - (e.lock_window_hours || ' hours')::interval)
          AND NOW() < c.lock_window_closes_at`,
@@ -744,7 +1255,36 @@ export class CommitmentService {
       }).catch(() => undefined);
     }
 
-    // 2. Timeout unpaid INVITED_TO_LOCK / LOCK_PENDING after lock_window_closes_at
+    // 2. Expire overdue waitlist PROMOTED claims (`claim_expires_at < NOW()`) & promote next attendee
+    const expiredClaims = await this.pool.query<{
+      id: string;
+      registration_id: string;
+      event_id: string;
+    }>(
+      `SELECT c.id, r.id AS registration_id, r.event_id
+       FROM commitments c
+       JOIN registrations r ON r.id = c.registration_id
+       WHERE r.status = 'PROMOTED'
+         AND r.claim_expires_at IS NOT NULL
+         AND NOW() > r.claim_expires_at
+         AND c.state IN ('INVITED_TO_LOCK', 'LOCK_FAILED')`,
+    );
+    for (const row of expiredClaims.rows) {
+      await this.applyTransition(row.id, {
+        action: 'LOCK_EXPIRED_UNPAID',
+        idempotencyKey: `sched:claim-expired:${row.id}`,
+        actor: sys,
+        nowMs,
+        reason: 'Waitlist claim window expired',
+      }).catch(() => undefined);
+      await this.pool.query(
+        `UPDATE registrations SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`,
+        [row.registration_id],
+      );
+      await this.promoteNextWaitlisted(row.event_id).catch(() => undefined);
+    }
+
+    // 3. Timeout unpaid INVITED_TO_LOCK / LOCK_PENDING after lock_window_closes_at
     const toTimeout = await this.pool.query<{ id: string }>(
       `SELECT id FROM commitments
        WHERE state IN ('INVITED_TO_LOCK', 'LOCK_PENDING')
@@ -759,7 +1299,7 @@ export class CommitmentService {
       }).catch(() => undefined);
     }
 
-    // 3. Grace end: mark LOCKED commitments without check-in as NO_SHOW once grace_ends_at has passed
+    // 4. Grace end: mark LOCKED commitments without check-in as NO_SHOW once grace_ends_at has passed
     const graceEnded = await this.pool.query<{ id: string }>(
       `SELECT id FROM commitments
        WHERE state = 'LOCKED'
@@ -768,14 +1308,45 @@ export class CommitmentService {
     for (const row of graceEnded.rows) {
       await this.applyTransition(row.id, {
         action: 'MARK_NO_SHOW',
-        idempotencyKey: `sched:noshow:${row.id}`,
+        idempotencyKey: `noshow:${row.id}`,
         actor: sys,
         nowMs,
         reason: 'Grace period ended without check-in',
       }).catch(() => undefined);
     }
 
-    // 4. Pre-expiry sweep & active Fiber invoice sync (LOCK_PENDING, LOCKED, NO_SHOW, RELEASING, SETTLING)
+    // 5. Idempotent T-24h and T-3h lock reminder jobs (`COM-01`)
+    for (const win of [
+      { hours: 24, template: 'lock_reminder_24h' as const },
+      { hours: 3, template: 'lock_reminder_3h' as const },
+    ]) {
+      const due = await this.pool.query<{ id: string }>(
+        `SELECT c.id
+         FROM commitments c
+         JOIN registrations r ON r.id = c.registration_id
+         JOIN events e ON e.id = r.event_id
+         WHERE c.state IN ('REGISTERED', 'INVITED_TO_LOCK')
+           AND e.status = 'published'
+           AND NOW() >= (c.event_starts_at - ($1 || ' hours')::interval)
+           AND NOW() < c.event_starts_at`,
+        [win.hours],
+      );
+      for (const row of due.rows) {
+        const key = `${win.template}:${row.id}`;
+        const jobIns = await this.pool.query<{ id: string }>(
+          `INSERT INTO jobs (id, job_type, run_at, idempotency_key, status)
+           VALUES ($1, $2, NOW(), $3, 'DONE')
+           ON CONFLICT (idempotency_key) DO NOTHING
+           RETURNING id`,
+          [randomUUID(), win.template, key],
+        );
+        if ((jobIns.rowCount ?? 0) > 0) {
+          await this.notifyCommitmentLifecycle(row.id, win.template).catch(() => undefined);
+        }
+      }
+    }
+
+    // 6. Active Fiber invoice sync (LOCK_PENDING, LOCKED, NO_SHOW, RELEASING, SETTLING)
     const active = await this.pool.query<{ id: string }>(
       `SELECT id FROM commitments
        WHERE state IN ('LOCK_PENDING', 'LOCKED', 'NO_SHOW', 'RELEASING', 'SETTLING')
@@ -783,6 +1354,19 @@ export class CommitmentService {
     );
     for (const row of active.rows) {
       await this.syncInvoiceState(row.id).catch(() => undefined);
+    }
+
+    // 7. Periodic reconciliation drift audit (every 60s deduplicated via minute bucket)
+    const minuteBucket = Math.floor(nowMs / 60_000);
+    const recJob = await this.pool.query<{ id: string }>(
+      `INSERT INTO jobs (id, job_type, run_at, idempotency_key, status)
+       VALUES ($1, 'reconcile', NOW(), $2, 'DONE')
+       ON CONFLICT (idempotency_key) DO NOTHING
+       RETURNING id`,
+      [randomUUID(), `reconcile:${minuteBucket}`],
+    );
+    if ((recJob.rowCount ?? 0) > 0) {
+      await runReconciliation(this.pool, this.organiserNode, nowMs).catch(() => undefined);
     }
   }
 }
