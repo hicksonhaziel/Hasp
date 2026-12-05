@@ -1,0 +1,115 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import type pg from 'pg';
+
+export interface SeedResult {
+  orgId: string;
+  orgSlug: string;
+  eventId: string;
+  eventSlug: string;
+  ownerUserId: string;
+  ownerEmail: string;
+}
+
+/**
+ * Idempotently ensure the seeded demo organisation, owner user, upcoming event (`fiber-demo-meetup`),
+ * sample attendee, and ops kill-switch default exist (`P1-01` / `P2-16`).
+ */
+export async function seedDemoData(pool: pg.Pool, opts?: { resetDemoEvent?: boolean }): Promise<SeedResult> {
+  const orgSlug = 'hasp-demo-org';
+  const existingOrg = await pool.query<{ id: string }>(
+    'SELECT id FROM organisations WHERE slug = $1',
+    [orgSlug],
+  );
+  const orgId = existingOrg.rows[0]?.id ?? randomUUID();
+  if (!existingOrg.rows[0]) {
+    await pool.query(
+      'INSERT INTO organisations (id, slug, name, accent_color) VALUES ($1, $2, $3, $4)',
+      [orgId, orgSlug, 'Hasp Demo Collective', '#9EB3F7'],
+    );
+  }
+
+  const ownerEmail = 'organiser@hasp.local';
+  const existingUser = await pool.query<{ id: string }>(
+    'SELECT id FROM users WHERE email = $1',
+    [ownerEmail],
+  );
+  const ownerUserId = existingUser.rows[0]?.id ?? randomUUID();
+  if (!existingUser.rows[0]) {
+    await pool.query(
+      'INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)',
+      [ownerUserId, ownerEmail, 'Amara (Demo Organiser)'],
+    );
+  }
+  await pool.query(
+    `INSERT INTO memberships (id, organisation_id, user_id, role)
+     VALUES ($1, $2, $3, 'owner')
+     ON CONFLICT (organisation_id, user_id) DO NOTHING`,
+    [randomUUID(), orgId, ownerUserId],
+  );
+
+  await pool.query(
+    `INSERT INTO ops_settings (key, value)
+     VALUES ('kill_switch', '{"enabled": false, "reason": ""}'::jsonb)
+     ON CONFLICT (key) DO NOTHING`,
+  );
+
+  const eventSlug = 'fiber-demo-meetup';
+  if (opts?.resetDemoEvent) {
+    await pool.query('DELETE FROM events WHERE slug = $1', [eventSlug]);
+  }
+
+  const existingEv = await pool.query<{ id: string }>(
+    'SELECT id FROM events WHERE slug = $1',
+    [eventSlug],
+  );
+  const now = Date.now();
+  const startsAt = new Date(now + 4 * 3600_000);
+  const endsAt = new Date(now + 6 * 3600_000);
+  let eventId = existingEv.rows[0]?.id ?? randomUUID();
+
+  if (!existingEv.rows[0]) {
+    await pool.query(
+      `INSERT INTO events
+       (id, organisation_id, slug, title, description, event_type, location_or_url, starts_at, ends_at, capacity, mode, deposit_amount_shannons, asset, lock_window_hours, grace_minutes, cancel_cutoff_hours)
+       VALUES ($1, $2, $3, $4, $5, 'in_person', $6, $7, $8, 50, 'confirm_to_lock', $9, 'CKB', 36, 30, 1)`,
+      [
+        eventId,
+        orgId,
+        eventSlug,
+        'Fiber Builders Demo Meetup',
+        'Refundable 2 CKB attendance deposit on Fiber testnet. RSVP free, lock before start, scan in to unlock.',
+        'Main Hall + Online Stream',
+        startsAt,
+        endsAt,
+        '200000000',
+      ],
+    );
+  }
+
+  const regCount = await pool.query<{ cnt: number }>(
+    'SELECT COUNT(*)::int AS cnt FROM registrations WHERE event_id = $1',
+    [eventId],
+  );
+  if (regCount.rows[0]!.cnt === 0) {
+    const regId = randomUUID();
+    await pool.query(
+      `INSERT INTO registrations (id, event_id, attendee_name, attendee_email, status, checkin_secret_nonce)
+       VALUES ($1, $2, 'Dami (Seeded Attendee)', 'dami@example.com', 'REGISTERED', $3)`,
+      [regId, eventId, randomBytes(16).toString('hex')],
+    );
+    await pool.query(
+      `INSERT INTO commitments (id, registration_id, state, event_starts_at, event_ends_at, grace_ends_at, cancel_cutoff_at, lock_window_closes_at)
+       VALUES ($1, $2, 'INVITED_TO_LOCK', $3, $4, $5, $6, $4)`,
+      [
+        randomUUID(),
+        regId,
+        startsAt,
+        endsAt,
+        new Date(endsAt.getTime() + 30 * 60_000),
+        new Date(startsAt.getTime() - 3600_000),
+      ],
+    );
+  }
+
+  return { orgId, orgSlug, eventId, eventSlug, ownerUserId, ownerEmail };
+}

@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 const { Pool } = pg;
 
+export { seedDemoData, type SeedResult } from './seed-demo.js';
+
 export type DbPool = pg.Pool;
 
 export function createPool(connectionString?: string): pg.Pool {

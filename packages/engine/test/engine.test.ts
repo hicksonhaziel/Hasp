@@ -3,10 +3,13 @@ import {
   GuardViolationError,
   IllegalTransitionError,
   computeHoldExpiryDelta,
+  computeOrganiserBalance,
   decryptPreimage,
+  detectCommitmentDrift,
   encryptPreimage,
   generatePreimageAndHash,
   transitionCommitment,
+  validateEventCommitmentSettings,
   type CommitmentRecord,
   type TransitionActor,
 } from '../src/index.js';
@@ -258,5 +261,87 @@ describe('preimage generation and envelope encryption', () => {
         masterKey,
       ),
     ).toThrow();
+  });
+});
+
+describe('Phase 2 validation, organiser balance, and drift detection', () => {
+  it('validates event commitment bounds against proven S3 limits', () => {
+    const ok = validateEventCommitmentSettings({
+      startsAtMs: BASE_TIME + 4 * HOUR,
+      endsAtMs: BASE_TIME + 6 * HOUR,
+      nowMs: BASE_TIME,
+      mode: 'confirm_to_lock',
+      depositShannons: 200_000_000n,
+      lockWindowHours: 36,
+      graceMinutes: 30,
+      cancelCutoffHours: 1,
+      maxProvenHoldMs: 7 * 24 * HOUR,
+    });
+    expect(ok.valid).toBe(true);
+    expect(ok.errors).toEqual([]);
+
+    const badLockAtRsvp = validateEventCommitmentSettings({
+      startsAtMs: BASE_TIME + 9 * 24 * HOUR,
+      endsAtMs: BASE_TIME + 9 * 24 * HOUR + 2 * HOUR,
+      nowMs: BASE_TIME,
+      mode: 'lock_at_rsvp',
+      depositShannons: 200_000_000n,
+      lockWindowHours: 36,
+      graceMinutes: 30,
+      cancelCutoffHours: 1,
+      maxProvenHoldMs: 7 * 24 * HOUR,
+    });
+    expect(badLockAtRsvp.valid).toBe(false);
+    expect(badLockAtRsvp.errors[0]).toContain('7 days');
+  });
+
+  it('computes organiser payout balance using exact bigint arithmetic', () => {
+    const bal = computeOrganiserBalance({
+      settledForfeitAmountsRaw: ['200000000', '350000000'],
+      paidOutAmountsRaw: ['100000000'],
+    });
+    expect(bal.settledTotalRaw).toBe('550000000');
+    expect(bal.paidOutTotalRaw).toBe('100000000');
+    expect(bal.availableBalanceRaw).toBe('450000000');
+  });
+
+  it('detects DB-vs-Fiber drift for locked, released, and settled commitments', () => {
+    const lockedMismatch = detectCommitmentDrift({
+      commitmentId: 'c1',
+      dbState: 'LOCKED',
+      paymentHash: '0xabc',
+      nodeInvoiceStatus: 'Cancelled',
+      nowMs: BASE_TIME,
+    });
+    expect(lockedMismatch?.severity).toBe('WARN');
+
+    const releasedMismatch = detectCommitmentDrift({
+      commitmentId: 'c2',
+      dbState: 'RELEASED',
+      paymentHash: '0xdef',
+      nodeInvoiceStatus: 'Received',
+      nowMs: BASE_TIME,
+    });
+    expect(releasedMismatch?.severity).toBe('CRITICAL');
+
+    const healthy = detectCommitmentDrift({
+      commitmentId: 'c3',
+      dbState: 'LOCKED',
+      paymentHash: '0x123',
+      nodeInvoiceStatus: 'Received',
+      nowMs: BASE_TIME,
+    });
+    expect(healthy).toBeNull();
+  });
+
+  it('allows unpaid REGISTERED commitments to drop cleanly via LOCK_EXPIRED_UNPAID', () => {
+    const reg = baseCommitment({ state: 'REGISTERED' });
+    const dropped = transitionCommitment(reg, {
+      action: 'LOCK_EXPIRED_UNPAID',
+      idempotencyKey: 'drop-1',
+      actor: ATTENDEE,
+      nowMs: BASE_TIME + 1000,
+    });
+    expect(dropped.commitment.state).toBe('LOCK_TIMEOUT');
   });
 });
