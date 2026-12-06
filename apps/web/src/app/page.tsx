@@ -55,10 +55,9 @@ interface StatusSnapshot {
 
 const TYPE_FILTERS = [
   { key: 'all', label: 'All events' },
-  { key: 'meetup', label: 'Meetups' },
-  { key: 'workshop', label: 'Workshops' },
+  { key: 'meetup', label: 'In-Person & Meetups' },
+  { key: 'workshop', label: 'Workshops & Cohorts' },
   { key: 'online', label: 'Online' },
-  { key: 'appointment', label: 'Appointments' },
 ];
 
 const POLICY_LABELS: Record<string, string> = {
@@ -89,8 +88,15 @@ export default function HomePage() {
   }, []);
 
   const filteredEvents = useMemo(() => {
-    if (filter === 'all') return events;
-    return events.filter((e) => e.event_type === filter);
+    const active = events.filter((e) => e.status !== 'cancelled');
+    if (filter === 'all') return active;
+    if (filter === 'meetup') {
+      return active.filter((e) => ['meetup', 'in_person', 'appointment'].includes(e.event_type));
+    }
+    if (filter === 'workshop') {
+      return active.filter((e) => ['workshop', 'cohort', 'series'].includes(e.event_type));
+    }
+    return active.filter((e) => e.event_type === filter);
   }, [events, filter]);
 
   const healthyNodes = statusSnapshot?.nodes.filter((n) => n.healthy).length ?? 0;

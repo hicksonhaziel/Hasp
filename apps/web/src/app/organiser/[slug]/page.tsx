@@ -767,7 +767,7 @@ export default function OrganiserEventWorkbenchPage() {
               )}
 
               <div className="border-t pt-4 space-y-3" style={{ borderColor: 'var(--hasp-border)' }}>
-                <div className="font-semibold text-xs">Scan Attendee Personal QR (`hasp1.*`)</div>
+                <div className="font-semibold text-xs">Scan Attendee Personal QR</div>
                 <QrScanner onScan={(val) => void handleStaffScan(val)} buttonLabel="Camera Scan Personal Pass" />
                 <div className="flex gap-2">
                   <input
@@ -807,7 +807,7 @@ export default function OrganiserEventWorkbenchPage() {
               <MotionSurface className="p-5 space-y-3">
                 <div className="flex items-center gap-2 font-display text-xl">
                   <Laptop size={19} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                  Online Workshop Check-In Code (`CHK-08`)
+                  Online Session Check-In Code
                 </div>
                 <p className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
                   Reveal a short code mid-stream so remote attendees unlock their deposit without scanning a physical door QR.
@@ -892,7 +892,7 @@ export default function OrganiserEventWorkbenchPage() {
                 No-Show Settlement & Policy Payouts
               </div>
               <p style={{ color: 'var(--hasp-text-muted)' }}>
-                Step 1: Settle expired no-show Fiber hold invoices (`FORFEITED`). Step 2: Automatically route funds under policy{' '}
+                Step 1: Settle expired no-show Fiber hold invoices. Step 2: Automatically route settled forfeits under policy{' '}
                 <span className="font-mono font-semibold">{eventMeta?.forfeit_policy}</span> (organiser, kickbacks, or donation pool).
               </p>
 
@@ -1026,7 +1026,7 @@ export default function OrganiserEventWorkbenchPage() {
             <MotionSurface className="p-6 space-y-4">
               <div className="flex items-center gap-2 font-display text-xl">
                 <Flask size={20} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                A/B Attendance Experiment (`ORG-16`)
+                A/B Attendance Study
               </div>
               {exp && (exp.deposit.total > 0 || exp.reminderOnly.total > 0) ? (
                 <div className="space-y-3 text-xs">

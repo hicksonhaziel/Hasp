@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   CopySimple,
   DownloadSimple,
   FileText,
+  MagnifyingGlass,
   PaintBrush,
   QrCode,
   SignOut,
@@ -93,6 +94,7 @@ export default function OrganiserDashboardPage() {
   const [brandDesc, setBrandDesc] = useState('');
   const [memberEmail, setMemberEmail] = useState('');
   const [memberRole, setMemberRole] = useState<'admin' | 'checkin_staff' | 'owner'>('checkin_staff');
+  const [eventQuery, setEventQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -235,6 +237,17 @@ export default function OrganiserDashboardPage() {
       setBusy(null);
     }
   }
+
+  const filteredEvents = useMemo(() => {
+    const q = eventQuery.trim().toLowerCase();
+    if (!q) return events;
+    return events.filter(
+      (e) =>
+        e.title.toLowerCase().includes(q) ||
+        e.slug.toLowerCase().includes(q) ||
+        e.asset.toLowerCase().includes(q),
+    );
+  }, [events, eventQuery]);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -430,19 +443,35 @@ export default function OrganiserDashboardPage() {
 
       {/* Events Directory */}
       <section className="mt-8">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-2xl">Your Events & Series ({events.length})</h2>
-          <Link
-            href="/organiser/staff"
-            style={{ color: 'var(--hasp-locked)' }}
-            className="text-xs font-semibold underline"
-          >
-            Open Door Staff Scanner
-          </Link>
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <h2 className="font-display text-2xl">Your Events &amp; Series ({filteredEvents.length})</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <MagnifyingGlass size={14} weight="duotone" className="absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
+              <input
+                type="text"
+                value={eventQuery}
+                onChange={(e) => setEventQuery(e.target.value)}
+                placeholder="Filter by title or asset..."
+                style={{
+                  backgroundColor: 'var(--hasp-surface)',
+                  borderColor: 'var(--hasp-border)',
+                }}
+                className="rounded-xl border py-1.5 pl-8 pr-3 text-xs outline-none"
+              />
+            </div>
+            <Link
+              href="/organiser/staff"
+              style={{ color: 'var(--hasp-locked)' }}
+              className="text-xs font-semibold underline"
+            >
+              Open Door Staff Scanner
+            </Link>
+          </div>
         </div>
 
         <StaggerContainer className="mt-4 grid gap-4 md:grid-cols-2">
-          {events.map((ev) => (
+          {filteredEvents.map((ev) => (
             <StaggerItem key={ev.id}>
               <MotionSurface interactive className="p-5">
                 <div className="flex items-start justify-between gap-3">
@@ -608,7 +637,7 @@ export default function OrganiserDashboardPage() {
               Team Roles ({members.length})
             </div>
             <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-              Invite hosts or check-in-only door staff per organisation (`ORG-17`).
+              Invite event hosts or check-in-only door staff for your organisation.
             </p>
             <div className="mt-3 space-y-2">
               {members.map((m) => (

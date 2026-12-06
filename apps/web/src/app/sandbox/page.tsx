@@ -222,7 +222,7 @@ export default function JudgeSandboxPage() {
             </span>
           </div>
           <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-            Exercises `POST /api/telegram/webhook` (`/start`, `/rsvp`, `/lock`, `/status`) cleanly without leaving the browser.
+            Test Hasp&apos;s interactive Telegram bot commands directly from this sandbox without leaving the browser.
           </p>
 
           <div className="mt-4 flex flex-wrap gap-1.5">

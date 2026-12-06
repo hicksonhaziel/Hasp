@@ -34,7 +34,7 @@ export default function TrustAndTermsPage() {
           {
             icon: LockSimpleOpen,
             title: 'Cancel Hold = Zero-Fee Instant Return',
-            body: 'Checking in (via venue QR, personal pass, door staff scan, or online code) or cancelling before the host cutoff triggers `cancel_invoice`, cancelling the pending HTLC instantly with zero on-chain fee.',
+            body: 'Checking in (via venue QR, personal pass, door staff scan, or online code) or cancelling before the host cutoff cancels the pending hold invoice immediately with zero routing fee.',
           },
           {
             icon: ClockCountdown,
@@ -44,7 +44,7 @@ export default function TrustAndTermsPage() {
           {
             icon: Wallet,
             title: 'Privacy-Preserving Loyalty Passport',
-            body: 'Attendance counters are keyed by salted SHA-256 hash (`REL-01`) rather than leaking attendee identities across unrelated organisations. Guests can opt out of scoring anytime on `/me`.',
+            body: 'Attendance counters are keyed by salted SHA-256 hash rather than leaking attendee identities across unrelated organisations. Guests can opt out of scoring anytime on My Tickets.',
           },
         ].map((item) => {
           const Icon = item.icon;

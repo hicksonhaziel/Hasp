@@ -2,7 +2,17 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
+import {
+  ArrowLeft,
+  CheckCircle,
+  Cpu,
+  PlugsConnected,
+  StopCircle,
+  WarningCircle,
+} from '@phosphor-icons/react';
 import { bootBrowserFiberNode, type WasmSpikeResult } from '@/lib/wasm-wallet';
+import { HaspAvatar } from '@/components/HaspAvatar';
+import { FadeInView, MotionSurface } from '@/components/MotionPrimitives';
 
 export default function S4SpikePage() {
   const [status, setStatus] = useState<'idle' | 'booting' | 'running' | 'stopped' | 'error'>('idle');
@@ -37,9 +47,7 @@ export default function S4SpikePage() {
       await fiberRef.current.connectPeer({ address: hubWsMultiaddr, save: false });
       const peerRes = await fiberRef.current.listPeers();
       setMetrics((prev) =>
-        prev
-          ? { ...prev, peersCount: peerRes.peers.length, peers: peerRes.peers }
-          : prev,
+        prev ? { ...prev, peersCount: peerRes.peers.length, peers: peerRes.peers } : prev,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -50,9 +58,7 @@ export default function S4SpikePage() {
     if (!fiberRef.current) return;
     const peerRes = await fiberRef.current.listPeers();
     setMetrics((prev) =>
-      prev
-        ? { ...prev, peersCount: peerRes.peers.length, peers: peerRes.peers }
-        : prev,
+      prev ? { ...prev, peersCount: peerRes.peers.length, peers: peerRes.peers } : prev,
     );
   }
 
@@ -64,104 +70,158 @@ export default function S4SpikePage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-10">
-      <div className="mb-6 flex items-center justify-between">
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-900">
-          ← Back to Hasp
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <Link href="/" style={{ color: 'var(--hasp-text-muted)' }} className="inline-flex items-center gap-1.5 hover:underline">
+          <ArrowLeft size={14} weight="duotone" /> Back to Hasp
         </Link>
-        <span className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700">
-          Spike S4 · fiber-js 0.11.0-rc2
+        <span
+          style={{
+            backgroundColor: 'var(--hasp-locked-soft)',
+            color: 'var(--hasp-locked)',
+          }}
+          className="rounded-full px-3 py-1 font-mono font-semibold"
+        >
+          WASM Lab · fiber-js 0.11.0-rc2
         </span>
       </div>
 
-      <h1 className="text-2xl font-bold text-zinc-900">Browser WASM Node Spike (S4)</h1>
-      <p className="mt-2 text-sm text-zinc-600">
-        Scoped COOP/COEP headers are active on this route to enable multi-threaded WASM (`SharedArrayBuffer`) and IndexedDB persistence without breaking wallet pop-ups on other pages.
-      </p>
+      <FadeInView>
+        <MotionSurface className="p-6 sm:p-8">
+          <div className="flex items-center gap-3.5">
+            <HaspAvatar role="builder" size={48} alt="WASM lab avatar" />
+            <div>
+              <h1 className="font-display text-2xl sm:text-3xl">Browser WASM Node Lab</h1>
+              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
+                Scoped cross-origin isolation is active on this route to enable multi-threaded WebAssembly (SharedArrayBuffer) and IndexedDB storage cleanly inside your browser.
+              </p>
+            </div>
+          </div>
 
-      <div className="mt-6 flex flex-wrap gap-3">
-        <button
-          onClick={handleStart}
-          disabled={status === 'booting' || status === 'running'}
-          className="rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-        >
-          {status === 'booting' ? 'Booting WASM node...' : 'Start Browser WASM Node'}
-        </button>
+          <div className="mt-6 flex flex-wrap gap-3 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={handleStart}
+              disabled={status === 'booting' || status === 'running'}
+              style={{
+                backgroundColor: 'var(--hasp-primary)',
+                color: 'var(--hasp-primary-text)',
+              }}
+              className="inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 disabled:opacity-45"
+            >
+              <Cpu size={16} weight="duotone" />
+              {status === 'booting' ? 'Booting WASM node...' : 'Start Browser WASM Node'}
+            </button>
 
-        <button
-          onClick={handleRefreshPeers}
-          disabled={status !== 'running'}
-          className="rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-medium text-zinc-900 disabled:opacity-50"
-        >
-          Refresh Peers
-        </button>
+            <button
+              type="button"
+              onClick={handleRefreshPeers}
+              disabled={status !== 'running'}
+              style={{
+                borderColor: 'var(--hasp-border)',
+                backgroundColor: 'var(--hasp-surface-muted)',
+              }}
+              className="inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 disabled:opacity-45"
+            >
+              <PlugsConnected size={16} weight="duotone" />
+              Refresh Peers
+            </button>
 
-        <button
-          onClick={handleStop}
-          disabled={status !== 'running'}
-          className="rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-medium text-zinc-900 disabled:opacity-50"
-        >
-          Stop Node (Flush IDB)
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={handleStop}
+              disabled={status !== 'running'}
+              style={{
+                borderColor: 'var(--hasp-border)',
+                backgroundColor: 'var(--hasp-surface-muted)',
+              }}
+              className="inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 disabled:opacity-45"
+            >
+              <StopCircle size={16} weight="duotone" />
+              Stop Node (Flush IDB)
+            </button>
+          </div>
 
-      <div className="mt-6 rounded-2xl border border-zinc-200 bg-white p-5">
-        <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-          Connect to Local Hub WebSocket
-        </div>
-        <div className="mt-2 flex gap-2">
-          <input
-            value={hubWsMultiaddr}
-            onChange={(e) => setHubWsMultiaddr(e.target.value)}
-            className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 font-mono text-xs"
-          />
-          <button
-            onClick={handleConnectHub}
-            disabled={status !== 'running'}
-            className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
+          <div
+            style={{
+              backgroundColor: 'var(--hasp-surface-muted)',
+              borderColor: 'var(--hasp-border)',
+            }}
+            className="mt-6 rounded-2xl border p-4 text-xs"
           >
-            Connect WS
-          </button>
-        </div>
-      </div>
+            <div className="font-semibold uppercase tracking-wide" style={{ color: 'var(--hasp-text-muted)' }}>
+              Connect to Local Hub WebSocket
+            </div>
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              <input
+                value={hubWsMultiaddr}
+                onChange={(e) => setHubWsMultiaddr(e.target.value)}
+                style={{
+                  backgroundColor: 'var(--hasp-surface)',
+                  borderColor: 'var(--hasp-border)',
+                }}
+                className="flex-1 rounded-xl border px-3 py-2 font-mono text-xs outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleConnectHub}
+                disabled={status !== 'running'}
+                style={{
+                  backgroundColor: 'var(--hasp-locked-soft)',
+                  color: 'var(--hasp-locked)',
+                }}
+                className="rounded-xl px-4 py-2 font-semibold disabled:opacity-45"
+              >
+                Connect WS
+              </button>
+            </div>
+          </div>
 
-      {error && (
-        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          {error}
-        </div>
-      )}
+          {error && (
+            <div
+              style={{
+                backgroundColor: 'var(--hasp-danger-soft)',
+                color: 'var(--hasp-danger)',
+              }}
+              className="mt-4 flex items-center gap-2 rounded-2xl p-3.5 text-xs font-medium"
+            >
+              <WarningCircle size={17} weight="duotone" />
+              <span>{error}</span>
+            </div>
+          )}
 
-      {metrics && (
-        <div className="mt-6 space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 text-sm">
-          <div className="font-semibold text-emerald-900">WASM Node Running</div>
-          <div>
-            <span className="text-zinc-500">crossOriginIsolated:</span>{' '}
-            <code className="font-mono">{String(metrics.crossOriginIsolated)}</code>
-          </div>
-          <div>
-            <span className="text-zinc-500">Boot duration:</span>{' '}
-            <strong className="font-mono">{metrics.bootDurationMs} ms</strong>
-          </div>
-          <div>
-            <span className="text-zinc-500">Version:</span>{' '}
-            <code className="font-mono">{metrics.version}</code>
-          </div>
-          <div className="break-all">
-            <span className="text-zinc-500">Pubkey:</span>{' '}
-            <code className="font-mono text-xs">{metrics.pubkey}</code>
-          </div>
-          <div>
-            <span className="text-zinc-500">Persistent storage granted:</span>{' '}
-            <code className="font-mono">{String(metrics.persistedStorage)}</code>
-          </div>
-          <div>
-            <span className="text-zinc-500">Connected peers ({metrics.peersCount}):</span>
-            <pre className="mt-2 max-h-48 overflow-auto rounded-lg bg-white p-3 font-mono text-xs text-zinc-800">
-              {JSON.stringify(metrics.peers, null, 2)}
-            </pre>
-          </div>
-        </div>
-      )}
+          {metrics && (
+            <div
+              style={{
+                backgroundColor: 'var(--hasp-released-soft)',
+                color: 'var(--hasp-released)',
+              }}
+              className="mt-6 space-y-2 rounded-2xl p-5 text-xs"
+            >
+              <div className="flex items-center gap-2 font-display text-base">
+                <CheckCircle size={19} weight="duotone" />
+                WASM Node Running
+              </div>
+              <div className="grid gap-1 font-mono text-[11px]">
+                <div>crossOriginIsolated: {String(metrics.crossOriginIsolated)}</div>
+                <div>Boot duration: {metrics.bootDurationMs} ms</div>
+                <div>Version: {metrics.version}</div>
+                <div className="break-all">Pubkey: {metrics.pubkey}</div>
+                <div>Persistent storage: {String(metrics.persistedStorage)}</div>
+              </div>
+              <div className="pt-2">
+                <div className="font-semibold">Connected peers ({metrics.peersCount})</div>
+                <pre
+                  style={{ backgroundColor: 'var(--hasp-surface)', color: 'var(--hasp-text)' }}
+                  className="mt-1.5 max-h-48 overflow-auto rounded-xl p-3 font-mono text-[11px]"
+                >
+                  {JSON.stringify(metrics.peers, null, 2)}
+                </pre>
+              </div>
+            </div>
+          )}
+        </MotionSurface>
+      </FadeInView>
     </main>
   );
 }

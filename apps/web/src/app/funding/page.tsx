@@ -77,7 +77,11 @@ export default function FundingGuidePage() {
             <div>
               <div className="font-display text-lg">Just evaluating Hasp?</div>
               <p className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                Use Path C on any ticket page (or `/sandbox`) to pay real `fnn` hold invoices with Hasp&apos;s pre-funded testnet attendee node — zero faucet wait required.
+                Use Path C on any ticket pass (or open the{' '}
+                <Link href="/sandbox" className="font-semibold underline">
+                  Judge Sandbox
+                </Link>
+                ) to pay real Fiber hold invoices with Hasp&apos;s pre-funded testnet attendee node — zero faucet wait required.
               </p>
             </div>
           </div>
@@ -160,7 +164,7 @@ export default function FundingGuidePage() {
           Live Testnet Fiber Topology
         </div>
         <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-          Direct peer pubkeys queried live from `GET /api/status`. Connect to Hasp Hub to route payments cleanly to all organiser events.
+          Direct peer pubkeys queried from live node status. Connect to Hasp Hub to route commitments cleanly to all organiser events.
         </p>
 
         <div className="mt-4 grid gap-3 md:grid-cols-3">
@@ -212,13 +216,13 @@ export default function FundingGuidePage() {
         <div className="flex items-start gap-3">
           <CurrencyCircleDollar size={24} weight="duotone" className="shrink-0" style={{ color: 'var(--hasp-locked)' }} />
           <div>
-            <div className="font-display text-lg">Live Testnet Stablecoin (`HUSD` xUDT) & Legacy `RUSD` Status</div>
+            <div className="font-display text-lg">Live Testnet Stablecoin (HUSD) &amp; Legacy RUSD Status</div>
             <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
-              Because the public `RUSD` testnet faucet is discontinued upstream, Hasp deployed a live Pudge testnet simulated stablecoin (`HUSD`, 8-decimal xUDT issued per `docs.nervos.org/docs/dapp/create-token`) and whitelisted it across our Hub, Organiser, and Attendee Fiber nodes. Both native `CKB` and `HUSD` run real Fiber hold invoices, check-in cancels, and split payouts end-to-end.
+              Because the external RUSD testnet faucet is discontinued upstream, Hasp issued a live Pudge testnet simulated stablecoin (HUSD, 8-decimal Nervos xUDT) and whitelisted it across our Hub, Organiser, and Attendee Fiber nodes. Both native CKB and HUSD run real Fiber hold invoices, check-in cancels, and split payouts end-to-end.
             </p>
             <div className="mt-3 flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--hasp-released)' }}>
               <ShieldCheck size={15} weight="duotone" />
-              <span>Hasp never simulates or mocks payments — CKB & HUSD commitments settle 100% live on `fnn v0.11.0-rc2`.</span>
+              <span>Hasp never simulates or mocks payments — CKB &amp; HUSD commitments settle live on Fiber Testnet.</span>
             </div>
           </div>
         </div>

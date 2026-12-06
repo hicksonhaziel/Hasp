@@ -752,7 +752,7 @@ export default function CommitmentTicketPage() {
                   >
                     <div className="font-semibold text-sm">Path A · Embedded Browser WASM Fiber Node</div>
                     <p className="mt-1 leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
-                      Run `fiber-wasm` directly inside this isolated browser tab (`Cross-Origin-Opener-Policy: same-origin` enabled) and pay non-custodially from IndexedDB.
+                      Run an isolated in-browser Fiber node right inside this tab and pay non-custodially from local storage.
                     </p>
 
                     {wasmStatus === 'idle' || wasmStatus === 'error' ? (
@@ -834,7 +834,7 @@ export default function CommitmentTicketPage() {
                   <div className="flex-1 text-xs">
                     <div className="font-semibold text-sm">Personal Door Pass QR</div>
                     <p className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
-                      Show this code to door staff on `/organiser/staff` for instant one-scan release.
+                      Show this code to door staff at check-in for instant one-scan deposit release.
                     </p>
                     <button
                       type="button"

@@ -307,7 +307,7 @@ export default function AdminConsolePage() {
           <div className="border-t pt-4" style={{ borderColor: 'var(--hasp-border)' }}>
             <div className="flex items-center gap-2 font-display text-lg">
               <FlagBanner size={18} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-              Runtime Feature Flags (`OPS-06`)
+              Runtime Feature Flags
             </div>
             <div className="mt-3 space-y-2">
               {flags.map((f) => (
@@ -381,7 +381,7 @@ export default function AdminConsolePage() {
           <div className="border-t pt-4 space-y-3" style={{ borderColor: 'var(--hasp-border)' }}>
             <div className="flex items-center gap-2 font-display text-lg">
               <Bell size={18} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-              Operational Alerts (`OPS-05`)
+              Operational Alerts
             </div>
             <form onSubmit={handleSendTestAlert} className="flex gap-2">
               <input
