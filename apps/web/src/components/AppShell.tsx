@@ -57,12 +57,15 @@ export function AppShell({
         className="sticky top-0 z-40 border-b backdrop-blur-lg"
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link href="/" aria-label="Hasp home" className="group flex items-center">
-            <HaspMarkA
-              state="locked"
-              size={36}
-              className="transition-transform group-hover:scale-105"
-            />
+          <Link
+            href="/"
+            aria-label="Hasp home"
+            className="group inline-flex items-end pb-0.5 transition-transform hover:scale-[1.02]"
+          >
+            <HaspMarkA state="locked" size={32} />
+            <span className="-ml-[1.5px] translate-y-[3px] font-display text-[34px] font-normal leading-none tracking-[-0.02em] text-[#000000]">
+              asp
+            </span>
           </Link>
 
           <nav className="hidden items-center gap-1 text-sm font-medium lg:flex" aria-label="Main navigation">
