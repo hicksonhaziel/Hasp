@@ -27,6 +27,7 @@ infra/data/
 infra/.tmp/
 evidence/raw/*.jsonl
 evidence/raw/*.log
+apps/api/evidence/
 
 # Node keys & backups
 *.key
