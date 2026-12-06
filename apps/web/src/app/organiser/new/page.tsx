@@ -29,10 +29,10 @@ export default function CreateEventPage() {
   const [startsAt, setStartsAt] = useState(in36Hours);
   const [endsAt, setEndsAt] = useState(in38Hours);
   const [capacity, setCapacity] = useState(30);
-  const [asset, setAsset] = useState<'CKB' | 'RUSD'>('CKB');
+  const [asset, setAsset] = useState<'CKB' | 'HUSD' | 'RUSD'>('CKB');
   const [depositCkb, setDepositCkb] = useState('2');
-  const [mode, setMode] = useState<'soft_lock' | 'strict_lock'>('soft_lock');
-  const [lockWindowHours, setLockWindowHours] = useState(24);
+  const [mode, setMode] = useState<'confirm_to_lock' | 'lock_at_rsvp' | 'per_session'>('confirm_to_lock');
+  const [lockWindowHours, setLockWindowHours] = useState(48);
   const [graceMinutes, setGraceMinutes] = useState(30);
   const [cancelCutoffHours, setCancelCutoffHours] = useState(2);
   const [forfeitPolicy, setForfeitPolicy] = useState<'organiser' | 'kickback' | 'donation' | 'split'>('organiser');
@@ -272,7 +272,7 @@ export default function CreateEventPage() {
                   <label className="font-semibold">Asset</label>
                   <select
                     value={asset}
-                    onChange={(e) => setAsset(e.target.value as 'CKB' | 'RUSD')}
+                    onChange={(e) => setAsset(e.target.value as 'CKB' | 'HUSD' | 'RUSD')}
                     style={{
                       backgroundColor: 'var(--hasp-surface-muted)',
                       borderColor: 'var(--hasp-border)',
@@ -280,7 +280,8 @@ export default function CreateEventPage() {
                     className="mt-1.5 w-full rounded-2xl border px-3 py-2.5 font-mono text-sm"
                   >
                     <option value="CKB">CKB</option>
-                    <option value="RUSD">RUSD (UDT)</option>
+                    <option value="HUSD">HUSD (Testnet Stablecoin)</option>
+                    <option value="RUSD">RUSD (Legacy UDT)</option>
                   </select>
                 </div>
 
@@ -304,7 +305,7 @@ export default function CreateEventPage() {
                   <input
                     type="number"
                     min={1}
-                    max={48}
+                    max={168}
                     value={lockWindowHours}
                     onChange={(e) => setLockWindowHours(Number(e.target.value))}
                     style={{
@@ -332,12 +333,20 @@ export default function CreateEventPage() {
                 </div>
               </div>
 
+              {asset === 'HUSD' && (
+                <div
+                  style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+                  className="mt-3 rounded-2xl p-3 text-xs font-medium"
+                >
+                  HUSD is Hasp&apos;s simulated Pudge testnet stablecoin xUDT (8 decimals, minted via Nervos xUDT) with live bidirectional Fiber channels for hold locks and split payouts.
+                </div>
+              )}
               {asset === 'RUSD' && (
                 <div
                   style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
                   className="mt-3 rounded-2xl p-3 text-xs"
                 >
-                  Protocol note: `newInvoice` supports `TESTNET_RUSD_UDT_SCRIPT` natively, while public testnet RUSD faucet liquidity is paused upstream. CKB works live end-to-end.
+                  Protocol note: official RUSD testnet faucet is discontinued upstream; select HUSD above for live testnet stablecoin testing or CKB for native channel holds.
                 </div>
               )}
             </div>

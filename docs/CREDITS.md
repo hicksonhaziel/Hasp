@@ -10,3 +10,4 @@ All third-party libraries, tools, and reference examples used in Hasp are attrib
 - **Nodemailer** (`nodemailer`, MIT): SMTP email and `.ics` calendar invite transport.
 - **Fontsource Fonts** (`@fontsource/alata`, `@fontsource/instrument-sans`, `@fontsource/red-hat-mono`, SIL OFL 1.1): Self-hosted brand typography (`5.3.0`) bundled cleanly for offline and COOP/COEP-isolated routes.
 - **Framer Motion** (`framer-motion`, MIT): Fluid spring physics, shared layout transitions, and reduced-motion-safe React animations.
+- **Nervos CCC SDK** (`@ckb-ccc/core`, MIT): Official CKB JavaScript/TypeScript SDK used for Pudge testnet `HUSD` simulated stablecoin xUDT issuance per `docs.nervos.org/docs/dapp/create-token`.

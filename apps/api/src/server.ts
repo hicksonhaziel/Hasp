@@ -54,7 +54,9 @@ const CreateEventSchema = z.object({
   organisationName: z.string().min(1).max(120).default('Hasp Community'),
   title: z.string().min(1).max(160),
   description: z.string().max(2000).default(''),
-  eventType: z.enum(['in_person', 'online', 'cohort']).default('in_person'),
+  eventType: z
+    .enum(['in_person', 'online', 'cohort', 'meetup', 'workshop', 'appointment', 'series'])
+    .default('in_person'),
   locationOrUrl: z.string().max(400).default(''),
   timezone: z.string().max(64).default('UTC'),
   startsAtIso: z.string().datetime(),
@@ -64,7 +66,7 @@ const CreateEventSchema = z.object({
     .enum(['confirm_to_lock', 'lock_at_rsvp', 'per_session', 'soft_gating', 'baseline_off'])
     .default('confirm_to_lock'),
   depositCkb: z.union([z.number().nonnegative(), z.string()]).default('2'),
-  asset: z.enum(['CKB', 'RUSD']).default('CKB'),
+  asset: z.enum(['CKB', 'HUSD', 'RUSD']).default('CKB'),
   lockWindowHours: z.number().int().min(1).max(168).default(36),
   graceMinutes: z.number().int().min(0).max(240).default(30),
   cancelCutoffHours: z.number().int().min(0).max(168).default(2),
@@ -351,7 +353,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const startsAt = new Date(body.startsAtIso);
     const endsAt = new Date(body.endsAtIso);
     const depositShannons =
-      body.asset === 'RUSD' ? parseAssetAmount(body.depositCkb, 'RUSD') : ckbToShannons(body.depositCkb);
+      body.asset === 'CKB' ? ckbToShannons(body.depositCkb) : parseAssetAmount(body.depositCkb, body.asset);
 
     if (body.forfeitPolicy === 'split') {
       const sp = body.forfeitSplitJson;

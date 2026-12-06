@@ -245,6 +245,65 @@ try {
   assert(alertRes.status === 200 && alertRes.data.id, 'Ops alert failed');
   report.steps.opsStatusCsvDigestAlerts = 'PASS';
 
+  // 9. Live Simulated Stablecoin (HUSD xUDT) End-to-End Flow on Pudge Testnet (`S9`)
+  const husdEvRes = await req(
+    '/api/events',
+    'POST',
+    {
+      organisationName: 'Stablecoin Builders Guild',
+      title: 'HUSD Stablecoin Commitment Check',
+      eventType: 'meetup',
+      locationOrUrl: 'Main Stage · Track B',
+      startsAtIso: new Date(now + 2 * 3600_000).toISOString(),
+      endsAtIso: new Date(now + 4 * 3600_000).toISOString(),
+      capacity: 10,
+      mode: 'confirm_to_lock',
+      asset: 'HUSD',
+      depositCkb: '5',
+      graceMinutes: 10,
+      forfeitPolicy: 'split',
+      forfeitSplitJson: { organiserPct: 50, kickbackPct: 25, donationPct: 25 },
+      donationDestination: 'husd-community-pool',
+    },
+    hdrs,
+  );
+  assert(husdEvRes.status === 201, `Create HUSD event failed: ${JSON.stringify(husdEvRes)}`);
+  const husdSlug = husdEvRes.data.event.slug;
+
+  const hRsvp1 = await req(`/api/events/${husdSlug}/rsvp`, 'POST', { name: 'HUSD Show Guest', email: 'husd-show@example.com' });
+  const hRsvp2 = await req(`/api/events/${husdSlug}/rsvp`, 'POST', { name: 'HUSD Absent Guest', email: 'husd-absent@example.com' });
+  assert(hRsvp1.status === 201 && hRsvp2.status === 201, 'HUSD RSVPs failed');
+  const hCmt1 = hRsvp1.data.commitment.id;
+  const hCmt2 = hRsvp2.data.commitment.id;
+
+  const [hPay1, hPay2] = await Promise.all([
+    req(`/api/commitments/${hCmt1}/sandbox-pay`, 'POST', {}),
+    req(`/api/commitments/${hCmt2}/sandbox-pay`, 'POST', {}),
+  ]);
+  assert(hPay1.status === 200 && hPay1.data.status === 'Received', `HUSD pay1 failed: ${JSON.stringify(hPay1)}`);
+  assert(hPay2.status === 200 && hPay2.data.status === 'Received', `HUSD pay2 failed: ${JSON.stringify(hPay2)}`);
+
+  const hQr = await req(`/api/events/${husdSlug}/venue-qr`);
+  const hCheck1 = await req(`/api/commitments/${hCmt1}/checkin`, 'POST', {
+    method: 'venue_qr',
+    venueToken: hQr.data.token,
+  });
+  assert(hCheck1.status === 200 && hCheck1.data.invoiceStatus === 'Cancelled', `HUSD check-in release failed: ${JSON.stringify(hCheck1)}`);
+
+  await pool.query(`UPDATE commitments SET grace_ends_at = NOW() - INTERVAL '2 minutes' WHERE id = $1`, [hCmt2]);
+  const hForfeit2 = await req(`/api/commitments/${hCmt2}/forfeit`, 'POST', { reason: 'HUSD no-show settlement' }, hdrs);
+  assert(hForfeit2.status === 200 && hForfeit2.data.invoiceStatus === 'Paid', `HUSD forfeit failed: ${JSON.stringify(hForfeit2)}`);
+
+  const hSplitPay = await req(`/api/events/${husdSlug}/policy-payout`, 'POST', {}, hdrs);
+  assert(hSplitPay.status === 200 && hSplitPay.data.payoutsCreated.length === 3, `HUSD 3-way split payout failed: ${JSON.stringify(hSplitPay)}`);
+
+  report.steps.husdLiveStablecoinE2E = {
+    status: 'PASS',
+    asset: 'HUSD',
+    depositRaw: '500000000',
+    payoutHashes: hSplitPay.data.payoutsCreated.map((p) => `${p.kind}:${p.fiberPaymentHash}`),
+  };
+
   await mkdir(resolve(process.cwd(), 'evidence/raw'), { recursive: true });
   await writeFile(resolve(process.cwd(), 'evidence/raw/e2e-phase3.json'), JSON.stringify(report, null, 2));
   console.log('Phase 3 Real-Testnet E2E PASSED:', JSON.stringify(report, null, 2));

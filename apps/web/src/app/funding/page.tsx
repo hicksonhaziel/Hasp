@@ -207,18 +207,18 @@ export default function FundingGuidePage() {
         </div>
       </MotionSurface>
 
-      {/* Honest RUSD UDT Status Box */}
+      {/* Honest Testnet Stablecoin Status Box */}
       <MotionSurface className="mt-6 p-6">
         <div className="flex items-start gap-3">
           <CurrencyCircleDollar size={24} weight="duotone" className="shrink-0" style={{ color: 'var(--hasp-locked)' }} />
           <div>
-            <div className="font-display text-lg">About Stablecoin (RUSD UDT) Deposits on Testnet</div>
+            <div className="font-display text-lg">Live Testnet Stablecoin (`HUSD` xUDT) & Legacy `RUSD` Status</div>
             <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
-              Hasp supports `RUSD` UDT hold invoices natively at the protocol layer (verified against live `fnn` `newInvoice` with `TESTNET_RUSD_UDT_SCRIPT`, recorded in `evidence/SPIKES.md` Spike S9). However, the upstream testnet RUSD faucet is temporarily unavailable while the Fiber core team resolves an issuance issue — so live testnet payments run smoothly in CKB until upstream RUSD liquidity resumes.
+              Because the public `RUSD` testnet faucet is discontinued upstream, Hasp deployed a live Pudge testnet simulated stablecoin (`HUSD`, 8-decimal xUDT issued per `docs.nervos.org/docs/dapp/create-token`) and whitelisted it across our Hub, Organiser, and Attendee Fiber nodes. Both native `CKB` and `HUSD` run real Fiber hold invoices, check-in cancels, and split payouts end-to-end.
             </p>
             <div className="mt-3 flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--hasp-released)' }}>
               <ShieldCheck size={15} weight="duotone" />
-              <span>Hasp never simulates or mocks payments on testnet — CKB settlement is 100% live on `fnn v0.11.0-rc2`.</span>
+              <span>Hasp never simulates or mocks payments — CKB & HUSD commitments settle 100% live on `fnn v0.11.0-rc2`.</span>
             </div>
           </div>
         </div>

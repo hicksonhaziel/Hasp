@@ -12,5 +12,8 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint"
+  },
+  "dependencies": {
+    "@ckb-ccc/core": "1.24.0"
   }
 }

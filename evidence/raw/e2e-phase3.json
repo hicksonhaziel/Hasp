@@ -1,24 +1,34 @@
 {
-  "ranAt": "2026-12-06T07:09:52.453Z",
+  "ranAt": "2026-12-06T09:54:03.986Z",
   "steps": {
     "flagsAndStatus": "PASS",
     "orgBrandingAndMembers": "PASS",
     "telegramAndRealLocks": "PASS",
     "onlineCheckinCreditAndCkbAttestation": {
       "status": "PASS",
-      "tipBlockNumber": "0x16376fa",
-      "attestationDigest": "0xe481538bf7a3957a71bee74b4a9cf80bbcf2f670451ce4cc825d23334ce80c55"
+      "tipBlockNumber": "0x1637b96",
+      "attestationDigest": "0xcf3da25e6c1d3123d55c13842d7957431818694197af6f5a28641e3bb22e7eef"
     },
     "reliabilityAutoWaiver": "PASS",
     "splitPolicyMultiPayout": {
       "status": "PASS",
       "payoutHashes": [
-        "kickback:0x542ef8596859636cfed6610c019acda05706f1cbc93384544852ec915da2d012",
-        "donation:0x0d4a734fb1300da80039b4b2cd9fa4ba53daf9bb3f6119a287dbdfe644ce012a",
-        "organiser_payout:0xc22d2bc98215960333c6cfd7ce9d3fcb538bad51c8b1b03f302bd5b7e8f97a77"
+        "kickback:0x19ae66785c1bf32348f403265066982f0cdc4d1d212da547d2e567080984b44f",
+        "donation:0x2c07a222a81cee89f6d30bce401bc0402f95e6c0b3d82f0792242e5eee04a0a5",
+        "organiser_payout:0x98cc134dab50cfda84f5f9fd344fcd7504777c801956690ccf32c0d1970c7140"
       ]
     },
     "abExperimentUplift": "PASS",
-    "opsStatusCsvDigestAlerts": "PASS"
+    "opsStatusCsvDigestAlerts": "PASS",
+    "husdLiveStablecoinE2E": {
+      "status": "PASS",
+      "asset": "HUSD",
+      "depositRaw": "500000000",
+      "payoutHashes": [
+        "kickback:0x38b80ff61c1d159c210df298145521f221d465204622e4b95467577afe3cfa8a",
+        "donation:0x15b75cdac41de3717cd69bc2e9ad15537a2a723b55835bb9b42f3278300f2170",
+        "organiser_payout:0x464579981fcb452d4924ee110f347b838a037448da9671899076faa9502a0178"
+      ]
+    }
   }
 }

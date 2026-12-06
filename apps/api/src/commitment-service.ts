@@ -1,11 +1,11 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import {
-  TESTNET_RUSD_UDT_SCRIPT,
   computeHoldExpiryDelta,
   decryptPreimage,
   encryptPreimage,
   generatePreimageAndHash,
+  getUdtScriptForAsset,
   selectShardedChannelPlan,
   transitionCommitment,
   type CommitmentRecord,
@@ -230,13 +230,18 @@ export class CommitmentService {
     const encrypted = encryptPreimage(preimageHex, this.config.preimageMasterKeyHex);
 
     const amountShannons = BigInt(meta.deposit_amount_shannons);
-    const udtScript = meta.asset === 'RUSD' ? TESTNET_RUSD_UDT_SCRIPT : undefined;
+    const udtScript = getUdtScriptForAsset(meta.asset);
 
     let selectedChannelRef: string | null = null;
     try {
       const chRes = await this.organiserNode.listChannels({});
+      const matchingChannels = chRes.channels.filter((c) =>
+        udtScript
+          ? c.funding_udt_type_script?.args?.toLowerCase() === udtScript.args.toLowerCase()
+          : !c.funding_udt_type_script,
+      );
       const plan = selectShardedChannelPlan({
-        channels: chRes.channels.map((c) => ({
+        channels: matchingChannels.map((c) => ({
           channelId: c.channel_id,
           nodeId: 'organiser',
           peerPubkey: c.pubkey ?? c.peer_id ?? '',

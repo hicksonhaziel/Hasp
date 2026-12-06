@@ -51,7 +51,7 @@ export function formatAssetAmount(
   raw: string | number | bigint,
   asset: string = 'CKB',
 ): string {
-  const normalizedAsset = asset.toUpperCase() === 'RUSD' ? 'RUSD' : 'CKB';
+  const norm = asset.toUpperCase();
   const v = BigInt(raw || 0);
   const whole = v / 100_000_000n;
   const rem = v % 100_000_000n;
@@ -59,7 +59,9 @@ export function formatAssetAmount(
     rem === 0n
       ? `${whole}`
       : `${whole}.${rem.toString().padStart(8, '0').replace(/0+$/, '')}`;
-  return normalizedAsset === 'RUSD' ? `$${numeric} RUSD` : `${numeric} CKB`;
+  if (norm === 'HUSD') return `$${numeric} HUSD`;
+  if (norm === 'RUSD') return `$${numeric} RUSD`;
+  return `${numeric} CKB`;
 }
 
 export function formatDateRange(startsAt: string, endsAt?: string): string {

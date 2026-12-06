@@ -373,9 +373,11 @@ export default function CommitmentTicketPage() {
     ? 'released'
     : 'locked';
 
+  const awaitingLockWindow =
+    !isNoDepositFlow && c.state === 'REGISTERED' && c.registration_status !== 'WAITLISTED';
   const needsLock =
     !isNoDepositFlow &&
-    ['REGISTERED', 'INVITED_TO_LOCK', 'LOCK_PENDING', 'LOCK_FAILED'].includes(c.state);
+    ['INVITED_TO_LOCK', 'LOCK_PENDING', 'LOCK_FAILED'].includes(c.state);
   const canCheckIn =
     c.state === 'LOCKED' ||
     (isNoDepositFlow && ['REGISTERED', 'INVITED_TO_LOCK'].includes(c.state));
@@ -548,6 +550,22 @@ export default function CommitmentTicketPage() {
             >
               <CheckCircle size={17} weight="duotone" className="shrink-0 mt-0.5" />
               <span>{notice}</span>
+            </div>
+          )}
+
+          {/* AWAITING LOCK WINDOW NOTICE */}
+          {awaitingLockWindow && (
+            <div
+              style={{
+                backgroundColor: 'var(--hasp-surface-muted)',
+                borderColor: 'var(--hasp-border)',
+              }}
+              className="mt-6 rounded-2xl border p-4 text-xs leading-relaxed"
+            >
+              <div className="font-semibold text-sm">Seat Reserved · Deposit Lock Opens Before Start</div>
+              <p className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
+                Your reservation is saved! This event opens its refundable {depositLabel} lock window later before start time — watch for your email/Telegram reminder or refresh once the lock window opens.
+              </p>
             </div>
           )}
 

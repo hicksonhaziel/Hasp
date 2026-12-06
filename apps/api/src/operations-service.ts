@@ -3,6 +3,7 @@ import type { DbPool } from '@hasp/db';
 import {
   computeOrganiserBalance,
   detectCommitmentDrift,
+  getUdtScriptForAsset,
   type CommitmentState,
   type NodeInvoiceStatus,
   type ReconciliationDrift,
@@ -289,8 +290,8 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
 }
 
 export async function getOrganisationPayoutSummary(pool: DbPool, orgId: string) {
-  const forfeitedRes = await pool.query<{ id: string; amount_raw: string; state: CommitmentState }>(
-    `SELECT c.id, i.amount_raw, c.state
+  const forfeitedRes = await pool.query<{ id: string; amount_raw: string; asset: string; state: CommitmentState }>(
+    `SELECT c.id, i.amount_raw, i.asset, c.state
      FROM commitments c
      JOIN registrations r ON r.id = c.registration_id
      JOIN events e ON e.id = r.event_id
@@ -325,6 +326,7 @@ export async function getOrganisationPayoutSummary(pool: DbPool, orgId: string) 
 
   return {
     ...balance,
+    primaryAsset: forfeitedRes.rows.find((r) => r.state === 'FORFEITED')?.asset ?? 'CKB',
     forfeitedUnpaidIds: forfeitedRes.rows.filter((r) => r.state === 'FORFEITED').map((r) => r.id),
     payouts: payoutsRes.rows,
   };
@@ -351,6 +353,8 @@ export async function executeOrganiserPayout(params: {
   }
 
   const summary = await getOrganisationPayoutSummary(params.pool, params.orgId);
+  const payoutAsset = summary.primaryAsset ?? 'CKB';
+  const udtScript = getUdtScriptForAsset(payoutAsset);
   const available = BigInt(summary.availableBalanceRaw);
   const requested = params.amountCkb ? ckbToShannons(params.amountCkb) : available;
   if (requested <= 0n || available <= 0n) {
@@ -370,13 +374,14 @@ export async function executeOrganiserPayout(params: {
     const inv = await params.attendeeSandboxNode.newInvoice({
       amount: toHex(requested),
       currency: 'Fibt',
-      description: 'Hasp organiser settlement payout (S8)',
+      description: `Hasp organiser settlement payout (${payoutAsset})`,
       payment_preimage: `0x${randomBytes(32).toString('hex')}`,
       hash_algorithm: 'sha256',
+      ...(udtScript ? { udt_type_script: udtScript } : {}),
       allow_mpp: false,
     });
     targetInvoice = inv.invoice_address;
-    destinationLabel = 'sandbox-treasury-node (2-hop Fiber)';
+    destinationLabel = `sandbox-treasury-node (2-hop Fiber ${payoutAsset})`;
   }
 
   const payRes = await params.organiserNode.sendPayment({ invoice: targetInvoice });
@@ -394,13 +399,14 @@ export async function executeOrganiserPayout(params: {
   const payoutId = randomUUID();
   await params.pool.query(
     `INSERT INTO payouts (id, organisation_id, event_id, kind, destination, amount_raw, asset, status, fiber_payment_hash)
-     VALUES ($1, $2, $3, 'organiser_payout', $4, $5, 'CKB', 'SETTLED', $6)`,
+     VALUES ($1, $2, $3, 'organiser_payout', $4, $5, $6, 'SETTLED', $7)`,
     [
       payoutId,
       params.orgId,
       params.eventId ?? null,
       destinationLabel,
       requested.toString(),
+      payoutAsset,
       terminal.payment_hash,
     ],
   );

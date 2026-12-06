@@ -57,6 +57,17 @@ ckb:
             hash_type: type
             args: 0x97d30b723c0b2c66e9cb8d4d0df4ab5d7222cbb00d4a9a2055ce2e5d7f0d8b0f
       auto_accept_amount: 1000000000
+    - name: HUSD
+      script:
+        code_hash: 0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb
+        hash_type: type
+        args: 0x28986647160d6398e3e7c064ae381f78b96178ff479c9510088dcca15bc8111300000000
+      cell_deps:
+        - type_id:
+            code_hash: 0x00000000000000000000000000000000000000000000000000545950455f4944
+            hash_type: type
+            args: 0x44ec8b96663e06cc94c8c468a4d46d7d9af69eaf418f6390c9f11bb763dda0ae
+      auto_accept_amount: 100000000
 
 services:
   - fiber

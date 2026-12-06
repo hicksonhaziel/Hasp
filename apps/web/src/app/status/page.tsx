@@ -173,15 +173,15 @@ export default function PublicStatusPage() {
             Asset Liquidity Transparency
           </div>
           <div style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }} className="rounded-2xl p-4">
-            <div className="font-semibold">CKB Hold Invoices & Split Settlement — Operational</div>
+            <div className="font-semibold">CKB &amp; HUSD (xUDT) Hold Invoices — Operational</div>
             <p className="mt-1 opacity-90">
-              Verified end-to-end across local/testnet `fnn v0.11.0-rc2` Hub, Organiser, and Attendee Sandbox channels plus live CKB Pudge RPC attestations.
+              Verified end-to-end across `fnn v0.11.0-rc2` Hub, Organiser, and Attendee channels in both native CKB and Pudge testnet `HUSD` simulated stablecoin, plus live CKB L1 tip attestations.
             </p>
           </div>
           <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-4">
-            <div className="font-semibold">RUSD (UDT) — Upstream Faucet Paused</div>
+            <div className="font-semibold">Official RUSD Faucet Discontinued Upstream</div>
             <p className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
-              `newInvoice` UDT support (`TESTNET_RUSD_UDT_SCRIPT`) is verified live on `fnn`, while upstream testnet RUSD faucet liquidity is paused by the Fiber team.
+              Legacy `TESTNET_RUSD_UDT_SCRIPT` remains whitelisted; per the Fiber team recommendation, Hasp issued our own Pudge testnet xUDT (`HUSD`) so stablecoin flows test live without waiting on external faucets.
             </p>
           </div>
           <div className="pt-1 flex items-center gap-2" style={{ color: 'var(--hasp-text-muted)' }}>

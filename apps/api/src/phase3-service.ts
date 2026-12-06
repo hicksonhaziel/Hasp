@@ -6,6 +6,7 @@ import {
   computeKickbackDistribution,
   computeReliabilityProfile,
   computeSplitDistribution,
+  getUdtScriptForAsset,
   hashReliabilitySubject,
   selectShardedChannelPlan,
   type TransitionActor,
@@ -288,6 +289,8 @@ export async function executePolicySettlementPayouts(params: {
     organiserRaw = totalForfeitedRaw;
   }
 
+  const udtScript = getUdtScriptForAsset(ev.asset);
+
   const sendFiberPayment = async (amountRaw: bigint, desc: string, explicitInvoice?: string) => {
     let invoice = explicitInvoice?.trim();
     if (!invoice) {
@@ -297,6 +300,7 @@ export async function executePolicySettlementPayouts(params: {
         description: desc,
         payment_preimage: `0x${randomBytes(32).toString('hex')}`,
         hash_algorithm: 'sha256',
+        ...(udtScript ? { udt_type_script: udtScript } : {}),
         allow_mpp: false,
       });
       invoice = inv.invoice_address;
@@ -441,6 +445,7 @@ export async function getLiquidityReport(
         rawChannels.push(input);
         assessments.push({
           nodeLabel: n.label,
+          asset: ch.funding_udt_type_script ? 'HUSD/UDT' : 'CKB',
           localBalanceRaw: input.localBalanceRaw.toString(),
           remoteBalanceRaw: input.remoteBalanceRaw.toString(),
           pendingTlcCount: input.pendingTlcCount,

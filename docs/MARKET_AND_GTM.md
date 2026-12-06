@@ -29,8 +29,8 @@ Hasp solves attendance accountability using **Nervos Fiber Network HTLC Hold Inv
 - **Target:** Technical bootcamps, OSS contributor sprints, mock interview clubs.
 - **Hook:** Online workshop secret code + heartbeat check-in (`CHK-08`), Loyalty Passport waivers (`REL-02`) reward trusted regulars with $0 deposits after `N` verified shows.
 
-### Stage 3 — Stablecoin-Native Global Meetups & Clinics (RUSD Mainnet / Testnet Readiness)
-- **Dependency Note:** `newInvoice` RUSD UDT support (`TESTNET_RUSD_UDT_SCRIPT`) is already implemented and tested against live `fnn v0.11.0-rc2` (`SPIKES.md` Spike S9). Full RUSD E2E user onboarding activates immediately once upstream RUSD faucet / mainnet liquidity becomes available.
+### Stage 3 — Stablecoin-Native Global Meetups & Clinics (HUSD Simulated Testnet xUDT Active / USDI Mainnet Ready)
+- **Live Testnet Validation:** After the Fiber team confirmed the legacy testnet `RUSD` faucet was discontinued, Hasp minted an 8-decimal Pudge testnet **xUDT simulated stablecoin (`HUSD`)** following `docs.nervos.org/docs/dapp/create-token`, whitelisted it across Hub/Organiser/Attendee nodes, and verified bidirectional UDT hold locks and split payouts live alongside CKB. Mainnet USDI/stablecoin support plugs into the same `getUdtScriptForAsset` adapter (`packages/engine/src/udt.ts`).
 
 ## 4. Honest Claims Policy
 Per `AGENTS.md` Rule 9, Hasp never cites unverified production uplift statistics or simulated settlement latency:

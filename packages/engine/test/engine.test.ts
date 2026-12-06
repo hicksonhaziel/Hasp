@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   GuardViolationError,
   IllegalTransitionError,
+  TESTNET_HUSD_UDT_SCRIPT,
   TESTNET_RUSD_UDT_SCRIPT,
+  getUdtScriptForAsset,
   assessChannelLiquidity,
   assignExperimentArm,
   buildCkbAttendanceAttestationPayload,
@@ -457,7 +459,13 @@ describe('Phase 3 policies, reliability, liquidity/sharding, UDT & attestations'
     expect(plan.shardRequired).toBe(true);
   });
 
-  it('handles RUSD/CKB formatting and CKB L1 attestation digest generation', () => {
+  it('handles HUSD/RUSD/CKB formatting and CKB L1 attestation digest generation', () => {
+    expect(TESTNET_HUSD_UDT_SCRIPT.hash_type).toBe('type');
+    expect(getUdtScriptForAsset('HUSD')?.args).toBe(TESTNET_HUSD_UDT_SCRIPT.args);
+    expect(getUdtScriptForAsset('CKB')).toBeUndefined();
+    expect(parseAssetAmount('5', 'HUSD')).toBe(500_000_000n);
+    expect(formatAssetAmount('500000000', 'HUSD')).toBe('$5 HUSD');
+
     expect(TESTNET_RUSD_UDT_SCRIPT.hash_type).toBe('type');
     expect(parseAssetAmount('2.5', 'RUSD')).toBe(250_000_000n);
     expect(formatAssetAmount('250000000', 'RUSD')).toBe('$2.5 RUSD');

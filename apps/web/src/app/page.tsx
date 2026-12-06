@@ -241,7 +241,7 @@ export default function HomePage() {
                 <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
                   Assets
                 </div>
-                <div className="mt-0.5 font-mono text-base font-semibold">CKB / RUSD</div>
+                <div className="mt-0.5 font-mono text-base font-semibold">CKB / HUSD</div>
               </div>
             </div>
 
