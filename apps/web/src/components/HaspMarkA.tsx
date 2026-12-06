@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { tokens } from '@hasp/ui';
+import { useTheme } from './ThemeProvider';
 
 type HaspMarkProps = {
   state?: 'locked' | 'released';
@@ -13,7 +14,7 @@ type HaspMarkProps = {
 
 /**
  * Interactive Hasp latch mark — spring-animated hinged arm snaps shut on lock and swings open on release.
- * Use `framed` on light surfaces so `#D4ECFF / #9EB3F7 / #D99BFF` keeps crisp dark-mode contrast.
+ * Automatically shifts lightness between light (#FFFFFF) and dark (#000000) backgrounds for transparent crisp contrast.
  */
 export function HaspMarkA({
   state = 'locked',
@@ -23,7 +24,25 @@ export function HaspMarkA({
   className = '',
 }: HaspMarkProps) {
   const isReleased = state === 'released';
+  const { mode } = useTheme();
+  const useDarkPalette = mode === 'dark' || framed;
   const { mark } = tokens.brand;
+
+  const stemFill = monochrome
+    ? 'currentColor'
+    : useDarkPalette
+      ? mark.stem
+      : '#4F98F7';
+  const latchFill = monochrome
+    ? 'currentColor'
+    : useDarkPalette
+      ? mark.latch
+      : '#7B93F5';
+  const catchFill = monochrome
+    ? 'currentColor'
+    : useDarkPalette
+      ? mark.catch
+      : '#C274FA';
 
   const svg = (
     <svg
@@ -43,7 +62,7 @@ export function HaspMarkA({
         width="24"
         height="96"
         rx="8"
-        fill={monochrome ? 'currentColor' : mark.stem}
+        fill={stemFill}
       />
 
       {/* Spring-hinged latch arm — swings open smoothly on release, snaps shut on lock */}
@@ -64,14 +83,14 @@ export function HaspMarkA({
       >
         <path
           d="M 41 32 H 54 A 34 34 0 0 1 88 66 V 79 L 64 67 V 66 A 10 10 0 0 0 54 56 H 41 Z"
-          fill={monochrome ? 'currentColor' : mark.latch}
+          fill={latchFill}
         />
       </motion.g>
 
       {/* Lower catch block */}
       <path
         d="M 64 72 L 88 84 V 96 A 8 8 0 0 1 80 104 H 72 A 8 8 0 0 1 64 96 Z"
-        fill={monochrome ? 'currentColor' : mark.catch}
+        fill={catchFill}
       />
     </svg>
   );

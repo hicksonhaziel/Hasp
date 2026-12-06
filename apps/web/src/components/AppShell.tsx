@@ -64,19 +64,12 @@ export function AppShell({
         className="sticky top-0 z-40 border-b backdrop-blur-lg"
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link href="/" className="group flex items-center gap-2.5">
+          <Link href="/" aria-label="Hasp home" className="group flex items-center">
             <HaspMarkA
-              framed
               state="locked"
-              size={34}
+              size={36}
               className="transition-transform group-hover:scale-105"
             />
-            <span
-              style={{ color: 'var(--hasp-text)' }}
-              className="font-display text-xl tracking-tight"
-            >
-              hasp
-            </span>
           </Link>
 
           <nav className="hidden items-center gap-1 text-sm font-medium lg:flex" aria-label="Main navigation">

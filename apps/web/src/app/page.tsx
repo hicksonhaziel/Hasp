@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   CalendarBlank,
@@ -11,13 +11,11 @@ import {
   CurrencyCircleDollar,
   LockSimple,
   MapPin,
-  QrCode,
   Ticket,
   UsersThree,
 } from '@phosphor-icons/react';
 import { apiFetch, formatAssetAmount, formatDateRange, getSavedAttendeeIdentifier } from '@/lib/api';
 import { HaspAvatar } from '@/components/HaspAvatar';
-import { HaspMarkA } from '@/components/HaspMarkA';
 import { FadeInView, MotionSurface, StaggerContainer, StaggerItem } from '@/components/MotionPrimitives';
 
 interface EventRow {
@@ -61,7 +59,6 @@ export default function HomePage() {
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [savedIdent, setSavedIdent] = useState('');
-  const [previewLocked, setPreviewLocked] = useState(true);
 
   useEffect(() => {
     setSavedIdent(getSavedAttendeeIdentifier());
@@ -160,139 +157,27 @@ export default function HomePage() {
           </div>
         </FadeInView>
 
-        {/* Right Interactive Event Pass Card */}
+        {/* Right Hero Character Illustration */}
         <FadeInView delay={0.12} className="lg:col-span-5">
-          <MotionSurface className="overflow-hidden">
-            <div className="h-1.5 w-full hasp-spectrum-bar" />
-            <div className="p-6 sm:p-7">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <HaspMarkA framed state={previewLocked ? 'locked' : 'released'} size={42} />
-                  <div>
-                    <div className="font-display text-base leading-tight">
-                      Friday Builders Meetup
-                    </div>
-                    <div className="mt-0.5 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                      Attendee Pass Preview
-                    </div>
-                  </div>
-                </div>
-                <AnimatePresence mode="wait">
-                  <motion.span
-                    key={previewLocked ? 'locked' : 'released'}
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.18 }}
-                    style={{
-                      backgroundColor: previewLocked
-                        ? 'var(--hasp-locked-soft)'
-                        : 'var(--hasp-released-soft)',
-                      color: previewLocked
-                        ? 'var(--hasp-locked)'
-                        : 'var(--hasp-released)',
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold"
-                  >
-                    {previewLocked ? (
-                      <>
-                        <LockSimple size={12} weight="duotone" />
-                        Seat Held
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle size={12} weight="duotone" />
-                        Returned
-                      </>
-                    )}
-                  </motion.span>
-                </AnimatePresence>
-              </div>
-
-              <div
-                style={{
-                  backgroundColor: 'var(--hasp-surface-muted)',
-                  borderColor: 'var(--hasp-border)',
-                }}
-                className="mt-5 flex items-center justify-between rounded-2xl border px-4 py-3.5"
-              >
-                <div>
-                  <div className="text-[11px] font-medium" style={{ color: 'var(--hasp-text-muted)' }}>
-                    {previewLocked ? 'Refundable deposit' : 'Deposit unlocked'}
-                  </div>
-                  <div className="mt-0.5 font-mono text-xl font-semibold tracking-tight">
-                    5.00 HUSD
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                    Check-in return
-                  </div>
-                  <div
-                    className="mt-0.5 font-mono text-xs font-semibold"
-                    style={{ color: 'var(--hasp-released)' }}
-                  >
-                    100% returned
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 space-y-2.5 text-xs">
-                <div
-                  style={{
-                    backgroundColor: previewLocked
-                      ? 'var(--hasp-locked-soft)'
-                      : 'var(--hasp-surface-muted)',
-                    color: previewLocked ? 'var(--hasp-locked)' : 'var(--hasp-text-muted)',
-                  }}
-                  className="flex items-center gap-3 rounded-2xl px-3.5 py-2.5 transition-colors"
-                >
-                  <LockSimple size={16} weight="duotone" className="shrink-0" />
-                  <span className="font-medium">
-                    1. Hold deposit in your wallet to confirm seat
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    backgroundColor: !previewLocked
-                      ? 'var(--hasp-released-soft)'
-                      : 'var(--hasp-surface-muted)',
-                    color: !previewLocked ? 'var(--hasp-released)' : 'var(--hasp-text-muted)',
-                  }}
-                  className="flex items-center gap-3 rounded-2xl px-3.5 py-2.5 transition-colors"
-                >
-                  <QrCode size={16} weight="duotone" className="shrink-0" />
-                  <span className="font-medium">
-                    2. Scan door QR at arrival — hold cancels instantly
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setPreviewLocked((v) => !v)}
-                style={{
-                  backgroundColor: 'var(--hasp-surface-muted)',
-                  borderColor: 'var(--hasp-border)',
-                  color: 'var(--hasp-text)',
-                }}
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-semibold transition-transform hover:-translate-y-0.5"
-              >
-                {previewLocked ? (
-                  <>
-                    <CheckCircle size={15} weight="duotone" style={{ color: 'var(--hasp-released)' }} />
-                    Preview door check-in release
-                  </>
-                ) : (
-                  <>
-                    <LockSimple size={15} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                    Reset preview to held state
-                  </>
-                )}
-              </button>
-            </div>
-          </MotionSurface>
+          <div className="relative mx-auto flex max-w-md items-center justify-center">
+            <div
+              aria-hidden="true"
+              style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+              className="absolute h-72 w-72 rounded-full sm:h-80 sm:w-80"
+            />
+            <motion.img
+              src="/brand/hero-attendee-phone.png"
+              alt="Attendee holding smartphone showing verified check-in lock pass"
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: [0, -6, 0] }}
+              transition={{
+                opacity: { duration: 0.45 },
+                scale: { duration: 0.45 },
+                y: { duration: 5, repeat: Infinity, ease: 'easeInOut' },
+              }}
+              className="relative z-10 h-auto w-full max-w-[360px] object-contain drop-shadow-sm sm:max-w-[400px]"
+            />
+          </div>
         </FadeInView>
       </section>
 
