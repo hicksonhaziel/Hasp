@@ -63,7 +63,7 @@ export function AppShell({
             className="group inline-flex items-end pb-0.5 transition-transform hover:scale-[1.02]"
           >
             <HaspMarkA state="locked" size={32} />
-            <span className="-ml-[2px] translate-y-[2px] font-display text-[26px] font-normal leading-none tracking-[-0.02em] text-[#000000]">
+            <span className="-ml-[2px] translate-y-[1px] font-sans text-[21px] font-medium leading-none tracking-[-0.02em] text-[#000000]">
               asp
             </span>
           </Link>
