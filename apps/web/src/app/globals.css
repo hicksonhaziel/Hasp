@@ -7,9 +7,9 @@
   --font-display: 'Alata', 'Instrument Sans', system-ui, sans-serif;
   --font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --hasp-bg: #f6f9ff;
+  --hasp-bg: #ffffff;
   --hasp-surface: #ffffff;
-  --hasp-surface-muted: #ecf2fc;
+  --hasp-surface-muted: #f3f6fc;
   --hasp-text: #171a21;
   --hasp-text-muted: #4c5468;
   --hasp-border: #d9e3f5;
@@ -31,9 +31,9 @@
 
 [data-theme='dark'],
 .dark {
-  --hasp-bg: #11131a;
-  --hasp-surface: #161923;
-  --hasp-surface-muted: #1f2433;
+  --hasp-bg: #000000;
+  --hasp-surface: #11131a;
+  --hasp-surface-muted: #181c26;
   --hasp-text: #f6f9ff;
   --hasp-text-muted: #a1aac2;
   --hasp-border: #272d40;

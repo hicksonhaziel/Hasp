@@ -66,7 +66,7 @@ export function AppShell({
 
       <header
         style={{
-          backgroundColor: mode === 'dark' ? 'rgba(22, 25, 35, 0.86)' : 'rgba(255, 255, 255, 0.88)',
+          backgroundColor: mode === 'dark' ? 'rgba(0, 0, 0, 0.88)' : 'rgba(255, 255, 255, 0.92)',
           borderColor: 'var(--hasp-border)',
         }}
         className="sticky top-0 z-40 border-b backdrop-blur-lg"
@@ -250,7 +250,7 @@ export function AppShell({
 
       <footer
         style={{
-          backgroundColor: mode === 'dark' ? 'rgba(22, 25, 35, 0.72)' : 'rgba(255, 255, 255, 0.75)',
+          backgroundColor: mode === 'dark' ? 'rgba(0, 0, 0, 0.86)' : 'rgba(255, 255, 255, 0.9)',
           borderColor: 'var(--hasp-border)',
           color: 'var(--hasp-text-muted)',
         }}

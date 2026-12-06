@@ -15,7 +15,7 @@ describe('@hasp/ui tokens and status helpers', () => {
   it('maps commitment states to plain-language labels and light/dark CSS vars', () => {
     expect(getStatusMeta('LOCKED').label).toBe('Locked');
     expect(getStatusMeta('RELEASED').headline).toBe('Deposit returned');
-    expect(getThemeStyleVars('dark')['--hasp-bg']).toBe('#11131A');
-    expect(getThemeStyleVars('light')['--hasp-bg']).toBe('#F6F9FF');
+    expect(getThemeStyleVars('dark')['--hasp-bg']).toBe('#000000');
+    expect(getThemeStyleVars('light')['--hasp-bg']).toBe('#FFFFFF');
   });
 });

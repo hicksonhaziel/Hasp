@@ -18,9 +18,9 @@ export const tokens = {
   },
   color: {
     light: {
-      bg: '#F6F9FF',
+      bg: '#FFFFFF',
       surface: '#FFFFFF',
-      surfaceMuted: '#ECF2FC',
+      surfaceMuted: '#F3F6FC',
       text: '#171A21',
       textMuted: '#4C5468',
       border: '#D9E3F5',
@@ -39,9 +39,9 @@ export const tokens = {
       primaryText: '#F6F9FF',
     },
     dark: {
-      bg: '#11131A',
-      surface: '#161923',
-      surfaceMuted: '#1F2433',
+      bg: '#000000',
+      surface: '#11131A',
+      surfaceMuted: '#181C26',
       text: '#F6F9FF',
       textMuted: '#A1AAC2',
       border: '#272D40',
