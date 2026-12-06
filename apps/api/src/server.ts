@@ -3,7 +3,13 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
 import { seedDemoData, type DbPool } from '@hasp/db';
-import { validateEventCommitmentSettings } from '@hasp/engine';
+import {
+  assignExperimentArm,
+  hashReliabilitySubject,
+  isDepositWaivedForAttendee,
+  parseAssetAmount,
+  validateEventCommitmentSettings,
+} from '@hasp/engine';
 import { ckbToShannons, type FiberClient, type HexString } from '@hasp/fiber-client';
 import { z } from 'zod';
 import {
@@ -15,6 +21,7 @@ import {
   SlidingWindowRateLimiter,
   verifyMagicLinkToken,
 } from './auth.js';
+import { createOrGetCkbAttestation } from './ckb-attestation.js';
 import { CommitmentService } from './commitment-service.js';
 import type { ApiConfig } from './config.js';
 import { createMailTransporter, generateIcsEvent } from './mailer.js';
@@ -27,6 +34,21 @@ import {
   setKillSwitch,
   snapshotNodesAndChannels,
 } from './operations-service.js';
+import {
+  applyAppointmentCredit,
+  cloneOrRecurEvent,
+  executePolicySettlementPayouts,
+  exportEventAttendeesCsv,
+  getAttendeeDashboard,
+  getExperimentComparison,
+  getLiquidityReport,
+  isFeatureFlagEnabled,
+  listFeatureFlags,
+  sendPostEventDigest,
+  setFeatureFlag,
+  updateAttendeePreferences,
+} from './phase3-service.js';
+import { handleTelegramWebhookUpdate, recordAndDispatchOpsAlert } from './telegram-bot.js';
 
 const CreateEventSchema = z.object({
   organisationName: z.string().min(1).max(120).default('Hasp Community'),
@@ -47,6 +69,18 @@ const CreateEventSchema = z.object({
   graceMinutes: z.number().int().min(0).max(240).default(30),
   cancelCutoffHours: z.number().int().min(0).max(168).default(2),
   forfeitPolicy: z.enum(['organiser', 'kickback', 'donation', 'split']).default('organiser'),
+  forfeitSplitJson: z
+    .object({
+      organiserPct: z.number().int().min(0).max(100),
+      kickbackPct: z.number().int().min(0).max(100),
+      donationPct: z.number().int().min(0).max(100),
+    })
+    .optional(),
+  donationDestination: z.string().max(240).optional(),
+  waiverMinShows: z.number().int().min(1).max(100).nullable().optional(),
+  recurrenceRule: z.enum(['none', 'weekly', 'biweekly', 'monthly']).default('none'),
+  shardChannelCount: z.number().int().min(1).max(16).default(1),
+  creditTowardBill: z.boolean().default(false),
   experimentEnabled: z.boolean().default(false),
 });
 
@@ -57,9 +91,10 @@ const RsvpSchema = z.object({
 });
 
 const CheckinSchema = z.object({
-  method: z.enum(['venue_qr', 'staff_scan', 'manual_override']).default('manual_override'),
+  method: z.enum(['venue_qr', 'staff_scan', 'manual_override', 'online_code']).default('manual_override'),
   venueToken: z.string().optional(),
   personalToken: z.string().optional(),
+  onlineCode: z.string().optional(),
   overrideReason: z.string().optional(),
   staffId: z.string().default('organiser-console'),
   softSignals: z.record(z.unknown()).optional(),
@@ -315,7 +350,17 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const body = parsed.data;
     const startsAt = new Date(body.startsAtIso);
     const endsAt = new Date(body.endsAtIso);
-    const depositShannons = ckbToShannons(body.depositCkb);
+    const depositShannons =
+      body.asset === 'RUSD' ? parseAssetAmount(body.depositCkb, 'RUSD') : ckbToShannons(body.depositCkb);
+
+    if (body.forfeitPolicy === 'split') {
+      const sp = body.forfeitSplitJson;
+      if (!sp || sp.organiserPct + sp.kickbackPct + sp.donationPct !== 100) {
+        return reply.status(400).send({
+          error: 'Split percentages must be provided and sum to 100%.',
+        });
+      }
+    }
 
     const validation = validateEventCommitmentSettings({
       startsAtMs: startsAt.getTime(),
@@ -344,8 +389,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
     await deps.pool.query(
       `INSERT INTO events
-       (id, organisation_id, slug, title, description, event_type, location_or_url, timezone, starts_at, ends_at, capacity, mode, deposit_amount_shannons, asset, lock_window_hours, grace_minutes, cancel_cutoff_hours, forfeit_policy, experiment_enabled)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+       (id, organisation_id, slug, title, description, event_type, location_or_url, timezone, starts_at, ends_at, capacity, mode, deposit_amount_shannons, asset, lock_window_hours, grace_minutes, cancel_cutoff_hours, forfeit_policy, forfeit_split_json, donation_destination, waiver_min_shows, recurrence_rule, shard_channel_count, credit_toward_bill, experiment_enabled)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19::jsonb, $20, $21, $22, $23, $24, $25)`,
       [
         eventId,
         orgId,
@@ -365,6 +410,12 @@ export async function buildServer(deps: ServerDeps): Promise<{
         body.graceMinutes,
         body.cancelCutoffHours,
         body.forfeitPolicy,
+        JSON.stringify(body.forfeitSplitJson ?? {}),
+        body.donationDestination ?? '',
+        body.waiverMinShows ?? null,
+        body.recurrenceRule,
+        body.shardChannelCount,
+        body.creditTowardBill,
         body.experimentEnabled,
       ],
     );
@@ -454,6 +505,9 @@ export async function buildServer(deps: ServerDeps): Promise<{
         grace_minutes: number;
         cancel_cutoff_hours: number;
         mode: string;
+        experiment_enabled: boolean;
+        experiment_deposit_ratio: string;
+        waiver_min_shows: number | null;
       }>('SELECT * FROM events WHERE slug = $1 FOR UPDATE', [slug]);
       const ev = evRes.rows[0];
       if (!ev) {
@@ -482,11 +536,41 @@ export async function buildServer(deps: ServerDeps): Promise<{
         waitlistPos = wlRes.rows[0]!.cnt + 1;
       }
 
+      const ident = parsed.data.email?.trim().toLowerCase() || parsed.data.telegramHandle?.trim().toLowerCase() || '';
+      const expFlagEnabled = await isFeatureFlagEnabled(deps.pool, 'experiment_mode', true).catch(() => true);
+      const experimentArm =
+        ev.experiment_enabled && expFlagEnabled
+          ? assignExperimentArm({
+              seedKey: `${ev.id}:${ident}`,
+              depositRatio: Number(ev.experiment_deposit_ratio ?? 0.5),
+            })
+          : null;
+
+      let depositWaived = false;
+      let waiverReason: string | null = null;
+      const waiverEnabled = await isFeatureFlagEnabled(deps.pool, 'reliability_waivers', true).catch(() => true);
+      if (waiverEnabled && ev.waiver_min_shows && ident) {
+        const rel = await client.query<{ shows_count: number; noshows_count: number; opted_out: boolean }>(
+          'SELECT shows_count, noshows_count, opted_out FROM reliability WHERE subject_hash = $1',
+          [hashReliabilitySubject(ident)],
+        );
+        if (rel.rows[0]) {
+          const check = isDepositWaivedForAttendee({
+            showsCount: rel.rows[0].shows_count,
+            noshowsCount: rel.rows[0].noshows_count,
+            optedOut: rel.rows[0].opted_out,
+            waiverMinShows: ev.waiver_min_shows,
+          });
+          depositWaived = check.waived;
+          waiverReason = check.reason ?? null;
+        }
+      }
+
       const regId = randomUUID();
       const nonce = randomBytes(16).toString('hex');
       await client.query(
-        `INSERT INTO registrations (id, event_id, attendee_name, attendee_email, telegram_handle, status, waitlist_position, checkin_secret_nonce)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        `INSERT INTO registrations (id, event_id, attendee_name, attendee_email, telegram_handle, status, waitlist_position, checkin_secret_nonce, experiment_arm, deposit_waived, waiver_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           regId,
           ev.id,
@@ -496,8 +580,18 @@ export async function buildServer(deps: ServerDeps): Promise<{
           registrationStatus,
           waitlistPos,
           nonce,
+          experimentArm,
+          depositWaived,
+          waiverReason,
         ],
       );
+
+      if (experimentArm) {
+        await client.query(
+          `INSERT INTO experiments (id, event_id, registration_id, arm) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+          [randomUUID(), ev.id, regId, experimentArm],
+        );
+      }
 
       commitmentId = randomUUID();
       const graceEndsAt = new Date(ev.ends_at.getTime() + ev.grace_minutes * 60_000);
@@ -527,6 +621,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
       shouldInviteImmediately =
         !isFull &&
         ev.mode !== 'baseline_off' &&
+        experimentArm !== 'reminder_only' &&
+        !depositWaived &&
         (ev.mode === 'lock_at_rsvp' || Date.now() >= lockWindowOpensAtMs);
     } catch (err) {
       await client.query('ROLLBACK');
@@ -717,22 +813,25 @@ export async function buildServer(deps: ServerDeps): Promise<{
       [slug],
     );
     if (!evRes.rows[0]) return reply.status(404).send({ error: 'Event not found' });
-    const [analytics, payouts] = await Promise.all([
+    const [analytics, payouts, experimentComparison] = await Promise.all([
       getEventAnalytics(deps.pool, evRes.rows[0].id),
       getOrganisationPayoutSummary(deps.pool, evRes.rows[0].organisation_id),
+      getExperimentComparison(deps.pool, evRes.rows[0].id),
     ]);
-    return { analytics, payouts };
+    return { analytics, payouts, experimentComparison };
   });
 
   // --- Commitments lifecycle & attendee endpoints ---
   app.get('/api/commitments/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const cmtRes = await deps.pool.query(
-      `SELECT c.*, r.attendee_name, r.attendee_email, r.status AS registration_status,
+      `SELECT c.*, r.attendee_name, r.attendee_email, r.telegram_handle, r.status AS registration_status,
               r.waitlist_position, r.claim_expires_at, r.checkin_secret_nonce, r.event_id,
+              r.experiment_arm, r.deposit_waived, r.waiver_reason, r.credit_applied_shannons,
               e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
               e.starts_at AS event_starts_at, e.ends_at AS event_ends_at, e.location_or_url,
-              e.status AS event_status, e.grace_minutes, e.cancel_cutoff_hours
+              e.status AS event_status, e.grace_minutes, e.cancel_cutoff_hours, e.credit_toward_bill,
+              e.online_checkin_code
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
        JOIN events e ON e.id = r.event_id
@@ -744,6 +843,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
           id: string;
           event_id: string;
           checkin_secret_nonce: string;
+          online_checkin_code?: string | null;
           [key: string]: unknown;
         }
       | undefined;
@@ -754,23 +854,29 @@ export async function buildServer(deps: ServerDeps): Promise<{
       row.event_id,
       row.checkin_secret_nonce,
     );
-    const { checkin_secret_nonce: _omitNonce, ...safeCommitment } = row;
+    const {
+      checkin_secret_nonce: _omitNonce,
+      online_checkin_code: rawOnlineCode,
+      ...safeCommitment
+    } = row;
 
-    const [invRes, auditRes] = await Promise.all([
+    const [invRes, auditRes, attRes] = await Promise.all([
       deps.pool.query(
-        'SELECT payment_hash, invoice_address, amount_raw, asset, fiber_status, final_expiry_at FROM invoices WHERE commitment_id = $1',
+        'SELECT payment_hash, invoice_address, amount_raw, asset, fiber_status, final_expiry_at, channel_ref FROM invoices WHERE commitment_id = $1',
         [id],
       ),
       deps.pool.query('SELECT * FROM audit_log WHERE commitment_id = $1 ORDER BY occurred_at ASC', [
         id,
       ]),
+      deps.pool.query('SELECT * FROM ckb_attestations WHERE commitment_id = $1', [id]),
     ]);
 
     return {
-      commitment: safeCommitment,
+      commitment: { ...safeCommitment, hasOnlineCode: Boolean(rawOnlineCode) },
       personalCheckinToken,
       invoice: invRes.rows[0] ?? null,
       auditLog: auditRes.rows,
+      attestation: attRes.rows[0] ?? null,
     };
   });
 
@@ -820,10 +926,11 @@ export async function buildServer(deps: ServerDeps): Promise<{
         method: parsed.data.method,
         venueToken: parsed.data.venueToken,
         personalToken: parsed.data.personalToken,
+        onlineCode: parsed.data.onlineCode,
         overrideReason: parsed.data.overrideReason,
         softSignals: parsed.data.softSignals,
         actor: {
-          kind: parsed.data.method === 'venue_qr' ? 'attendee' : 'staff',
+          kind: parsed.data.method === 'venue_qr' || parsed.data.method === 'online_code' ? 'attendee' : 'staff',
           id: parsed.data.staffId,
         },
       });
@@ -1032,6 +1139,316 @@ export async function buildServer(deps: ServerDeps): Promise<{
     } catch (err) {
       return reply.status(500).send({ error: err instanceof Error ? err.message : String(err) });
     }
+  });
+
+  // --- Phase 3 Differentiators & Stretch Routes ---
+  app.post('/api/events/:slug/online-code', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const { slug } = req.params as { slug: string };
+    const requestedCode = (req.body as { code?: string } | undefined)?.code?.trim().toUpperCase();
+    const code = requestedCode && requestedCode.length >= 3 ? requestedCode : `HASP-${randomBytes(2).toString('hex').toUpperCase()}`;
+    const upd = await deps.pool.query(
+      `UPDATE events SET online_checkin_code = $2, online_code_revealed_at = NOW(), updated_at = NOW() WHERE slug = $1 RETURNING id, slug, online_checkin_code, online_code_revealed_at`,
+      [slug, code],
+    );
+    if (!upd.rows[0]) return reply.status(404).send({ error: 'Event not found' });
+    return upd.rows[0];
+  });
+
+  app.post('/api/commitments/:id/online-signal', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { signal } = req.body as { signal?: 'join_click' | 'heartbeat' };
+    const cmt = await deps.pool.query<{ registration_id: string }>('SELECT registration_id FROM commitments WHERE id = $1', [id]);
+    if (!cmt.rows[0]) return reply.status(404).send({ error: 'Commitment not found' });
+    if (signal === 'join_click') {
+      await deps.pool.query('UPDATE registrations SET join_link_clicked_at = NOW(), updated_at = NOW() WHERE id = $1', [cmt.rows[0].registration_id]);
+    } else {
+      await deps.pool.query('UPDATE registrations SET last_heartbeat_at = NOW(), updated_at = NOW() WHERE id = $1', [cmt.rows[0].registration_id]);
+    }
+    return { recorded: true, signal: signal ?? 'heartbeat' };
+  });
+
+  app.post('/api/events/:slug/policy-payout', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const { slug } = req.params as { slug: string };
+    const ev = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [slug]);
+    if (!ev.rows[0]) return reply.status(404).send({ error: 'Event not found' });
+    const donationInvoice = (req.body as { donationInvoice?: string } | undefined)?.donationInvoice;
+    try {
+      return await executePolicySettlementPayouts({
+        pool: deps.pool,
+        organiserNode: deps.organiserNode,
+        attendeeSandboxNode: deps.attendeeSandboxNode,
+        commitmentService: service,
+        eventId: ev.rows[0].id,
+        donationInvoice,
+        actor: { kind: 'organiser', id: access.actorId },
+      });
+    } catch (err) {
+      return reply.status(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/commitments/:id/apply-credit', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const { id } = req.params as { id: string };
+    const { billTotalCkb } = (req.body ?? {}) as { billTotalCkb?: string };
+    try {
+      const billRaw = ckbToShannons(billTotalCkb ?? '5').toString();
+      return await applyAppointmentCredit(deps.pool, id, billRaw);
+    } catch (err) {
+      return reply.status(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/commitments/:id/attestation', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      return await createOrGetCkbAttestation({
+        pool: deps.pool,
+        config: deps.config,
+        commitmentId: id,
+      });
+    } catch (err) {
+      return reply.status(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/events/:slug/clone', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const { slug } = req.params as { slug: string };
+    const body = (req.body ?? {}) as { shiftDays?: number; title?: string; asTemplate?: boolean };
+    try {
+      const cloned = await cloneOrRecurEvent({
+        pool: deps.pool,
+        sourceSlug: slug,
+        shiftDays: body.shiftDays,
+        titleOverride: body.title,
+        asTemplate: body.asTemplate,
+      });
+      return reply.status(201).send(cloned);
+    } catch (err) {
+      return reply.status(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get('/api/events/:slug/export.csv', async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const ev = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [slug]);
+    if (!ev.rows[0]) return reply.status(404).send({ error: 'Event not found' });
+    const csv = await exportEventAttendeesCsv(deps.pool, ev.rows[0].id);
+    reply.header('Content-Type', 'text/csv; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="${slug}-attendees.csv"`);
+    return csv;
+  });
+
+  app.post('/api/events/:slug/digest', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const { slug } = req.params as { slug: string };
+    const ev = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [slug]);
+    if (!ev.rows[0]) return reply.status(404).send({ error: 'Event not found' });
+    const analytics = await getEventAnalytics(deps.pool, ev.rows[0].id);
+    const recipientEmail = (req.body as { email?: string } | undefined)?.email ?? access.actorId;
+    return sendPostEventDigest({
+      pool: deps.pool,
+      mailer,
+      config: deps.config,
+      eventId: ev.rows[0].id,
+      recipientEmail,
+      summary: analytics,
+    });
+  });
+
+  app.get('/api/organisations', async () => {
+    const res = await deps.pool.query('SELECT * FROM organisations ORDER BY created_at ASC');
+    return { organisations: res.rows };
+  });
+
+  app.patch('/api/organisations/:id/branding', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as {
+      name?: string;
+      accentColor?: string;
+      logoUrl?: string;
+      description?: string;
+      websiteUrl?: string;
+      payoutDestination?: string;
+    };
+    const res = await deps.pool.query(
+      `UPDATE organisations
+       SET name = COALESCE($2, name),
+           accent_color = COALESCE($3, accent_color),
+           logo_url = COALESCE($4, logo_url),
+           description = COALESCE($5, description),
+           website_url = COALESCE($6, website_url),
+           payout_destination = COALESCE($7, payout_destination),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, body.name ?? null, body.accentColor ?? null, body.logoUrl ?? null, body.description ?? null, body.websiteUrl ?? null, body.payoutDestination ?? null],
+    );
+    if (!res.rows[0]) return reply.status(404).send({ error: 'Organisation not found' });
+    return { organisation: res.rows[0] };
+  });
+
+  app.get('/api/organisations/:id/members', async (req) => {
+    const { id } = req.params as { id: string };
+    const res = await deps.pool.query(
+      `SELECT m.id, m.role, m.created_at, u.email, u.display_name
+       FROM memberships m
+       JOIN users u ON u.id = m.user_id
+       WHERE m.organisation_id = $1
+       ORDER BY m.created_at ASC`,
+      [id],
+    );
+    return { members: res.rows };
+  });
+
+  app.post('/api/organisations/:id/members', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const { id } = req.params as { id: string };
+    const body = req.body as { email?: string; displayName?: string; role?: 'owner' | 'admin' | 'checkin_staff' };
+    if (!body?.email) return reply.status(400).send({ error: 'email is required' });
+    const email = body.email.trim().toLowerCase();
+    const role = body.role ?? 'checkin_staff';
+    let userRes = await deps.pool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
+    let userId = userRes.rows[0]?.id;
+    if (!userId) {
+      userId = randomUUID();
+      await deps.pool.query('INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)', [
+        userId,
+        email,
+        body.displayName ?? email.split('@')[0],
+      ]);
+    }
+    await deps.pool.query(
+      `INSERT INTO memberships (id, organisation_id, user_id, role)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (organisation_id, user_id) DO UPDATE SET role = $4`,
+      [randomUUID(), id, userId, role],
+    );
+    return { saved: true, email, role };
+  });
+
+  app.get('/api/attendees/dashboard', async (req, reply) => {
+    const { identifier } = req.query as { identifier?: string };
+    if (!identifier?.trim()) {
+      return reply.status(400).send({ error: 'identifier query param is required' });
+    }
+    return getAttendeeDashboard(deps.pool, identifier);
+  });
+
+  app.put('/api/attendees/preferences', async (req, reply) => {
+    const body = req.body as {
+      identifier?: string;
+      emailEnabled?: boolean;
+      telegramEnabled?: boolean;
+      remindersEnabled?: boolean;
+      digestEnabled?: boolean;
+      reliabilityOptedOut?: boolean;
+    };
+    if (!body?.identifier?.trim()) {
+      return reply.status(400).send({ error: 'identifier is required' });
+    }
+    return updateAttendeePreferences(deps.pool, {
+      identifier: body.identifier,
+      emailEnabled: body.emailEnabled,
+      telegramEnabled: body.telegramEnabled,
+      remindersEnabled: body.remindersEnabled,
+      digestEnabled: body.digestEnabled,
+      reliabilityOptedOut: body.reliabilityOptedOut,
+    });
+  });
+
+  app.get('/api/status', async () => {
+    const [topology, killSwitch, flags, reconRes, latencyRes] = await Promise.all([
+      snapshotNodesAndChannels(deps.pool, [
+        { id: 'hub', label: 'Hasp Hub', rpcUrl: deps.config.hubRpcUrl, client: deps.hubNode },
+        { id: 'organiser', label: 'Organiser / Settlement', rpcUrl: deps.config.organiserRpcUrl, client: deps.organiserNode },
+        { id: 'attendee-sandbox', label: 'Attendee Sandbox', rpcUrl: deps.config.attendeeSandboxRpcUrl, client: deps.attendeeSandboxNode },
+      ]),
+      getKillSwitch(deps.pool),
+      listFeatureFlags(deps.pool),
+      deps.pool.query('SELECT ran_at, checked_commitments, drift_count FROM reconciliation_runs ORDER BY ran_at DESC LIMIT 1'),
+      deps.pool.query<{ avg_ms: string | null; cnt: number }>(
+        `SELECT ROUND(AVG(release_latency_ms))::text AS avg_ms, COUNT(*)::int AS cnt FROM commitments WHERE release_latency_ms IS NOT NULL`,
+      ),
+    ]);
+    return {
+      status: topology.nodes.every((n) => n.healthy) && !killSwitch.enabled ? 'operational' : 'degraded',
+      nodes: topology.nodes,
+      channelsCount: topology.channels.length,
+      killSwitch,
+      featureFlags: flags,
+      latestReconciliation: reconRes.rows[0] ?? null,
+      releaseStats: latencyRes.rows[0] ?? { avg_ms: null, cnt: 0 },
+    };
+  });
+
+  app.get('/api/admin/liquidity', async () => {
+    return getLiquidityReport([
+      { id: 'hub', label: 'Hasp Hub', client: deps.hubNode },
+      { id: 'organiser', label: 'Organiser / Settlement', client: deps.organiserNode },
+      { id: 'attendee-sandbox', label: 'Attendee Sandbox', client: deps.attendeeSandboxNode },
+    ]);
+  });
+
+  app.get('/api/admin/flags', async () => ({ flags: await listFeatureFlags(deps.pool) }));
+
+  app.post('/api/admin/flags', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const body = req.body as { key?: string; enabled?: boolean; description?: string };
+    if (!body?.key || typeof body.enabled !== 'boolean') {
+      return reply.status(400).send({ error: 'key and boolean enabled are required' });
+    }
+    return setFeatureFlag(deps.pool, body.key, body.enabled, body.description);
+  });
+
+  app.get('/api/admin/alerts', async () => {
+    const res = await deps.pool.query('SELECT * FROM ops_alerts ORDER BY created_at DESC LIMIT 25');
+    return { alerts: res.rows };
+  });
+
+  app.post('/api/admin/alerts', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const body = (req.body ?? {}) as { severity?: 'INFO' | 'WARN' | 'CRITICAL'; source?: string; message?: string };
+    return recordAndDispatchOpsAlert({
+      pool: deps.pool,
+      config: deps.config,
+      severity: body.severity ?? 'INFO',
+      source: body.source ?? 'admin-console',
+      message: body.message ?? 'Manual operational check alert',
+    });
+  });
+
+  app.get('/api/telegram/status', async () => ({
+    configured: Boolean(deps.config.telegramBotToken),
+    username: deps.config.telegramBotUsername ?? null,
+    linksCount: (await deps.pool.query<{ cnt: number }>('SELECT COUNT(*)::int AS cnt FROM telegram_links')).rows[0]?.cnt ?? 0,
+  }));
+
+  app.post('/api/telegram/webhook', async (req, reply) => {
+    if (!enforceRateLimit(req, reply, 'telegram-webhook', 60, 60_000)) return;
+    const update = (req.body ?? {}) as {
+      update_id?: number;
+      message?: { chat: { id: number | string }; from?: { id: number | string; username?: string; first_name?: string }; text?: string };
+    };
+    return handleTelegramWebhookUpdate({
+      pool: deps.pool,
+      config: deps.config,
+      commitmentService: service,
+      update,
+    });
   });
 
   return { app, service, rateLimiter };

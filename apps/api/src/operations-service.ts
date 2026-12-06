@@ -238,7 +238,7 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
     if (row.reg_status === 'PROMOTED') promoted += 1;
     if (row.reg_status === 'REGISTERED' || row.reg_status === 'PROMOTED') totalRegistered += 1;
 
-    const amt = BigInt(row.invoice_amount_raw ?? row.deposit_amount_shannons ?? '0');
+    const amt = BigInt(row.invoice_amount_raw ?? '0');
     if (['LOCKED', 'CHECKED_IN', 'RELEASING', 'NO_SHOW', 'SETTLING'].includes(row.state)) {
       lockedCount += 1;
     }

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export interface ApiConfig {
@@ -22,6 +23,28 @@ export interface ApiConfig {
   publicWebUrl: string;
   smtpUrl?: string;
   smtpFrom: string;
+  telegramBotToken?: string;
+  telegramBotUsername?: string;
+  telegramApiBaseUrl: string;
+  opsAlertWebhookUrl?: string;
+  ckbTestnetRpcUrl: string;
+}
+
+function loadLocalEnvFiles(): void {
+  const candidates = [
+    resolve(process.cwd(), '.env'),
+    resolve(process.cwd(), '../../.env'),
+  ];
+  for (const path of candidates) {
+    if (existsSync(path) && typeof process.loadEnvFile === 'function') {
+      try {
+        process.loadEnvFile(path);
+        break;
+      } catch {
+        // Ignore malformed or unreadable optional local .env
+      }
+    }
+  }
 }
 
 let cachedDevKey: string | null = null;
@@ -55,6 +78,7 @@ function getSessionSecret(): string {
 }
 
 export function loadConfig(): ApiConfig {
+  loadLocalEnvFiles();
   return {
     port: Number(process.env.PORT ?? 4000),
     host: process.env.HOST ?? '127.0.0.1',
@@ -73,7 +97,6 @@ export function loadConfig(): ApiConfig {
       process.env.HASP_EVIDENCE_DIR ?? resolve(process.cwd(), 'evidence'),
       'raw/api-rpc.jsonl',
     ),
-    // Proven bounds from Spike S3 (ADR-2): 160 min to 7 days safe across multi-hop
     provenMinHoldDeltaMs: 9_600_000,
     provenMaxHoldDeltaMs: 7 * 24 * 3600 * 1000,
     safetyMarginMs: 5 * 60 * 1000,
@@ -82,5 +105,10 @@ export function loadConfig(): ApiConfig {
     publicWebUrl: process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000',
     smtpUrl: process.env.SMTP_URL?.trim() || undefined,
     smtpFrom: process.env.SMTP_FROM ?? 'Hasp Events <no-reply@hasp.local>',
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN?.trim() || undefined,
+    telegramBotUsername: process.env.TELEGRAM_BOT_USERNAME?.trim() || undefined,
+    telegramApiBaseUrl: process.env.TELEGRAM_API_BASE_URL?.trim() || 'https://api.telegram.org',
+    opsAlertWebhookUrl: process.env.OPS_ALERT_WEBHOOK_URL?.trim() || undefined,
+    ckbTestnetRpcUrl: process.env.CKB_TESTNET_RPC_URL?.trim() || 'https://testnet.ckbapp.dev/',
   };
 }

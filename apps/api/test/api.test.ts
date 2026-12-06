@@ -78,8 +78,16 @@ describe('@hasp/api', () => {
     expect(spec.paths['/api/organiser/payouts']).toBeDefined();
     expect(spec.paths['/api/admin/reconcile']).toBeDefined();
     expect(spec.paths['/api/sandbox/reset']).toBeDefined();
+    expect(spec.paths['/api/status']).toBeDefined();
+    expect(spec.paths['/api/events/{slug}/policy-payout']).toBeDefined();
+    expect(spec.paths['/api/events/{slug}/online-code']).toBeDefined();
+    expect(spec.paths['/api/commitments/{id}/attestation']).toBeDefined();
+    expect(spec.paths['/api/attendees/dashboard']).toBeDefined();
+    expect(spec.paths['/api/admin/liquidity']).toBeDefined();
+    expect(spec.paths['/api/admin/flags']).toBeDefined();
+    expect(spec.paths['/api/telegram/webhook']).toBeDefined();
 
-    // Staff check-in role must strictly receive 403 on forfeit / cancel / payouts
+    // Staff check-in role must strictly receive 403 on forfeit / cancel / payouts / flags
     const staffForfeit = await app.inject({
       method: 'POST',
       url: '/api/commitments/00000000-0000-0000-0000-000000000001/forfeit',
@@ -95,6 +103,14 @@ describe('@hasp/api', () => {
       payload: { sandboxPayout: true },
     });
     expect(staffPayout.statusCode).toBe(403);
+
+    const staffPolicy = await app.inject({
+      method: 'POST',
+      url: '/api/events/demo/policy-payout',
+      headers: { 'x-hasp-staff-token': 'staff-only-token' },
+      payload: {},
+    });
+    expect(staffPolicy.statusCode).toBe(403);
 
     await app.close();
   });

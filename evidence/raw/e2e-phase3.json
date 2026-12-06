@@ -1,0 +1,24 @@
+{
+  "ranAt": "2026-12-06T06:26:18.503Z",
+  "steps": {
+    "flagsAndStatus": "PASS",
+    "orgBrandingAndMembers": "PASS",
+    "telegramAndRealLocks": "PASS",
+    "onlineCheckinCreditAndCkbAttestation": {
+      "status": "PASS",
+      "tipBlockNumber": "0x1637599",
+      "attestationDigest": "0x06c31679ec136b7db3f019299d36aaedca65a5e31842ddd71a473ea55536c6db"
+    },
+    "reliabilityAutoWaiver": "PASS",
+    "splitPolicyMultiPayout": {
+      "status": "PASS",
+      "payoutHashes": [
+        "kickback:0x9e14cd93502001f591a3445e73aa9d5c42f8347b138c0423b5ea373431e38017",
+        "donation:0x13befcea338e75248929b7f226f747fbd3588a6a22486866457dbbd074d49ac5",
+        "organiser_payout:0x85c3d52d078033f4c55ec3d9826e1a999acd24171e03a06b27b4d48ce4043c29"
+      ]
+    },
+    "abExperimentUplift": "PASS",
+    "opsStatusCsvDigestAlerts": "PASS"
+  }
+}

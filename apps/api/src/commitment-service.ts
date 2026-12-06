@@ -1,20 +1,24 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import {
+  TESTNET_RUSD_UDT_SCRIPT,
   computeHoldExpiryDelta,
   decryptPreimage,
   encryptPreimage,
   generatePreimageAndHash,
+  selectShardedChannelPlan,
   transitionCommitment,
   type CommitmentRecord,
   type CommitmentState,
   type TransitionActor,
   type TransitionInput,
 } from '@hasp/engine';
-import { toHex, type FiberClient, type HexString } from '@hasp/fiber-client';
+import { fromHex, toHex, type FiberClient, type HexString } from '@hasp/fiber-client';
 import type { ApiConfig } from './config.js';
+import { createOrGetCkbAttestation } from './ckb-attestation.js';
 import { generateIcsEvent, sendNotificationEmail, type MailTransporter } from './mailer.js';
 import { getKillSwitch, runReconciliation } from './operations-service.js';
+import { isFeatureFlagEnabled, updateReliabilityForCommitment } from './phase3-service.js';
 
 interface DbCommitmentRow {
   id: string;
@@ -226,6 +230,28 @@ export class CommitmentService {
     const encrypted = encryptPreimage(preimageHex, this.config.preimageMasterKeyHex);
 
     const amountShannons = BigInt(meta.deposit_amount_shannons);
+    const udtScript = meta.asset === 'RUSD' ? TESTNET_RUSD_UDT_SCRIPT : undefined;
+
+    let selectedChannelRef: string | null = null;
+    try {
+      const chRes = await this.organiserNode.listChannels({});
+      const plan = selectShardedChannelPlan({
+        channels: chRes.channels.map((c) => ({
+          channelId: c.channel_id,
+          nodeId: 'organiser',
+          peerPubkey: c.pubkey ?? c.peer_id ?? '',
+          enabled: c.enabled,
+          localBalanceRaw: fromHex(c.local_balance),
+          remoteBalanceRaw: fromHex(c.remote_balance),
+          pendingTlcCount: Array.isArray(c.pending_tlcs) ? c.pending_tlcs.length : 0,
+        })),
+        requiredAmountRaw: amountShannons,
+      });
+      selectedChannelRef = plan.selectedChannelId;
+    } catch {
+      selectedChannelRef = null;
+    }
+
     const invRes = await this.organiserNode.newInvoice({
       amount: toHex(amountShannons),
       currency: 'Fibt',
@@ -234,6 +260,7 @@ export class CommitmentService {
       hash_algorithm: 'sha256',
       final_expiry_delta: toHex(expiry.finalExpiryDeltaMs),
       expiry: toHex(Math.max(300, Math.floor(expiry.finalExpiryDeltaMs / 1000))),
+      ...(udtScript ? { udt_type_script: udtScript } : {}),
       allow_mpp: false,
     });
 
@@ -244,8 +271,8 @@ export class CommitmentService {
     const invoiceId = randomUUID();
     await this.pool.query(
       `INSERT INTO invoices
-       (id, commitment_id, payment_hash, invoice_address, preimage_ciphertext_b64, preimage_iv_b64, preimage_auth_tag_b64, preimage_key_version, amount_raw, asset, fiber_status, final_expiry_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Open', $11)`,
+       (id, commitment_id, payment_hash, invoice_address, preimage_ciphertext_b64, preimage_iv_b64, preimage_auth_tag_b64, preimage_key_version, amount_raw, asset, fiber_status, final_expiry_at, channel_ref, udt_type_script)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Open', $11, $12, $13::jsonb)`,
       [
         invoiceId,
         commitmentId,
@@ -258,6 +285,8 @@ export class CommitmentService {
         amountShannons.toString(),
         meta.asset,
         new Date(expiry.expiresAtMs),
+        selectedChannelRef,
+        udtScript ? JSON.stringify(udtScript) : null,
       ],
     );
 
@@ -448,10 +477,11 @@ export class CommitmentService {
    */
   async checkInAndRelease(params: {
     commitmentId: string;
-    method: 'venue_qr' | 'staff_scan' | 'manual_override';
+    method: 'venue_qr' | 'staff_scan' | 'manual_override' | 'online_code';
     actor: TransitionActor;
     venueToken?: string;
     personalToken?: string;
+    onlineCode?: string;
     overrideReason?: string;
     softSignals?: Record<string, unknown>;
   }) {
@@ -462,10 +492,12 @@ export class CommitmentService {
       checkin_secret_nonce: string;
       event_ends_at: Date;
       grace_ends_at: Date;
+      online_checkin_code: string | null;
     }>(
-      `SELECT c.state, c.payment_hash, r.event_id, r.checkin_secret_nonce, c.event_ends_at, c.grace_ends_at
+      `SELECT c.state, c.payment_hash, r.event_id, r.checkin_secret_nonce, c.event_ends_at, c.grace_ends_at, e.online_checkin_code
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
+       JOIN events e ON e.id = r.event_id
        WHERE c.id = $1`,
       [params.commitmentId],
     );
@@ -500,6 +532,16 @@ export class CommitmentService {
         throw new Error('Invalid or forged personal ticket QR token');
       }
       tokenRef = params.personalToken;
+    } else if (params.method === 'online_code') {
+      const expected = info.online_checkin_code?.trim().toUpperCase();
+      const submitted = params.onlineCode?.trim().toUpperCase();
+      if (!expected) {
+        throw new Error('Organiser has not revealed the live session check-in code yet');
+      }
+      if (!submitted || submitted !== expected) {
+        throw new Error('Incorrect online session check-in code');
+      }
+      tokenRef = submitted;
     }
 
     if (params.method === 'manual_override' && !params.overrideReason?.trim()) {
@@ -565,10 +607,32 @@ export class CommitmentService {
       nowMs: Date.now(),
     });
 
-    const release = await this.releaseHoldOnNode(
-      params.commitmentId,
-      `confirm-release:${params.commitmentId}`,
-    );
+    let release: { invoiceStatus: string; releaseLatencyMs: number; refundFallbackUsed: boolean };
+    if (info.payment_hash) {
+      release = await this.releaseHoldOnNode(
+        params.commitmentId,
+        `confirm-release:${params.commitmentId}`,
+      );
+    } else {
+      await this.applyTransition(params.commitmentId, {
+        action: 'CONFIRM_RELEASED',
+        idempotencyKey: `confirm-release-nodep:${params.commitmentId}`,
+        actor: { kind: 'system', id: 'release-worker' },
+        nowMs: Date.now(),
+        reason: 'Attendance confirmed (deposit waived / control arm)',
+      });
+      release = { invoiceStatus: 'NoDeposit', releaseLatencyMs: 0, refundFallbackUsed: false };
+    }
+
+    await updateReliabilityForCommitment(this.pool, params.commitmentId, 'show').catch(() => undefined);
+
+    if (await isFeatureFlagEnabled(this.pool, 'ckb_attestation', true).catch(() => false)) {
+      await createOrGetCkbAttestation({
+        pool: this.pool,
+        config: this.config,
+        commitmentId: params.commitmentId,
+      }).catch(() => undefined);
+    }
 
     await this.notifyCommitmentLifecycle(params.commitmentId, 'release_receipt', {
       releaseLatencyMs: release.releaseLatencyMs,
@@ -990,6 +1054,7 @@ export class CommitmentService {
         actor: { kind: 'system', id: 'settlement-worker' },
         nowMs: Date.now(),
       });
+      await updateReliabilityForCommitment(this.pool, commitmentId, 'noshow').catch(() => undefined);
       await this.notifyCommitmentLifecycle(commitmentId, 'forfeit_notice').catch(() => undefined);
     }
 
@@ -1243,6 +1308,8 @@ export class CommitmentService {
        WHERE c.state = 'REGISTERED'
          AND e.status = 'published'
          AND e.mode <> 'baseline_off'
+         AND COALESCE(r.experiment_arm, 'deposit') <> 'reminder_only'
+         AND COALESCE(r.deposit_waived, FALSE) = FALSE
          AND NOW() >= (c.event_starts_at - (e.lock_window_hours || ' hours')::interval)
          AND NOW() < c.lock_window_closes_at`,
     );
