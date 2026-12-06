@@ -16,7 +16,6 @@ import {
   Wallet,
   X,
 } from '@phosphor-icons/react';
-import { tokens } from '@hasp/ui';
 import { HaspAvatar } from './HaspAvatar';
 import { HaspMarkA } from './HaspMarkA';
 import { useTheme } from './ThemeProvider';
@@ -57,13 +56,6 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen flex-col hasp-gradient-mesh">
-      {/* Subtle 5-stripe Hasp palette spectrum hairline */}
-      <div className="grid h-1 w-full grid-cols-5" aria-hidden="true">
-        {tokens.brand.stripes.map((hex) => (
-          <div key={hex} style={{ backgroundColor: hex }} />
-        ))}
-      </div>
-
       <header
         style={{
           backgroundColor: mode === 'dark' ? 'rgba(0, 0, 0, 0.88)' : 'rgba(255, 255, 255, 0.92)',
@@ -246,39 +238,7 @@ export function AppShell({
         </AnimatePresence>
       </header>
 
-      <div className="flex-1">{children}</div>
-
-      <footer
-        style={{
-          backgroundColor: mode === 'dark' ? 'rgba(0, 0, 0, 0.86)' : 'rgba(255, 255, 255, 0.9)',
-          borderColor: 'var(--hasp-border)',
-          color: 'var(--hasp-text-muted)',
-        }}
-        className="mt-14 border-t px-4 py-6 text-xs backdrop-blur-md sm:px-6"
-      >
-        <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2.5">
-            <HaspMarkA framed state="released" size={26} />
-            <span>
-              Deposits stay inside your Fiber channel as a hold invoice — never pooled in a custodial escrow.
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 font-medium">
-            <Link href="/trust" className="hover:underline">
-              Trust & Terms
-            </Link>
-            <Link href="/pilot" className="hover:underline">
-              Pilot Kit
-            </Link>
-            <Link href="/ui" className="hover:underline">
-              Design System
-            </Link>
-            <Link href="/s4-spike" className="hover:underline">
-              WASM Lab
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <div className="flex-1 pb-14">{children}</div>
     </div>
   );
 }
