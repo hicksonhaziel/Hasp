@@ -3,32 +3,70 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowLeft,
   BellRinging,
   ChartBar,
+  Check,
   CheckCircle,
+  Copy,
+  CopySimple,
+  DownloadSimple,
+  EnvelopeSimple,
+  FileText,
+  Flask,
+  Gavel,
   Key,
+  Laptop,
   MagnifyingGlass,
+  PaperPlaneTilt,
   QrCode,
+  Receipt,
   ShieldWarning,
   UsersThree,
   WifiSlash,
   XCircle,
 } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
-import { apiFetch, formatShannonsAsCkb } from '@/lib/api';
+import {
+  API_BASE,
+  apiFetch,
+  formatAssetAmount,
+  formatDateRange,
+  shortHash,
+} from '@/lib/api';
+import { HaspAvatar } from '@/components/HaspAvatar';
+import { FadeInView, MotionSurface, StatusPill } from '@/components/MotionPrimitives';
 import { QrScanner } from '@/components/QrScanner';
 
 interface AttendeeRow {
   registration_id: string;
   attendee_name: string;
   attendee_email: string | null;
+  telegram_handle: string | null;
   registration_status: string;
   waitlist_position: number | null;
   commitment_id: string;
   commitment_state: string;
   grace_ends_at: string;
   release_latency_ms: number | null;
+}
+
+interface EventMeta {
+  id: string;
+  slug: string;
+  title: string;
+  status: string;
+  asset: string;
+  forfeit_policy: string;
+  starts_at: string;
+  ends_at: string;
+  location_or_url: string;
+  deposit_amount_shannons: string;
+  credit_toward_bill?: boolean;
+  experiment_enabled?: boolean;
+  online_checkin_code?: string | null;
 }
 
 interface AnalyticsPayload {
@@ -47,6 +85,11 @@ interface AnalyticsPayload {
     releasedShannons: string;
     forfeitedShannons: string;
   };
+  experimentComparison?: {
+    deposit: { total: number; showedCount: number; noShowCount: number; showUpRatePct: number };
+    reminderOnly: { total: number; showedCount: number; noShowCount: number; showUpRatePct: number };
+    upliftPctPoints: number;
+  };
 }
 
 interface OfflineCheckinItem {
@@ -54,19 +97,23 @@ interface OfflineCheckinItem {
   queuedAt: string;
 }
 
-export default function OrganiserConsolePage() {
+export default function OrganiserEventWorkbenchPage() {
   const { slug } = useParams<{ slug: string }>();
   const [tab, setTab] = useState<'attendees' | 'checkin' | 'resolution' | 'analytics'>('attendees');
-  const [eventTitle, setEventTitle] = useState('');
-  const [eventStatus, setEventStatus] = useState('published');
+  const [eventMeta, setEventMeta] = useState<EventMeta | null>(null);
   const [attendees, setAttendees] = useState<AttendeeRow[]>([]);
-  const [analytics, setAnalytics] = useState<AnalyticsPayload['analytics'] | null>(null);
+  const [analyticsData, setAnalyticsData] = useState<AnalyticsPayload | null>(null);
   const [venueQr, setVenueQr] = useState<{ token: string; expiresAtMs: number } | null>(null);
   const [search, setSearch] = useState('');
   const [stateFilter, setStateFilter] = useState('ALL');
   const [staffTokenInput, setStaffTokenInput] = useState('');
   const [staffLink, setStaffLink] = useState<string | null>(null);
+  const [customOnlineCode, setCustomOnlineCode] = useState('');
+  const [revealedOnlineCode, setRevealedOnlineCode] = useState<string | null>(null);
+  const [donationInvoice, setDonationInvoice] = useState('');
+  const [digestEmail, setDigestEmail] = useState('');
   const [offlineQueue, setOfflineQueue] = useState<OfflineCheckinItem[]>([]);
+  const [copiedToken, setCopiedToken] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,18 +125,19 @@ export default function OrganiserConsolePage() {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('q', search.trim());
       if (stateFilter !== 'ALL') qs.set('state', stateFilter);
-      const [attRes, qrRes, anaRes] = await Promise.all([
-        apiFetch<{ event: { title: string; status: string }; attendees: AttendeeRow[] }>(
-          `/api/events/${slug}/attendees?${qs.toString()}`,
-        ),
+      const [evDetail, attRes, qrRes, anaRes] = await Promise.all([
+        apiFetch<{ event: EventMeta }>(`/api/events/${slug}`),
+        apiFetch<{ attendees: AttendeeRow[] }>(`/api/events/${slug}/attendees?${qs.toString()}`),
         apiFetch<{ token: string; expiresAtMs: number }>(`/api/events/${slug}/venue-qr`),
         apiFetch<AnalyticsPayload>(`/api/events/${slug}/analytics`),
       ]);
-      setEventTitle(attRes.event.title);
-      setEventStatus(attRes.event.status);
+      setEventMeta(evDetail.event);
+      if (evDetail.event.online_checkin_code) {
+        setRevealedOnlineCode(evDetail.event.online_checkin_code);
+      }
       setAttendees(attRes.attendees);
       setVenueQr(qrRes);
-      setAnalytics(anaRes.analytics);
+      setAnalyticsData(anaRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -102,6 +150,7 @@ export default function OrganiserConsolePage() {
   }, [loadData]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
     try {
       const raw = window.localStorage.getItem(queueStorageKey);
       if (raw) setOfflineQueue(JSON.parse(raw) as OfflineCheckinItem[]);
@@ -110,43 +159,50 @@ export default function OrganiserConsolePage() {
     }
   }, [queueStorageKey]);
 
-  function persistQueue(next: OfflineCheckinItem[]) {
-    setOfflineQueue(next);
-    window.localStorage.setItem(queueStorageKey, JSON.stringify(next));
+  function persistQueue(items: OfflineCheckinItem[]) {
+    setOfflineQueue(items);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(queueStorageKey, JSON.stringify(items));
+    }
   }
 
-  async function handlePersonalTokenCheckin(token: string) {
-    const clean = token.trim();
-    if (!clean.startsWith('hasp1.')) {
-      setError('Invalid ticket QR format (expected hasp1.<commitmentId>.<sig>)');
+  async function handleStaffScan(tokenValue: string) {
+    const cleaned = tokenValue.trim();
+    if (!cleaned.startsWith('hasp1.')) {
+      setError('Invalid personal pass QR token (expected prefix hasp1.)');
       return;
     }
-    const cmtId = clean.split('.')[1];
-    setBusyId('scanner');
+    const cmtId = cleaned.split('.')[1];
+    setBusyId('staff-scan');
     setError(null);
     setMsg(null);
     try {
-      const res = await apiFetch<{ releaseLatencyMs: number }>(`/api/commitments/${cmtId}/checkin`, {
+      const res = await apiFetch<{ releaseLatencyMs?: number }>(`/api/commitments/${cmtId}/checkin`, {
         method: 'POST',
-        body: JSON.stringify({ method: 'staff_scan', personalToken: clean }),
+        body: JSON.stringify({
+          method: 'staff_scan',
+          personalToken: cleaned,
+          staffId: 'organiser-workbench',
+        }),
       });
-      setMsg(`Checked in & released deposit in ${res.releaseLatencyMs} ms!`);
+      setMsg(`Checked in & released deposit in ${res.releaseLatencyMs ?? '—'} ms.`);
       setStaffTokenInput('');
       await loadData();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (!navigator.onLine || message.includes('Failed to fetch')) {
-        persistQueue([...offlineQueue, { personalToken: clean, queuedAt: new Date().toISOString() }]);
-        setMsg('Offline mode: scan saved to local queue. Sync once back online.');
+      const isNetworkFailure =
+        typeof navigator !== 'undefined' && (!navigator.onLine || String(err).includes('Failed to fetch'));
+      if (isNetworkFailure) {
+        persistQueue([...offlineQueue, { personalToken: cleaned, queuedAt: new Date().toISOString() }]);
+        setMsg('Offline detected — queued check-in locally to sync later.');
       } else {
-        setError(message);
+        setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
       setBusyId(null);
     }
   }
 
-  async function handleSyncOfflineQueue() {
+  async function handleSyncQueue() {
     if (offlineQueue.length === 0) return;
     setBusyId('sync-queue');
     setError(null);
@@ -156,7 +212,7 @@ export default function OrganiserConsolePage() {
         body: JSON.stringify({ items: offlineQueue }),
       });
       persistQueue([]);
-      setMsg(`Synced ${res.processed} queued offline check-ins.`);
+      setMsg(`Synced ${res.processed} queued check-ins.`);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -166,7 +222,7 @@ export default function OrganiserConsolePage() {
   }
 
   async function handleManualCheckin(commitmentId: string) {
-    const reason = window.prompt('Enter mandatory override reason (logged in audit trail):', 'Verified ID at door');
+    const reason = window.prompt('Enter mandatory override reason (audited):', 'Verified ID at door');
     if (!reason?.trim()) return;
     setBusyId(commitmentId);
     setError(null);
@@ -175,6 +231,27 @@ export default function OrganiserConsolePage() {
         method: 'POST',
         body: JSON.stringify({ method: 'manual_override', overrideReason: reason.trim() }),
       });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleApplyCredit(commitmentId: string) {
+    const billCkb = window.prompt('Enter total booking bill in CKB:', '5');
+    if (!billCkb?.trim()) return;
+    setBusyId(commitmentId);
+    setError(null);
+    try {
+      const res = await apiFetch<{ creditAppliedRaw: string; remainingDueRaw: string }>(
+        `/api/commitments/${commitmentId}/apply-credit`,
+        { method: 'POST', body: JSON.stringify({ billTotalCkb: billCkb.trim() }) },
+      );
+      setMsg(
+        `Applied ${formatAssetAmount(res.creditAppliedRaw, eventMeta?.asset ?? 'CKB')} deposit toward bill (remaining due: ${formatAssetAmount(res.remainingDueRaw, eventMeta?.asset ?? 'CKB')}).`,
+      );
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -200,7 +277,7 @@ export default function OrganiserConsolePage() {
   }
 
   async function handleForgive(commitmentId: string) {
-    const reason = window.prompt('Mandatory reason for forgiving hold:', 'Attended online / excused');
+    const reason = window.prompt('Reason for forgiving hold:', 'Attended online / excused');
     if (!reason?.trim()) return;
     setBusyId(commitmentId);
     setError(null);
@@ -226,8 +303,114 @@ export default function OrganiserConsolePage() {
         `/api/events/${slug}/settle-noshows`,
         { method: 'POST', body: '{}' },
       );
-      setMsg(`Batch settle finished: ${res.settledCount} settled, ${res.skippedCount} skipped.`);
+      setMsg(`Batch settle complete: ${res.settledCount} settled, ${res.skippedCount} skipped.`);
       await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handlePolicyPayout() {
+    setBusyId('policy-payout');
+    setError(null);
+    setMsg(null);
+    try {
+      const res = await apiFetch<{ policy: string; payoutsCreated: Array<{ kind: string; amountRaw: string }> }>(
+        `/api/events/${slug}/policy-payout`,
+        {
+          method: 'POST',
+          body: JSON.stringify(donationInvoice.trim() ? { donationInvoice: donationInvoice.trim() } : {}),
+        },
+      );
+      setMsg(`Policy "${res.policy}" executed ${res.payoutsCreated.length} real Fiber payouts.`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleSendDigest() {
+    setBusyId('digest');
+    setError(null);
+    try {
+      const res = await apiFetch<{ recipient: string }>(`/api/events/${slug}/digest`, {
+        method: 'POST',
+        body: JSON.stringify(digestEmail.trim() ? { email: digestEmail.trim() } : {}),
+      });
+      setMsg(`Post-event digest recorded & dispatched to ${res.recipient}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleGenerateStaffLink() {
+    setBusyId('staff-link');
+    setError(null);
+    try {
+      const res = await apiFetch<{ staffUrl: string; token: string }>(`/api/events/${slug}/staff-links`, {
+        method: 'POST',
+        body: JSON.stringify({ label: 'Door Team' }),
+      });
+      const fullUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/organiser/staff?token=${res.token}`
+          : res.staffUrl;
+      setStaffLink(fullUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRevealOnlineCode() {
+    setBusyId('online-code');
+    setError(null);
+    try {
+      const res = await apiFetch<{ online_checkin_code: string }>(`/api/events/${slug}/online-code`, {
+        method: 'POST',
+        body: JSON.stringify(customOnlineCode.trim() ? { code: customOnlineCode.trim() } : {}),
+      });
+      setRevealedOnlineCode(res.online_checkin_code);
+      setMsg(`Online check-in secret code active: ${res.online_checkin_code}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleSendReminders() {
+    setBusyId('reminders');
+    setError(null);
+    try {
+      const res = await apiFetch<{ remindersLogged: number }>(`/api/events/${slug}/reminders`, {
+        method: 'POST',
+        body: '{}',
+      });
+      setMsg(`Queued ${res.remindersLogged} attendee lock & check-in reminders.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleClone() {
+    setBusyId('clone');
+    setError(null);
+    try {
+      const res = await apiFetch<{ slug: string; title: string }>(`/api/events/${slug}/clone`, {
+        method: 'POST',
+        body: JSON.stringify({ shiftDays: 7 }),
+      });
+      setMsg(`Created recurring clone: ${res.title}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -239,15 +422,12 @@ export default function OrganiserConsolePage() {
     if (!window.confirm('Cancel entire event and immediately release all locked Fiber holds?')) return;
     setBusyId('cancel-event');
     setError(null);
-    setMsg(null);
     try {
-      const res = await apiFetch<{ releasedCount: number; cancelledUnpaidCount: number }>(
-        `/api/events/${slug}/cancel`,
-        { method: 'POST', body: JSON.stringify({ reason: 'Cancelled by organiser' }) },
-      );
-      setMsg(
-        `Event cancelled: ${res.releasedCount} locked holds released on Fiber, ${res.cancelledUnpaidCount} unpaid RSVPs cleared.`,
-      );
+      const res = await apiFetch<{ releasedCount: number }>(`/api/events/${slug}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Cancelled by organiser' }),
+      });
+      setMsg(`Event cancelled cleanly: ${res.releasedCount} holds released.`);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -256,456 +436,629 @@ export default function OrganiserConsolePage() {
     }
   }
 
-  async function handleBulkReminders() {
-    setBusyId('reminders');
-    setError(null);
-    setMsg(null);
-    try {
-      const res = await apiFetch<{ sentCount: number }>(`/api/events/${slug}/reminders`, {
-        method: 'POST',
-        body: '{}',
-      });
-      setMsg(`Queued ${res.sentCount} confirmation reminder emails.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleGenerateStaffLink() {
-    setBusyId('staff-link');
-    try {
-      const res = await apiFetch<{ url: string }>(`/api/events/${slug}/staff-links`, {
-        method: 'POST',
-        body: JSON.stringify({ label: 'Door Volunteer' }),
-      });
-      setStaffLink(res.url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const analytics = analyticsData?.analytics;
+  const exp = analyticsData?.experimentComparison;
+  const asset = eventMeta?.asset ?? 'CKB';
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-        <Link href="/organiser" className="underline">
-          ← Organiser Dashboard
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <Link href="/organiser" style={{ color: 'var(--hasp-text-muted)' }} className="inline-flex items-center gap-1.5 hover:underline">
+          <ArrowLeft size={14} weight="duotone" /> All Host Events
         </Link>
-        <div className="flex items-center gap-3">
-          <Link href={`/organiser/${slug}/qr`} className="font-semibold underline">
-            Full-Screen Projector QR
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/events/${slug}`}
+            style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
+            className="rounded-xl border px-3 py-1.5 font-semibold"
+          >
+            Public Page
           </Link>
-          <Link href={`/events/${slug}`} className="underline">
-            Public RSVP page
+          <Link
+            href={`/organiser/${slug}/qr`}
+            style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold"
+          >
+            <QrCode size={14} weight="duotone" /> Fullscreen Door QR
           </Link>
+          <Link
+            href={`/organiser/${slug}/report`}
+            style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold"
+          >
+            <FileText size={14} weight="duotone" /> Print Field Report
+          </Link>
+          <a
+            href={`${API_BASE}/api/events/${slug}/export.csv`}
+            style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold"
+          >
+            <DownloadSimple size={14} weight="duotone" /> Export CSV
+          </a>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold sm:text-3xl">{eventTitle || 'Organiser Console'}</h1>
-          <div style={{ color: 'var(--hasp-text-muted)' }} className="mt-1 font-mono text-xs">
-            status: {eventStatus} · {attendees.length} matching records
+      <FadeInView>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <HaspAvatar role="organiser" size={46} />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs font-semibold uppercase" style={{ color: 'var(--hasp-locked)' }}>
+                  {eventMeta?.status ?? 'published'} · POLICY: {eventMeta?.forfeit_policy ?? 'organiser'}
+                </span>
+              </div>
+              <h1 className="font-display text-2xl sm:text-3xl">{eventMeta?.title || slug}</h1>
+              {eventMeta && (
+                <div className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                  {formatDateRange(eventMeta.starts_at, eventMeta.ends_at)} ·{' '}
+                  {formatAssetAmount(eventMeta.deposit_amount_shannons, asset)}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-        <button
-          type="button"
-          onClick={handleBulkReminders}
-          disabled={busyId !== null}
-          style={{ borderColor: 'var(--hasp-border)', backgroundColor: 'var(--hasp-surface)' }}
-          className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold"
-        >
-          <BellRinging size={15} weight="duotone" />
-          {busyId === 'reminders' ? 'Sending...' : 'Remind Unlocked'}
-        </button>
-      </div>
 
-      {/* Console Sub-Nav Tabs */}
-      <div className="mt-6 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={busyId !== null}
+            onClick={handleClone}
+            style={{
+              backgroundColor: 'var(--hasp-surface)',
+              borderColor: 'var(--hasp-border)',
+            }}
+            className="inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-semibold"
+          >
+            <CopySimple size={15} weight="duotone" /> Clone +7d Instance
+          </button>
+        </div>
+
+        {/* KPI Bar */}
+        {analytics && (
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <MotionSurface className="p-4">
+              <div className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                Locked Holds
+              </div>
+              <div className="mt-1 font-display text-2xl">{analytics.currentlyLocked}</div>
+              <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-locked)' }}>
+                {formatAssetAmount(analytics.lockedShannons, asset)}
+              </div>
+            </MotionSurface>
+            <MotionSurface className="p-4">
+              <div className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                Checked-In / Released
+              </div>
+              <div className="mt-1 font-display text-2xl" style={{ color: 'var(--hasp-released)' }}>
+                {analytics.checkedInReleasedCount}
+              </div>
+              <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
+                {analytics.showUpRatePct}% show rate · {analytics.avgReleaseMs ?? '—'} ms
+              </div>
+            </MotionSurface>
+            <MotionSurface className="p-4">
+              <div className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                Forfeits / Settled
+              </div>
+              <div className="mt-1 font-display text-2xl">{analytics.forfeitCount}</div>
+              <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
+                {formatAssetAmount(analytics.forfeitedShannons, asset)}
+              </div>
+            </MotionSurface>
+            <MotionSurface className="p-4">
+              <div className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                Waitlist / Conv
+              </div>
+              <div className="mt-1 font-display text-2xl">{analytics.waitlisted}</div>
+              <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
+                {analytics.lockConversionPct}% RSVP -&gt; Lock
+              </div>
+            </MotionSurface>
+          </div>
+        )}
+      </FadeInView>
+
+      {error && (
+        <div style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }} className="mt-4 rounded-2xl p-3 text-xs font-medium">
+          {error}
+        </div>
+      )}
+      {msg && (
+        <div style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }} className="mt-4 rounded-2xl p-3 text-xs font-semibold">
+          {msg}
+        </div>
+      )}
+
+      {/* Workbench Tabs */}
+      <div
+        style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+        className="mt-6 grid grid-cols-2 gap-1.5 rounded-2xl p-1.5 text-xs font-semibold sm:grid-cols-4"
+      >
         {[
-          { id: 'attendees', label: 'Attendees', icon: UsersThree },
-          { id: 'checkin', label: 'Door Scanner & QR', icon: QrCode },
-          { id: 'resolution', label: 'Resolution & Cancel', icon: ShieldWarning },
-          { id: 'analytics', label: 'Analytics & Staff', icon: ChartBar },
-        ].map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
+          { key: 'attendees' as const, label: 'Attendees', icon: UsersThree },
+          { key: 'checkin' as const, label: 'Door & Online Check-In', icon: QrCode },
+          { key: 'resolution' as const, label: 'Policies & Settlement', icon: Gavel },
+          { key: 'analytics' as const, label: 'Analytics & A/B Study', icon: ChartBar },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.key;
           return (
             <button
-              key={t.id}
+              key={item.key}
               type="button"
-              onClick={() => setTab(t.id as typeof tab)}
+              onClick={() => setTab(item.key)}
               style={{
-                backgroundColor: active ? 'var(--hasp-primary)' : 'var(--hasp-surface)',
-                color: active ? 'var(--hasp-primary-text)' : 'var(--hasp-text)',
-                borderColor: 'var(--hasp-border)',
+                backgroundColor: active ? 'var(--hasp-surface)' : 'transparent',
+                color: active ? 'var(--hasp-locked)' : 'var(--hasp-text-muted)',
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold"
+              className="flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5"
             >
               <Icon size={15} weight="duotone" />
-              {t.label}
+              <span>{item.label}</span>
             </button>
           );
         })}
       </div>
 
-      {msg && (
-        <div
-          style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
-          className="mt-4 rounded-xl p-3 text-xs font-medium"
-        >
-          {msg}
-        </div>
-      )}
-      {error && (
-        <div className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-700">
-          {error}
-        </div>
-      )}
-
-      {tab === 'attendees' && (
-        <section
-          style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-          className="mt-6 rounded-2xl border p-5"
-        >
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <MagnifyingGlass
-                size={15}
-                weight="duotone"
-                className="absolute left-3 top-2.5 opacity-60"
-              />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search attendee name or email..."
-                style={{
-                  backgroundColor: 'var(--hasp-bg)',
-                  borderColor: 'var(--hasp-border)',
-                  color: 'var(--hasp-text)',
-                }}
-                className="w-full rounded-xl border py-2 pl-9 pr-3 text-xs"
-              />
-            </div>
-            <select
-              value={stateFilter}
-              onChange={(e) => setStateFilter(e.target.value)}
-              style={{
-                backgroundColor: 'var(--hasp-bg)',
-                borderColor: 'var(--hasp-border)',
-                color: 'var(--hasp-text)',
-              }}
-              className="rounded-xl border px-3 py-2 text-xs font-medium"
-            >
-              <option value="ALL">All states</option>
-              <option value="LOCKED">Locked</option>
-              <option value="WAITLISTED">Waitlisted</option>
-              <option value="INVITED_TO_LOCK">Confirming</option>
-              <option value="RELEASED">Released</option>
-              <option value="NO_SHOW">No-show</option>
-              <option value="FORFEITED">Forfeited</option>
-            </select>
-          </div>
-
-          <div className="mt-4 divide-y" style={{ borderColor: 'var(--hasp-border)' }}>
-            {attendees.map((a) => (
-              <div
-                key={a.commitment_id}
-                className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <div className="font-semibold">{a.attendee_name}</div>
-                  <div style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">
-                    {a.attendee_email ?? 'No email'}
-                    {a.waitlist_position ? ` · Waitlist #${a.waitlist_position}` : ''} ·{' '}
-                    <a href={`/commitments/${a.commitment_id}`} className="underline">
-                      Ticket
-                    </a>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
+      <AnimatePresence mode="wait">
+        {tab === 'attendees' && (
+          <motion.div
+            key="attendees"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="mt-5"
+          >
+            <MotionSurface className="p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1">
+                  <MagnifyingGlass size={15} weight="duotone" className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-60" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search attendee name or email..."
                     style={{
                       backgroundColor: 'var(--hasp-surface-muted)',
                       borderColor: 'var(--hasp-border)',
                     }}
-                    className="rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold"
-                  >
-                    {a.commitment_state}
-                  </span>
-                  {a.release_latency_ms && (
-                    <span style={{ color: 'var(--hasp-released)' }} className="font-mono text-xs">
-                      {a.release_latency_ms}ms
-                    </span>
-                  )}
-                  {a.commitment_state === 'LOCKED' && (
-                    <button
-                      type="button"
-                      onClick={() => handleManualCheckin(a.commitment_id)}
-                      disabled={busyId === a.commitment_id}
-                      style={{
-                        backgroundColor: 'var(--hasp-released)',
-                        color: '#FFFFFF',
-                      }}
-                      className="rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
-                    >
-                      Manual Check-in
-                    </button>
-                  )}
-                  {(a.commitment_state === 'LOCKED' || a.commitment_state === 'NO_SHOW') && (
-                    <button
-                      type="button"
-                      onClick={() => handleForfeit(a.commitment_id)}
-                      disabled={busyId === a.commitment_id}
-                      style={{ borderColor: 'var(--hasp-border)' }}
-                      className="rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-                    >
-                      Forfeit
-                    </button>
-                  )}
+                    className="w-full rounded-2xl border py-2 pl-9 pr-3 text-xs outline-none"
+                  />
                 </div>
-              </div>
-            ))}
-            {attendees.length === 0 && (
-              <div style={{ color: 'var(--hasp-text-muted)' }} className="py-8 text-center text-xs">
-                No attendees match this filter.
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      {tab === 'checkin' && (
-        <div className="mt-6 grid gap-6 md:grid-cols-2">
-          <section
-            style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-            className="space-y-4 rounded-2xl border p-5"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Scan Attendee Personal QR</h2>
-              {offlineQueue.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleSyncOfflineQueue}
-                  className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900"
+                <select
+                  value={stateFilter}
+                  onChange={(e) => setStateFilter(e.target.value)}
+                  style={{
+                    backgroundColor: 'var(--hasp-surface-muted)',
+                    borderColor: 'var(--hasp-border)',
+                  }}
+                  className="rounded-2xl border px-3 py-2 text-xs font-medium"
                 >
-                  <WifiSlash size={13} weight="duotone" /> Sync {offlineQueue.length} offline
-                </button>
-              )}
-            </div>
-
-            <QrScanner
-              buttonLabel="Open Staff Camera Scanner"
-              onScan={(val) => void handlePersonalTokenCheckin(val)}
-            />
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handlePersonalTokenCheckin(staffTokenInput);
-              }}
-              className="flex gap-2"
-            >
-              <input
-                value={staffTokenInput}
-                onChange={(e) => setStaffTokenInput(e.target.value)}
-                placeholder="Or paste hasp1.<id>.<sig>"
-                style={{
-                  backgroundColor: 'var(--hasp-bg)',
-                  borderColor: 'var(--hasp-border)',
-                  color: 'var(--hasp-text)',
-                }}
-                className="flex-1 rounded-xl border px-3 py-2 font-mono text-xs"
-              />
-              <button
-                type="submit"
-                disabled={busyId !== null || !staffTokenInput.trim()}
-                style={{
-                  backgroundColor: 'var(--hasp-primary)',
-                  color: 'var(--hasp-primary-text)',
-                }}
-                className="inline-flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
-              >
-                <CheckCircle size={15} weight="duotone" /> Scan
-              </button>
-            </form>
-          </section>
-
-          {venueQr && (
-            <section
-              style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-              className="flex flex-col items-center justify-center gap-3 rounded-2xl border p-5 text-center"
-            >
-              <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--hasp-locked)' }}>
-                Rotating 30s Venue QR (CHK-01)
+                  <option value="ALL">All States</option>
+                  <option value="LOCKED">Locked</option>
+                  <option value="RELEASED">Released</option>
+                  <option value="FORFEITED">Forfeited</option>
+                  <option value="PAID_OUT">Paid Out</option>
+                  <option value="WAITLISTED">Waitlisted</option>
+                </select>
               </div>
-              <div className="rounded-2xl bg-white p-3">
-                <QRCodeSVG value={venueQr.token} size={170} />
-              </div>
-              <code className="font-mono text-xs font-bold">{venueQr.token}</code>
-              <Link href={`/organiser/${slug}/qr`} className="text-xs underline">
-                Open full-screen projector display →
-              </Link>
-            </section>
-          )}
-        </div>
-      )}
 
-      {tab === 'resolution' && (
-        <section className="mt-6 space-y-6">
-          <div
-            style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-            className="rounded-2xl border p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold">No-Show Resolution Centre</h2>
-                <p style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">
-                  Review commitments past grace window. Settle forfeit or forgive with mandatory audit reason.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleBatchSettle}
-                disabled={busyId !== null}
-                style={{
-                  backgroundColor: 'var(--hasp-primary)',
-                  color: 'var(--hasp-primary-text)',
-                }}
-                className="rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
-              >
-                {busyId === 'batch-settle' ? 'Settling...' : 'Batch Settle Eligible No-Shows'}
-              </button>
-            </div>
+              <div className="mt-4 space-y-2.5">
+                {attendees.length === 0 ? (
+                  <div className="py-8 text-center text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                    No matching registrations found.
+                  </div>
+                ) : (
+                  attendees.map((a) => (
+                    <div
+                      key={a.commitment_id}
+                      style={{
+                        backgroundColor: 'var(--hasp-surface-muted)',
+                        borderColor: 'var(--hasp-border)',
+                      }}
+                      className="flex flex-col justify-between gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-sm">{a.attendee_name}</span>
+                          <StatusPill state={a.commitment_state} />
+                        </div>
+                        <div className="mt-0.5 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                          {a.attendee_email || a.telegram_handle || 'No contact'} · Ticket{' '}
+                          <Link href={`/commitments/${a.commitment_id}`} className="font-mono underline">
+                            {shortHash(a.commitment_id, 6, 4)}
+                          </Link>
+                          {a.release_latency_ms !== null && ` · Released ${a.release_latency_ms} ms`}
+                        </div>
+                      </div>
 
-            <div className="mt-4 divide-y" style={{ borderColor: 'var(--hasp-border)' }}>
-              {attendees
-                .filter((a) => ['LOCKED', 'NO_SHOW', 'DISPUTED', 'FORFEITED'].includes(a.commitment_state))
-                .map((a) => (
-                  <div key={a.commitment_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div>
-                      <div className="text-sm font-semibold">{a.attendee_name}</div>
-                      <div style={{ color: 'var(--hasp-text-muted)' }} className="font-mono text-[11px]">
-                        {a.commitment_state} · grace ended {new Date(a.grace_ends_at).toLocaleString()}
+                      <div className="flex flex-wrap gap-1.5 text-xs">
+                        {a.commitment_state === 'LOCKED' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId !== null}
+                              onClick={() => handleManualCheckin(a.commitment_id)}
+                              style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+                              className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-semibold"
+                            >
+                              <CheckCircle size={14} weight="duotone" /> Check-In
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId !== null}
+                              onClick={() => handleForgive(a.commitment_id)}
+                              style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
+                              className="rounded-xl border px-2.5 py-1.5 font-semibold"
+                            >
+                              Forgive
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId !== null}
+                              onClick={() => handleForfeit(a.commitment_id)}
+                              style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }}
+                              className="rounded-xl px-2.5 py-1.5 font-semibold"
+                            >
+                              Forfeit
+                            </button>
+                          </>
+                        )}
+                        {eventMeta?.credit_toward_bill &&
+                          ['LOCKED', 'CHECKED_IN', 'RELEASED'].includes(a.commitment_state) && (
+                            <button
+                              type="button"
+                              disabled={busyId !== null}
+                              onClick={() => handleApplyCredit(a.commitment_id)}
+                              style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+                              className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-semibold"
+                            >
+                              <Receipt size={14} weight="duotone" /> Apply Credit
+                            </button>
+                          )}
                       </div>
                     </div>
-                    <div className="flex gap-2">
-                      {(a.commitment_state === 'LOCKED' || a.commitment_state === 'NO_SHOW') && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleForgive(a.commitment_id)}
-                            disabled={busyId !== null}
-                            style={{
-                              backgroundColor: 'var(--hasp-released-soft)',
-                              color: 'var(--hasp-released)',
-                            }}
-                            className="rounded-lg px-3 py-1.5 text-xs font-semibold"
-                          >
-                            Forgive & Release
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleForfeit(a.commitment_id)}
-                            disabled={busyId !== null}
-                            style={{ borderColor: 'var(--hasp-border)' }}
-                            className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
-                          >
-                            Settle Forfeit
-                          </button>
-                        </>
-                      )}
+                  ))
+                )}
+              </div>
+            </MotionSurface>
+          </motion.div>
+        )}
+
+        {tab === 'checkin' && (
+          <motion.div
+            key="checkin"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="mt-5 grid gap-5 lg:grid-cols-2"
+          >
+            {/* Rotating Venue QR & Staff Scanner */}
+            <MotionSurface className="p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="font-display text-xl">Rotating Venue Door QR</div>
+                <Link href={`/organiser/${slug}/qr`} style={{ color: 'var(--hasp-locked)' }} className="text-xs font-semibold underline">
+                  Open Kiosk
+                </Link>
+              </div>
+              {venueQr && (
+                <div className="flex flex-col items-center gap-3 sm:flex-row">
+                  <div className="rounded-2xl bg-white p-3 shadow-sm">
+                    <QRCodeSVG value={venueQr.token} size={130} />
+                  </div>
+                  <div className="flex-1 text-xs space-y-2">
+                    <div className="break-all rounded-xl p-2 font-mono text-[10px]" style={{ backgroundColor: 'var(--hasp-surface-muted)' }}>
+                      {venueQr.token}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(venueQr.token).catch(() => undefined);
+                        setCopiedToken(true);
+                        setTimeout(() => setCopiedToken(false), 1500);
+                      }}
+                      style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                      className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold"
+                    >
+                      {copiedToken ? <Check size={14} weight="duotone" /> : <Copy size={14} weight="duotone" />}
+                      {copiedToken ? 'Copied Token' : 'Copy Rotating Token'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="border-t pt-4 space-y-3" style={{ borderColor: 'var(--hasp-border)' }}>
+                <div className="font-semibold text-xs">Scan Attendee Personal QR (`hasp1.*`)</div>
+                <QrScanner onScan={(val) => void handleStaffScan(val)} buttonLabel="Camera Scan Personal Pass" />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={staffTokenInput}
+                    onChange={(e) => setStaffTokenInput(e.target.value)}
+                    placeholder="Paste attendee hasp1... token"
+                    style={{ backgroundColor: 'var(--hasp-surface-muted)', borderColor: 'var(--hasp-border)' }}
+                    className="flex-1 rounded-xl border px-3 py-2 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={!staffTokenInput.trim()}
+                    onClick={() => handleStaffScan(staffTokenInput)}
+                    style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
+                    className="rounded-xl px-4 py-2 text-xs font-semibold"
+                  >
+                    Scan
+                  </button>
+                </div>
+                {offlineQueue.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleSyncQueue}
+                    style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+                    className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
+                  >
+                    <WifiSlash size={15} weight="duotone" />
+                    Sync {offlineQueue.length} Queued Check-In(s)
+                  </button>
+                )}
+              </div>
+            </MotionSurface>
+
+            {/* Online Code, Scoped Staff Links & Reminders */}
+            <div className="space-y-5">
+              <MotionSurface className="p-5 space-y-3">
+                <div className="flex items-center gap-2 font-display text-xl">
+                  <Laptop size={19} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                  Online Workshop Check-In Code (`CHK-08`)
+                </div>
+                <p className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                  Reveal a short code mid-stream so remote attendees unlock their deposit without scanning a physical door QR.
+                </p>
+                {revealedOnlineCode && (
+                  <div
+                    style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+                    className="rounded-2xl px-4 py-3 text-center font-mono text-xl font-bold tracking-widest"
+                  >
+                    {revealedOnlineCode}
+                  </div>
+                )}
+                <div className="flex gap-2 text-xs">
+                  <input
+                    type="text"
+                    value={customOnlineCode}
+                    onChange={(e) => setCustomOnlineCode(e.target.value.toUpperCase())}
+                    placeholder="Custom code (blank = auto)"
+                    style={{ backgroundColor: 'var(--hasp-surface-muted)', borderColor: 'var(--hasp-border)' }}
+                    className="flex-1 rounded-xl border px-3 py-2 font-mono uppercase"
+                  />
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={handleRevealOnlineCode}
+                    style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+                    className="rounded-xl px-4 py-2 font-semibold"
+                  >
+                    Reveal / Rotate
+                  </button>
+                </div>
+              </MotionSurface>
+
+              <MotionSurface className="p-5 space-y-3 text-xs">
+                <div className="flex items-center gap-2 font-display text-lg">
+                  <Key size={18} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                  Scoped Staff Link & Reminders
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={handleGenerateStaffLink}
+                    style={{ backgroundColor: 'var(--hasp-surface-muted)', borderColor: 'var(--hasp-border)' }}
+                    className="rounded-xl border px-3.5 py-2 font-semibold"
+                  >
+                    Generate Door Staff Token Link
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={handleSendReminders}
+                    style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+                    className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-semibold"
+                  >
+                    <BellRinging size={14} weight="duotone" /> Send Bulk Reminders
+                  </button>
+                </div>
+                {staffLink && (
+                  <div className="break-all rounded-xl p-2.5 font-mono text-[11px]" style={{ backgroundColor: 'var(--hasp-surface-muted)' }}>
+                    <Link href={staffLink.replace(window.location.origin, '')} className="underline">
+                      {staffLink}
+                    </Link>
+                  </div>
+                )}
+              </MotionSurface>
+            </div>
+          </motion.div>
+        )}
+
+        {tab === 'resolution' && (
+          <motion.div
+            key="resolution"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="mt-5 grid gap-5 lg:grid-cols-2"
+          >
+            <MotionSurface className="p-6 space-y-4 text-xs">
+              <div className="flex items-center gap-2 font-display text-xl">
+                <Gavel size={20} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                No-Show Settlement & Policy Payouts
+              </div>
+              <p style={{ color: 'var(--hasp-text-muted)' }}>
+                Step 1: Settle expired no-show Fiber hold invoices (`FORFEITED`). Step 2: Automatically route funds under policy{' '}
+                <span className="font-mono font-semibold">{eventMeta?.forfeit_policy}</span> (organiser, kickbacks, or donation pool).
+              </p>
+
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  disabled={busyId !== null}
+                  onClick={handleBatchSettle}
+                  style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
+                  className="rounded-2xl px-4 py-2.5 font-semibold"
+                >
+                  Settle Expired No-Shows
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId !== null}
+                  onClick={handlePolicyPayout}
+                  style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2.5 font-semibold"
+                >
+                  <PaperPlaneTilt size={15} weight="duotone" />
+                  Execute Policy Payouts ({eventMeta?.forfeit_policy})
+                </button>
+              </div>
+
+              <div>
+                <label className="font-semibold">Optional Explicit Donation Destination Invoice</label>
+                <input
+                  type="text"
+                  value={donationInvoice}
+                  onChange={(e) => setDonationInvoice(e.target.value)}
+                  placeholder="Optional fibt1... invoice (blank uses sandbox pool)"
+                  style={{ backgroundColor: 'var(--hasp-surface-muted)', borderColor: 'var(--hasp-border)' }}
+                  className="mt-1.5 w-full rounded-xl border px-3 py-2 font-mono"
+                />
+              </div>
+            </MotionSurface>
+
+            <MotionSurface className="p-6 space-y-4 text-xs">
+              <div className="flex items-center gap-2 font-display text-xl">
+                <EnvelopeSimple size={20} weight="duotone" style={{ color: 'var(--hasp-released)' }} />
+                Post-Event Digest & Emergency Cancel
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  value={digestEmail}
+                  onChange={(e) => setDigestEmail(e.target.value)}
+                  placeholder="Recipient email (optional, defaults to host)"
+                  style={{ backgroundColor: 'var(--hasp-surface-muted)', borderColor: 'var(--hasp-border)' }}
+                  className="flex-1 rounded-xl border px-3 py-2"
+                />
+                <button
+                  type="button"
+                  disabled={busyId !== null}
+                  onClick={handleSendDigest}
+                  style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+                  className="rounded-xl px-4 py-2 font-semibold"
+                >
+                  Send Digest
+                </button>
+              </div>
+
+              <div className="border-t pt-4" style={{ borderColor: 'var(--hasp-border)' }}>
+                <div className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--hasp-danger)' }}>
+                  <ShieldWarning size={16} weight="duotone" />
+                  Cancel Event & Release All Holds
+                </div>
+                <p className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
+                  Cancels every locked Fiber Hold Invoice immediately so 100% of funds unlock back to attendees.
+                </p>
+                <button
+                  type="button"
+                  disabled={busyId !== null || eventMeta?.status === 'cancelled'}
+                  onClick={handleCancelEvent}
+                  style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-2xl px-4 py-2.5 font-semibold disabled:opacity-45"
+                >
+                  <XCircle size={15} weight="duotone" />
+                  Cancel Event Now
+                </button>
+              </div>
+            </MotionSurface>
+          </motion.div>
+        )}
+
+        {tab === 'analytics' && (
+          <motion.div
+            key="analytics"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="mt-5 grid gap-5 lg:grid-cols-2"
+          >
+            <MotionSurface className="p-6 space-y-4">
+              <div className="font-display text-xl">Commitment Conversion Funnel</div>
+              {analytics && (
+                <div className="space-y-3 text-xs">
+                  {[
+                    { label: 'Total Registered', count: analytics.totalRegistered, pct: 100 },
+                    {
+                      label: 'Locked / Settled Cohort',
+                      count: analytics.currentlyLocked + analytics.checkedInReleasedCount + analytics.forfeitCount,
+                      pct: analytics.lockConversionPct,
+                    },
+                    {
+                      label: 'Checked In & Released',
+                      count: analytics.checkedInReleasedCount,
+                      pct: analytics.showUpRatePct,
+                    },
+                  ].map((bar) => (
+                    <div key={bar.label}>
+                      <div className="flex justify-between font-medium">
+                        <span>{bar.label}</span>
+                        <span className="font-mono">{bar.count} ({bar.pct}%)</span>
+                      </div>
+                      <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="mt-1.5 h-2.5 overflow-hidden rounded-full">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${bar.pct}%` }}
+                          transition={{ duration: 0.6 }}
+                          className="h-full rounded-full hasp-spectrum-bar"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </MotionSurface>
+
+            <MotionSurface className="p-6 space-y-4">
+              <div className="flex items-center gap-2 font-display text-xl">
+                <Flask size={20} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                A/B Attendance Experiment (`ORG-16`)
+              </div>
+              {exp && (exp.deposit.total > 0 || exp.reminderOnly.total > 0) ? (
+                <div className="space-y-3 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div style={{ backgroundColor: 'var(--hasp-locked-soft)' }} className="rounded-2xl p-4">
+                      <div className="font-semibold">Deposit Arm (Treatment)</div>
+                      <div className="mt-1 font-display text-2xl">{exp.deposit.showUpRatePct}%</div>
+                      <div style={{ color: 'var(--hasp-text-muted)' }}>
+                        {exp.deposit.showedCount}/{exp.deposit.total} showed
+                      </div>
+                    </div>
+                    <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-4">
+                      <div className="font-semibold">Reminder-Only Control</div>
+                      <div className="mt-1 font-display text-2xl">{exp.reminderOnly.showUpRatePct}%</div>
+                      <div style={{ color: 'var(--hasp-text-muted)' }}>
+                        {exp.reminderOnly.showedCount}/{exp.reminderOnly.total} showed
+                      </div>
                     </div>
                   </div>
-                ))}
-            </div>
-          </div>
-
-          <div
-            style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5"
-          >
-            <div>
-              <h2 className="text-sm font-semibold text-red-600">Emergency / Event Cancellation</h2>
-              <p style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">
-                Cancels the event and triggers immediate <code className="font-mono">cancel_invoice</code> on all active Fiber holds.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleCancelEvent}
-              disabled={busyId !== null || eventStatus === 'cancelled'}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 disabled:opacity-40"
-            >
-              <XCircle size={16} weight="duotone" />
-              {eventStatus === 'cancelled' ? 'Event Cancelled' : 'Cancel Event & Release All Holds'}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {tab === 'analytics' && (
-        <section className="mt-6 space-y-6">
-          {analytics && (
-            <div className="grid gap-4 sm:grid-cols-4">
-              <div style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }} className="rounded-2xl border p-4">
-                <div style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">Lock Conversion</div>
-                <div className="mt-1 font-mono text-2xl font-bold">{analytics.lockConversionPct}%</div>
-              </div>
-              <div style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }} className="rounded-2xl border p-4">
-                <div style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">Show-Up Rate</div>
-                <div className="mt-1 font-mono text-2xl font-bold">{analytics.showUpRatePct}%</div>
-              </div>
-              <div style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }} className="rounded-2xl border p-4">
-                <div style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">Currently Locked</div>
-                <div className="mt-1 font-mono text-2xl font-bold">{formatShannonsAsCkb(analytics.lockedShannons)}</div>
-              </div>
-              <div style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }} className="rounded-2xl border p-4">
-                <div style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">Avg Release</div>
-                <div className="mt-1 font-mono text-2xl font-bold">
-                  {analytics.avgReleaseMs !== null ? `${analytics.avgReleaseMs}ms` : '—'}
+                  <div style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }} className="rounded-2xl p-3 font-mono font-semibold">
+                    Observed Uplift: {exp.upliftPctPoints >= 0 ? `+${exp.upliftPctPoints}` : exp.upliftPctPoints} percentage points
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
-
-          <div
-            style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-            className="rounded-2xl border p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-                  <Key size={16} weight="duotone" /> Door Staff Check-In Link (No Financial Access)
-                </h2>
-                <p style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">
-                  Share with volunteers to run check-in only. Financial settle/cancel/payouts stay blocked (`403`).
+              ) : (
+                <p className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                  Enable the 50/50 A/B Study toggle when creating an event to measure show-up lift between refundable holds and reminder-only seats.
                 </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleGenerateStaffLink}
-                disabled={busyId !== null}
-                style={{ borderColor: 'var(--hasp-border)', backgroundColor: 'var(--hasp-surface-muted)' }}
-                className="rounded-xl border px-3.5 py-2 text-xs font-semibold"
-              >
-                Generate Staff Link
-              </button>
-            </div>
-            {staffLink && (
-              <div
-                style={{ backgroundColor: 'var(--hasp-bg)', borderColor: 'var(--hasp-border)' }}
-                className="mt-3 break-all rounded-xl border p-3 font-mono text-xs"
-              >
-                {staffLink}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+              )}
+            </MotionSurface>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }

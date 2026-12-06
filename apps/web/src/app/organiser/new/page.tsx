@@ -3,73 +3,94 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, Check, ShieldCheck, WarningCircle } from '@phosphor-icons/react';
+import {
+  ArrowLeft,
+  CalendarPlus,
+  CheckCircle,
+  Flask,
+  Sliders,
+  Sparkle,
+} from '@phosphor-icons/react';
 import { apiFetch } from '@/lib/api';
+import { FadeInView, MotionSurface } from '@/components/MotionPrimitives';
 
-function toLocalDateTimeInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-export default function CreateEventStepperPage() {
+export default function CreateEventPage() {
   const router = useRouter();
-  const now = Date.now();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const in36Hours = new Date(Date.now() + 36 * 3600_000).toISOString().slice(0, 16);
+  const in38Hours = new Date(Date.now() + 38 * 3600_000).toISOString().slice(0, 16);
 
-  const [organisationName, setOrganisationName] = useState('Hasp Demo Collective');
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [eventType, setEventType] = useState<'in_person' | 'online' | 'cohort'>('in_person');
-  const [locationOrUrl, setLocationOrUrl] = useState('Main Hall + Livestream');
-  const [startsAtLocal, setStartsAtLocal] = useState(() =>
-    toLocalDateTimeInput(new Date(now + 4 * 3600_000)),
+  const [description, setDescription] = useState(
+    'Hands-on session secured with refundable Fiber Network hold commitments.',
   );
-  const [endsAtLocal, setEndsAtLocal] = useState(() =>
-    toLocalDateTimeInput(new Date(now + 6 * 3600_000)),
-  );
-  const [capacity, setCapacity] = useState(40);
-
-  const [mode, setMode] = useState<'confirm_to_lock' | 'lock_at_rsvp' | 'soft_gating' | 'baseline_off'>(
-    'confirm_to_lock',
-  );
-  const [depositCkb, setDepositCkb] = useState('2');
+  const [organisationName, setOrganisationName] = useState('Hasp Community Hosts');
+  const [eventType, setEventType] = useState<'meetup' | 'workshop' | 'online' | 'appointment' | 'series'>('meetup');
+  const [locationOrUrl, setLocationOrUrl] = useState('Innovation Hub · Room 2B');
+  const [startsAt, setStartsAt] = useState(in36Hours);
+  const [endsAt, setEndsAt] = useState(in38Hours);
+  const [capacity, setCapacity] = useState(30);
   const [asset, setAsset] = useState<'CKB' | 'RUSD'>('CKB');
-  const [lockWindowHours, setLockWindowHours] = useState(36);
+  const [depositCkb, setDepositCkb] = useState('2');
+  const [mode, setMode] = useState<'soft_lock' | 'strict_lock'>('soft_lock');
+  const [lockWindowHours, setLockWindowHours] = useState(24);
   const [graceMinutes, setGraceMinutes] = useState(30);
   const [cancelCutoffHours, setCancelCutoffHours] = useState(2);
-  const [forfeitPolicy, setForfeitPolicy] = useState<'organiser' | 'kickback' | 'donation'>('organiser');
+  const [forfeitPolicy, setForfeitPolicy] = useState<'organiser' | 'kickback' | 'donation' | 'split'>('organiser');
+  const [organiserPct, setOrganiserPct] = useState(50);
+  const [kickbackPct, setKickbackPct] = useState(30);
+  const [donationPct, setDonationPct] = useState(20);
+  const [donationDestination, setDonationDestination] = useState('');
+  const [waiverMinShows, setWaiverMinShows] = useState('');
+  const [recurrenceRule, setRecurrenceRule] = useState<'none' | 'weekly' | 'monthly'>('none');
+  const [shardChannelCount, setShardChannelCount] = useState(1);
+  const [creditTowardBill, setCreditTowardBill] = useState(false);
   const [experimentEnabled, setExperimentEnabled] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const startsMs = new Date(startsAtLocal).getTime();
-  const endsMs = new Date(endsAtLocal).getTime();
-  const sevenDaysMs = 7 * 24 * 3600_000;
-  const lockAtRsvpTooFar = mode === 'lock_at_rsvp' && endsMs - Date.now() > sevenDaysMs;
-
-  async function handlePublish() {
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (forfeitPolicy === 'split' && organiserPct + kickbackPct + donationPct !== 100) {
+      setError('Split percentages must add up to exactly 100%.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
       const res = await apiFetch<{ event: { slug: string } }>('/api/events', {
         method: 'POST',
         body: JSON.stringify({
-          organisationName,
           title,
           description,
+          organisationName,
           eventType,
           locationOrUrl,
-          startsAtIso: new Date(startsAtLocal).toISOString(),
-          endsAtIso: new Date(endsAtLocal).toISOString(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+          startsAtIso: new Date(startsAt).toISOString(),
+          endsAtIso: new Date(endsAt).toISOString(),
           capacity: Number(capacity),
           mode,
-          depositCkb,
           asset,
+          depositCkb,
           lockWindowHours: Number(lockWindowHours),
           graceMinutes: Number(graceMinutes),
           cancelCutoffHours: Number(cancelCutoffHours),
           forfeitPolicy,
+          ...(forfeitPolicy === 'split'
+            ? {
+                forfeitSplitJson: {
+                  organiserPct: Number(organiserPct),
+                  kickbackPct: Number(kickbackPct),
+                  donationPct: Number(donationPct),
+                },
+              }
+            : {}),
+          donationDestination,
+          waiverMinShows: waiverMinShows.trim() ? Number(waiverMinShows) : null,
+          recurrenceRule,
+          shardChannelCount: Number(shardChannelCount),
+          creditTowardBill,
           experimentEnabled,
         }),
       });
@@ -82,103 +103,118 @@ export default function CreateEventStepperPage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex items-center justify-between text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-        <Link href="/organiser" className="underline">
-          ← Organiser Dashboard
-        </Link>
-        <span className="font-mono">Step {step} of 3</span>
-      </div>
-
-      <div
-        style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-        className="rounded-3xl border p-6 shadow-sm sm:p-8"
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <Link
+        href="/organiser"
+        style={{ color: 'var(--hasp-text-muted)' }}
+        className="mb-5 inline-flex items-center gap-1.5 text-xs font-medium hover:underline"
       >
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--hasp-locked)' }}>
-          <CalendarPlus size={16} weight="duotone" /> Create Event
-        </div>
-        <h1 className="font-display mt-2 text-2xl font-bold">
-          {step === 1 ? 'Event details & schedule' : step === 2 ? 'Deposit & Fiber bounds' : 'Policy & publish'}
-        </h1>
+        <ArrowLeft size={14} weight="duotone" /> Back to Organiser Console
+      </Link>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {[1, 2, 3].map((s) => (
+      <FadeInView>
+        <MotionSurface className="p-6 sm:p-8">
+          <div className="flex items-center gap-2 font-mono text-xs font-semibold" style={{ color: 'var(--hasp-locked)' }}>
+            <CalendarPlus size={16} weight="duotone" />
+            EVENT CREATION WIZARD · ALL COMMITMENT MODES
+          </div>
+          <h1 className="mt-1 font-display text-3xl tracking-tight">Publish a Hasp Event</h1>
+          <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+            Configure Fiber hold deposits, forfeit distribution rules, loyalty waivers, and A/B experiments.
+          </p>
+
+          {error && (
             <div
-              key={s}
-              style={{
-                backgroundColor: s <= step ? 'var(--hasp-locked)' : 'var(--hasp-border)',
-              }}
-              className="h-1.5 rounded-full"
-            />
-          ))}
-        </div>
-
-        {step === 1 && (
-          <div className="mt-6 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold">Event Title</label>
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. CKB Builders Monthly Meetup"
-                style={{
-                  backgroundColor: 'var(--hasp-bg)',
-                  borderColor: 'var(--hasp-border)',
-                  color: 'var(--hasp-text)',
-                }}
-                className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
-              />
+              style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }}
+              className="mt-4 rounded-2xl p-3.5 text-xs font-medium"
+            >
+              {error}
             </div>
+          )}
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-semibold">Organisation</label>
+          <form onSubmit={handleSubmit} className="mt-6 space-y-6 text-xs">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="font-semibold">Event Title *</label>
                 <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Fiber DeFi Study Group · Cohort #4"
+                  style={{
+                    backgroundColor: 'var(--hasp-surface-muted)',
+                    borderColor: 'var(--hasp-border)',
+                  }}
+                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold">Organisation Name</label>
+                <input
+                  type="text"
+                  required
                   value={organisationName}
                   onChange={(e) => setOrganisationName(e.target.value)}
                   style={{
-                    backgroundColor: 'var(--hasp-bg)',
+                    backgroundColor: 'var(--hasp-surface-muted)',
                     borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
                   }}
-                  className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm"
                 />
               </div>
+
               <div>
-                <label className="block text-xs font-semibold">Event Format</label>
+                <label className="font-semibold">Format</label>
                 <select
                   value={eventType}
                   onChange={(e) => setEventType(e.target.value as typeof eventType)}
                   style={{
-                    backgroundColor: 'var(--hasp-bg)',
+                    backgroundColor: 'var(--hasp-surface-muted)',
                     borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
                   }}
-                  className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm"
                 >
-                  <option value="in_person">In-person</option>
-                  <option value="online">Online session</option>
-                  <option value="cohort">Multi-session cohort</option>
+                  <option value="meetup">Meetup (in-person)</option>
+                  <option value="workshop">Cohort Workshop</option>
+                  <option value="online">Online Session (code + presence)</option>
+                  <option value="appointment">1:1 Appointment (credit toward bill)</option>
+                  <option value="series">Recurring Series</option>
                 </select>
               </div>
-            </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="font-semibold">Description</label>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  style={{
+                    backgroundColor: 'var(--hasp-surface-muted)',
+                    borderColor: 'var(--hasp-border)',
+                  }}
+                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
               <div>
-                <label className="block text-xs font-semibold">Location or Meeting URL</label>
+                <label className="font-semibold">Venue or Meeting URL</label>
                 <input
+                  type="text"
+                  required
                   value={locationOrUrl}
                   onChange={(e) => setLocationOrUrl(e.target.value)}
                   style={{
-                    backgroundColor: 'var(--hasp-bg)',
+                    backgroundColor: 'var(--hasp-surface-muted)',
                     borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
                   }}
-                  className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
+                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm"
                 />
               </div>
+
               <div>
-                <label className="block text-xs font-semibold">Seat Capacity</label>
+                <label className="font-semibold">Capacity</label>
                 <input
                   type="number"
                   min={1}
@@ -186,296 +222,318 @@ export default function CreateEventStepperPage() {
                   value={capacity}
                   onChange={(e) => setCapacity(Number(e.target.value))}
                   style={{
-                    backgroundColor: 'var(--hasp-bg)',
+                    backgroundColor: 'var(--hasp-surface-muted)',
                     borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
                   }}
-                  className="mt-1 w-full rounded-xl border px-3.5 py-2.5 font-mono text-sm"
+                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 font-mono text-sm"
                 />
               </div>
-            </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold">Starts at</label>
+                <label className="font-semibold">Starts At</label>
                 <input
                   type="datetime-local"
-                  value={startsAtLocal}
-                  onChange={(e) => setStartsAtLocal(e.target.value)}
+                  required
+                  value={startsAt}
+                  onChange={(e) => setStartsAt(e.target.value)}
                   style={{
-                    backgroundColor: 'var(--hasp-bg)',
+                    backgroundColor: 'var(--hasp-surface-muted)',
                     borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
                   }}
-                  className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
+                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 font-mono text-sm"
                 />
               </div>
+
               <div>
-                <label className="block text-xs font-semibold">Ends at</label>
+                <label className="font-semibold">Ends At</label>
                 <input
                   type="datetime-local"
-                  value={endsAtLocal}
-                  onChange={(e) => setEndsAtLocal(e.target.value)}
+                  required
+                  value={endsAt}
+                  onChange={(e) => setEndsAt(e.target.value)}
                   style={{
-                    backgroundColor: 'var(--hasp-bg)',
+                    backgroundColor: 'var(--hasp-surface-muted)',
                     borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
                   }}
-                  className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
+                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 font-mono text-sm"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold">Description</label>
-              <textarea
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="What to expect + why deposits keep seats from going unused"
-                style={{
-                  backgroundColor: 'var(--hasp-bg)',
-                  borderColor: 'var(--hasp-border)',
-                  color: 'var(--hasp-text)',
-                }}
-                className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
-              />
-            </div>
-
-            <button
-              type="button"
-              disabled={!title.trim() || endsMs <= startsMs}
-              onClick={() => setStep(2)}
-              style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
-              className="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50"
-            >
-              Next: Commitment Settings →
-            </button>
-          </div>
-        )}
-
-        {step === 2 && (
-          <div className="mt-6 space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-semibold">Commitment Mode</label>
-                <select
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as typeof mode)}
-                  style={{
-                    backgroundColor: 'var(--hasp-bg)',
-                    borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
-                  }}
-                  className="mt-1 w-full rounded-xl border px-3 py-2.5 text-sm"
-                >
-                  <option value="confirm_to_lock">Confirm-to-lock (recommended)</option>
-                  <option value="lock_at_rsvp">Lock at RSVP (max 7d ahead)</option>
-                  <option value="soft_gating">Soft gating</option>
-                  <option value="baseline_off">Baseline (free / reminders only)</option>
-                </select>
+            {/* Commitment & Asset Config */}
+            <div className="border-t pt-5" style={{ borderColor: 'var(--hasp-border)' }}>
+              <div className="flex items-center gap-2 font-display text-lg">
+                <Sliders size={18} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                Fiber Hold Deposit & Windows
               </div>
-              <div>
-                <label className="block text-xs font-semibold">Deposit ({asset})</label>
-                <div className="mt-1 flex gap-2">
-                  <input
-                    value={depositCkb}
-                    onChange={(e) => setDepositCkb(e.target.value)}
-                    disabled={mode === 'baseline_off'}
-                    style={{
-                      backgroundColor: 'var(--hasp-bg)',
-                      borderColor: 'var(--hasp-border)',
-                      color: 'var(--hasp-text)',
-                    }}
-                    className="flex-1 rounded-xl border px-3 py-2.5 font-mono text-sm disabled:opacity-50"
-                  />
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-4">
+                <div>
+                  <label className="font-semibold">Asset</label>
                   <select
                     value={asset}
                     onChange={(e) => setAsset(e.target.value as 'CKB' | 'RUSD')}
                     style={{
-                      backgroundColor: 'var(--hasp-bg)',
+                      backgroundColor: 'var(--hasp-surface-muted)',
                       borderColor: 'var(--hasp-border)',
-                      color: 'var(--hasp-text)',
                     }}
-                    className="rounded-xl border px-3 py-2.5 font-mono text-xs"
+                    className="mt-1.5 w-full rounded-2xl border px-3 py-2.5 font-mono text-sm"
                   >
                     <option value="CKB">CKB</option>
-                    <option value="RUSD">RUSD</option>
+                    <option value="RUSD">RUSD (UDT)</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className="font-semibold">Amount ({asset})</label>
+                  <input
+                    type="text"
+                    required
+                    value={depositCkb}
+                    onChange={(e) => setDepositCkb(e.target.value)}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1.5 w-full rounded-2xl border px-3 py-2.5 font-mono text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold">Lock Window (hrs)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={48}
+                    value={lockWindowHours}
+                    onChange={(e) => setLockWindowHours(Number(e.target.value))}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1.5 w-full rounded-2xl border px-3 py-2.5 font-mono text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold">Grace Window (min)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={120}
+                    value={graceMinutes}
+                    onChange={(e) => setGraceMinutes(Number(e.target.value))}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1.5 w-full rounded-2xl border px-3 py-2.5 font-mono text-sm"
+                  />
+                </div>
+              </div>
+
+              {asset === 'RUSD' && (
+                <div
+                  style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+                  className="mt-3 rounded-2xl p-3 text-xs"
+                >
+                  Protocol note: `newInvoice` supports `TESTNET_RUSD_UDT_SCRIPT` natively, while public testnet RUSD faucet liquidity is paused upstream. CKB works live end-to-end.
+                </div>
+              )}
+            </div>
+
+            {/* Forfeit Distribution Policy & Phase 3 Differentiators */}
+            <div className="border-t pt-5 space-y-4" style={{ borderColor: 'var(--hasp-border)' }}>
+              <div className="font-display text-lg">No-Show Policy & Differentiators</div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="font-semibold">Forfeit Distribution Policy</label>
+                  <select
+                    value={forfeitPolicy}
+                    onChange={(e) => setForfeitPolicy(e.target.value as typeof forfeitPolicy)}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1.5 w-full rounded-2xl border px-3 py-2.5 text-sm"
+                  >
+                    <option value="organiser">Organiser Keeps Forfeits</option>
+                    <option value="kickback">100% Kickback to Attendees Who Showed</option>
+                    <option value="donation">100% Community Donation / Prize Pool</option>
+                    <option value="split">Custom Split (Organiser + Kickback + Donation)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-semibold">Donation / Prize Destination Label</label>
+                  <input
+                    type="text"
+                    value={donationDestination}
+                    onChange={(e) => setDonationDestination(e.target.value)}
+                    placeholder="e.g. Nervos Dev Grant Pool"
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              {forfeitPolicy === 'split' && (
+                <div
+                  style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                  className="grid gap-3 rounded-2xl p-4 sm:grid-cols-3"
+                >
+                  <div>
+                    <label className="font-semibold">Organiser %</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={organiserPct}
+                      onChange={(e) => setOrganiserPct(Number(e.target.value))}
+                      style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
+                      className="mt-1 w-full rounded-xl border px-3 py-1.5 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold">Kickback %</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={kickbackPct}
+                      onChange={(e) => setKickbackPct(Number(e.target.value))}
+                      style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
+                      className="mt-1 w-full rounded-xl border px-3 py-1.5 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold">Donation %</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={donationPct}
+                      onChange={(e) => setDonationPct(Number(e.target.value))}
+                      style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
+                      className="mt-1 w-full rounded-xl border px-3 py-1.5 font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label className="font-semibold">Loyalty Waiver (min shows)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={waiverMinShows}
+                    onChange={(e) => setWaiverMinShows(e.target.value)}
+                    placeholder="Off (e.g. 3)"
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1.5 w-full rounded-2xl border px-3 py-2 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold">Recurrence</label>
+                  <select
+                    value={recurrenceRule}
+                    onChange={(e) => setRecurrenceRule(e.target.value as typeof recurrenceRule)}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1.5 w-full rounded-2xl border px-3 py-2"
+                  >
+                    <option value="none">Single Event</option>
+                    <option value="weekly">Weekly Series</option>
+                    <option value="monthly">Monthly Series</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold">Fiber Shards (TLC balance)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={8}
+                    value={shardChannelCount}
+                    onChange={(e) => setShardChannelCount(Number(e.target.value))}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1.5 w-full rounded-2xl border px-3 py-2 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label
+                  style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                  className="flex cursor-pointer items-center justify-between rounded-2xl p-3.5 font-semibold"
+                >
+                  <span className="flex items-center gap-2">
+                    <Flask size={16} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                    Enable 50/50 A/B Study (Deposit vs Reminder-Only)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={experimentEnabled}
+                    onChange={(e) => setExperimentEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-[#6D48C5]"
+                  />
+                </label>
+
+                <label
+                  style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                  className="flex cursor-pointer items-center justify-between rounded-2xl p-3.5 font-semibold"
+                >
+                  <span className="flex items-center gap-2">
+                    <CheckCircle size={16} weight="duotone" style={{ color: 'var(--hasp-released)' }} />
+                    Appointment Mode (Apply Deposit Toward Bill)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={creditTowardBill}
+                    onChange={(e) => setCreditTowardBill(e.target.checked)}
+                    className="h-4 w-4 accent-[#0F766E]"
+                  />
+                </label>
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs font-semibold">Lock window (1–168h)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={168}
-                  value={lockWindowHours}
-                  onChange={(e) => setLockWindowHours(Number(e.target.value))}
-                  style={{
-                    backgroundColor: 'var(--hasp-bg)',
-                    borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
-                  }}
-                  className="mt-1 w-full rounded-xl border px-3 py-2 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold">Check-in grace (m)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={240}
-                  value={graceMinutes}
-                  onChange={(e) => setGraceMinutes(Number(e.target.value))}
-                  style={{
-                    backgroundColor: 'var(--hasp-bg)',
-                    borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
-                  }}
-                  className="mt-1 w-full rounded-xl border px-3 py-2 font-mono text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold">Cancel cutoff (h)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={168}
-                  value={cancelCutoffHours}
-                  onChange={(e) => setCancelCutoffHours(Number(e.target.value))}
-                  style={{
-                    backgroundColor: 'var(--hasp-bg)',
-                    borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
-                  }}
-                  className="mt-1 w-full rounded-xl border px-3 py-2 font-mono text-sm"
-                />
-              </div>
-            </div>
-
-            <div
-              style={{
-                backgroundColor: 'var(--hasp-surface-muted)',
-                borderColor: 'var(--hasp-border)',
-              }}
-              className="flex items-start gap-2 rounded-xl border p-3 text-xs"
-            >
-              <ShieldCheck size={18} weight="duotone" className="mt-0.5 shrink-0" />
-              <div style={{ color: 'var(--hasp-text-muted)' }}>
-                Validated against Fiber Spike S3 limits: minimum hold 160m, multi-hop route limit
-                168h (7 days). Holds release via <code className="font-mono">cancel_invoice</code>{' '}
-                immediately on check-in.
-              </div>
-            </div>
-
-            {lockAtRsvpTooFar && (
-              <div className="flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-700">
-                <WarningCircle size={16} weight="duotone" />
-                Lock-at-RSVP is capped at 7 days ahead on Fiber v0.11.0-rc2. Switch to Confirm-to-lock.
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+              <Link
+                href="/organiser"
                 style={{ borderColor: 'var(--hasp-border)' }}
-                className="flex-1 rounded-xl border py-3 text-sm font-medium"
+                className="rounded-2xl border px-4 py-2.5 font-semibold"
               >
-                ← Back
-              </button>
+                Cancel
+              </Link>
               <button
-                type="button"
-                disabled={lockAtRsvpTooFar}
-                onClick={() => setStep(3)}
-                style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
-                className="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50"
-              >
-                Next: Policy & Review →
-              </button>
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="mt-6 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold">Forfeit Destination Policy</label>
-              <select
-                value={forfeitPolicy}
-                onChange={(e) => setForfeitPolicy(e.target.value as typeof forfeitPolicy)}
-                style={{
-                  backgroundColor: 'var(--hasp-bg)',
-                  borderColor: 'var(--hasp-border)',
-                  color: 'var(--hasp-text)',
-                }}
-                className="mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm"
-              >
-                <option value="organiser">Organiser (covers event food/venue costs)</option>
-                <option value="kickback">Kickback pool to checked-in attendees (Phase 3)</option>
-                <option value="donation">Community donation pool</option>
-              </select>
-            </div>
-
-            <label className="flex items-center gap-2.5 text-xs">
-              <input
-                type="checkbox"
-                checked={experimentEnabled}
-                onChange={(e) => setExperimentEnabled(e.target.checked)}
-              />
-              <span>Enable 50/50 reminder-only A/B baseline split (ORG-16)</span>
-            </label>
-
-            <div
-              style={{
-                backgroundColor: 'var(--hasp-surface-muted)',
-                borderColor: 'var(--hasp-border)',
-              }}
-              className="space-y-1.5 rounded-2xl border p-4 text-xs"
-            >
-              <div className="font-semibold">Summary</div>
-              <div>
-                <strong>{title}</strong> ({capacity} seats · {eventType})
-              </div>
-              <div style={{ color: 'var(--hasp-text-muted)' }}>
-                {mode === 'baseline_off' ? 'Free (reminders only)' : `${depositCkb} ${asset} refundable hold`} ·{' '}
-                lock opens {lockWindowHours}h out · {graceMinutes}m grace
-              </div>
-            </div>
-
-            {error && (
-              <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-700">
-                {error}
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                style={{ borderColor: 'var(--hasp-border)' }}
-                className="flex-1 rounded-xl border py-3 text-sm font-medium"
-              >
-                ← Back
-              </button>
-              <button
-                type="button"
-                onClick={handlePublish}
+                type="submit"
                 disabled={submitting}
-                style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--hasp-primary)',
+                  color: 'var(--hasp-primary-text)',
+                }}
+                className="inline-flex items-center gap-2 rounded-2xl px-6 py-3 font-semibold"
               >
-                <Check size={16} weight="duotone" />
+                <Sparkle size={16} weight="duotone" />
                 {submitting ? 'Publishing...' : 'Publish Event'}
               </button>
             </div>
-          </div>
-        )}
-      </div>
+          </form>
+        </MotionSurface>
+      </FadeInView>
     </main>
   );
 }

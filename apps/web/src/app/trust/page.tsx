@@ -1,53 +1,84 @@
+'use client';
+
 import Link from 'next/link';
-import { ShieldCheck } from '@phosphor-icons/react/dist/ssr';
+import { ClockCountdown, LockSimple, LockSimpleOpen, ShieldCheck, Wallet } from '@phosphor-icons/react';
+import { FadeInView, MotionSurface } from '@/components/MotionPrimitives';
+import { HowLockWorksExplainer } from '@/components/HowLockWorksExplainer';
 
 export default function TrustAndTermsPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <div
-        style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-        className="space-y-6 rounded-3xl border p-6 shadow-sm sm:p-8"
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--hasp-released)' }}>
-          <ShieldCheck size={18} weight="duotone" /> Trust Model, Privacy & Terms
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <FadeInView>
+        <div
+          style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+          className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-xs font-semibold"
+        >
+          <ShieldCheck size={15} weight="duotone" />
+          Trust Model & Custody Boundaries
         </div>
-        <h1 className="font-display text-3xl font-bold">How your deposit stays safe</h1>
+        <h1 className="mt-3 font-display text-3xl tracking-tight sm:text-4xl">
+          How Hasp protects every deposit
+        </h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed sm:text-base" style={{ color: 'var(--hasp-text-muted)' }}>
+          Traditional ticketing and event apps pool customer money into an escrow bank account or smart contract. Hasp uses Fiber Network HTLC Hold Invoices instead — keeping funds inside your own payment channel until an explicit outcome happens.
+        </p>
+      </FadeInView>
 
-        <section className="space-y-2 text-sm leading-relaxed">
-          <h2 className="text-lg font-bold">1. Plain-Language Trust Model</h2>
-          <p style={{ color: 'var(--hasp-text-muted)' }}>
-            <strong>Deposits are not pooled and stay in the attendee&apos;s channel as a locked payment.</strong>{' '}
-            Hasp&apos;s resolution service releases (<code className="font-mono text-xs">cancel_invoice</code>) or settles (<code className="font-mono text-xs">settle_invoice</code>) per the event policy.
-          </p>
-          <p style={{ color: 'var(--hasp-text-muted)' }}>
-            We do <strong>not</strong> call Hasp &quot;trustless escrow&quot;. Under Fiber hold invoices, whoever holds the encrypted payment preimage can claim funds after grace if an attendee skips check-in. Hasp mitigates insider or operational risk by:
-          </p>
-          <ul style={{ color: 'var(--hasp-text-muted)' }} className="list-disc space-y-1 pl-5">
-            <li>Generating a fresh random preimage per commitment, encrypted with AES-256-GCM and never written to logs.</li>
-            <li>Requiring explicit engine state guards (<code className="font-mono text-xs">packages/engine</code>) so forfeits are impossible before event grace ends or inside the pre-expiry safety margin.</li>
-            <li>Recording every state transition and manual override reason in an append-only audit log visible on every ticket.</li>
-          </ul>
-        </section>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        {[
+          {
+            icon: LockSimple,
+            title: 'Your deposit never sits in a pool',
+            body: 'When you lock a commitment, your Fiber node places an unresolved HTLC hold inside your channel for the exact event deposit. Neither Hasp nor the organiser can touch settled funds unless an explicit forfeit occurs after the grace window.',
+          },
+          {
+            icon: LockSimpleOpen,
+            title: 'Cancel Hold = Zero-Fee Instant Return',
+            body: 'Checking in (via venue QR, personal pass, door staff scan, or online code) or cancelling before the host cutoff triggers `cancel_invoice`, cancelling the pending HTLC instantly with zero on-chain fee.',
+          },
+          {
+            icon: ClockCountdown,
+            title: 'Hard Expiry Auto-Fail-Safe',
+            body: 'Every hold invoice carries a hard cryptographic expiry bound. If the Hasp server ever disappears or the event host fails to settle within expiry, the Fiber protocol returns 100% of funds automatically.',
+          },
+          {
+            icon: Wallet,
+            title: 'Privacy-Preserving Loyalty Passport',
+            body: 'Attendance counters are keyed by salted SHA-256 hash (`REL-01`) rather than leaking attendee identities across unrelated organisations. Guests can opt out of scoring anytime on `/me`.',
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <MotionSurface key={item.title} className="p-6">
+              <Icon size={24} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+              <h2 className="mt-3 font-display text-xl">{item.title}</h2>
+              <p className="mt-2 text-xs leading-relaxed sm:text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
+                {item.body}
+              </p>
+            </MotionSurface>
+          );
+        })}
+      </div>
 
-        <section className="space-y-2 text-sm leading-relaxed">
-          <h2 className="text-lg font-bold">2. Check-In Honesty Notice</h2>
-          <p style={{ color: 'var(--hasp-text-muted)' }}>
-            Hasp uses rotating 30-second venue QRs, signed single-use personal QRs, and manual overrides with mandatory reasons. We never claim a QR code alone proves physical location; multi-signal checks make screenshot forwarding impractical for typical community events.
-          </p>
-        </section>
+      <div className="mt-8">
+        <HowLockWorksExplainer />
+      </div>
 
-        <section className="space-y-2 text-sm leading-relaxed">
-          <h2 className="text-lg font-bold">3. Testnet Disclaimer & Privacy</h2>
-          <p style={{ color: 'var(--hasp-text-muted)' }}>
-            Current deployments run exclusively on <strong>CKB Pudge Testnet</strong> (<code className="font-mono text-xs">Fibt</code>) with test funds carrying no real-world monetary value. Do not send mainnet funds. Hasp stores only minimal event registration data (name and email or Telegram handle for tickets and reminders).
-          </p>
-        </section>
-
-        <div className="pt-2 text-xs">
-          <Link href="/sandbox" className="font-semibold underline">
-            Try the 3-minute Judge Sandbox →
-          </Link>
-        </div>
+      <div className="mt-8 flex flex-wrap gap-3 text-xs">
+        <Link
+          href="/sandbox"
+          style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
+          className="rounded-2xl px-5 py-3 font-semibold"
+        >
+          Try 3-Min Judge Sandbox
+        </Link>
+        <Link
+          href="/status"
+          style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
+          className="rounded-2xl border px-5 py-3 font-semibold"
+        >
+          Inspect Live Protocol Status
+        </Link>
       </div>
     </main>
   );

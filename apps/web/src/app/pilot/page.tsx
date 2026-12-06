@@ -1,49 +1,89 @@
+'use client';
+
 import Link from 'next/link';
-import { ClipboardText } from '@phosphor-icons/react/dist/ssr';
+import { CalendarCheck, CheckCircle, ClipboardText, QrCode, UsersThree } from '@phosphor-icons/react';
+import { FadeInView, MotionSurface } from '@/components/MotionPrimitives';
+import { HaspAvatar } from '@/components/HaspAvatar';
 
-export default function PilotProtocolPage() {
+export default function PilotKitPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <div
-        style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-        className="space-y-6 rounded-3xl border p-6 shadow-sm sm:p-8"
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--hasp-locked)' }}>
-          <ClipboardText size={18} weight="duotone" /> Pilot Protocol
-        </div>
-        <h1 className="font-display text-3xl font-bold">Measuring attendance honestly</h1>
-        <p style={{ color: 'var(--hasp-text-muted)' }} className="text-sm leading-relaxed">
-          Peer-reviewed studies (Cochrane 7 RCTs) show reminders alone improve attendance (67.8% → 78.6%). To avoid overclaiming, Hasp&apos;s pilot tests refundable deposits vs. a reminder-only control arm where both groups receive identical reminders.
-        </p>
-
-        <div
-          style={{ backgroundColor: 'var(--hasp-surface-muted)', borderColor: 'var(--hasp-border)' }}
-          className="space-y-2 rounded-2xl border p-4 text-xs"
-        >
-          <div className="font-semibold">Pre-Registered Pilot Hypotheses</div>
-          <ul style={{ color: 'var(--hasp-text-muted)' }} className="list-disc space-y-1 pl-4">
-            <li><strong>H1:</strong> Deposit arm reduces no-shows by ≥40% relative to reminder-only control.</li>
-            <li><strong>H2:</strong> ≥95% of check-in releases complete in under 3s with zero fee.</li>
-            <li><strong>H3:</strong> ≥60% of invited RSVPs confirm their lock within the 24–36h window.</li>
-            <li><strong>H4:</strong> Zero fund-loss incidents and 100% database-to-node reconciliation.</li>
-          </ul>
-        </div>
-
-        <section className="space-y-2 text-xs leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
-          <div className="font-semibold text-sm" style={{ color: 'var(--hasp-text)' }}>
-            Participant Consent Notice (Testnet Pilot)
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <FadeInView>
+        <div className="flex items-center gap-3.5">
+          <HaspAvatar role="organiser" size={50} alt="Host pilot avatar" />
+          <div>
+            <div className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase" style={{ color: 'var(--hasp-locked)' }}>
+              <ClipboardText size={15} weight="duotone" />
+              Community Organiser Playbook
+            </div>
+            <h1 className="font-display text-3xl tracking-tight sm:text-4xl">Hasp Host Pilot Kit</h1>
           </div>
-          <p>
-            By registering for the pilot session, you understand that deposits use Nervos Fiber Testnet tokens, funds return automatically upon check-in or event cancellation, and aggregate anonymous attendance rates may appear in the public Hasp hackathon report.
-          </p>
-        </section>
+        </div>
+        <p className="mt-3 max-w-2xl text-sm leading-relaxed sm:text-base" style={{ color: 'var(--hasp-text-muted)' }}>
+          Launch a low-friction pilot with your local builder meetup, study cohort, or online workshop — and prove attendance lift cleanly using Hasp&apos;s built-in 50/50 A/B comparison.
+        </p>
+      </FadeInView>
 
-        <div className="pt-2 text-xs">
-          <Link href="/organiser/new" className="font-semibold underline">
-            Configure an A/B pilot event →
+      <div className="mt-8 grid gap-4 md:grid-cols-2">
+        {[
+          {
+            icon: CalendarCheck,
+            step: '1. Configure Fair Policies',
+            body: 'Keep deposits friendly (e.g. 2 CKB or equivalent) with a 2-hour early cancellation window and generous 30-minute door grace window. Consider "Attendee Kickback" so showed attendees share no-show pools.',
+          },
+          {
+            icon: UsersThree,
+            step: '2. Turn On 50/50 A/B Measurement',
+            body: 'Flip "Enable 50/50 A/B Study" when publishing your meetup so Hasp randomly assigns half of registrants to reminder-only control and measures true show-up uplift automatically.',
+          },
+          {
+            icon: QrCode,
+            step: '3. Put Door QR on TV or Laptop',
+            body: 'Open `/organiser/[slug]/qr` on a tablet or screen at check-in. Guests scan the rotating code from their mobile pass and unlock their deposit instantly — or use Door Staff Scanner offline.',
+          },
+          {
+            icon: CheckCircle,
+            step: '4. Export CSV & Field Report',
+            body: 'Click "Print Field Report" or "Export CSV" right from your organiser workbench to publish verifiable show-up uplift and Fiber settlement latencies after the event.',
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <MotionSurface key={item.step} className="p-6">
+              <Icon size={22} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+              <h2 className="mt-3 font-display text-xl">{item.step}</h2>
+              <p className="mt-2 text-xs leading-relaxed sm:text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
+                {item.body}
+              </p>
+            </MotionSurface>
+          );
+        })}
+      </div>
+
+      <MotionSurface className="mt-6 flex flex-wrap items-center justify-between gap-4 p-6">
+        <div>
+          <div className="font-display text-xl">Ready to host your first pilot?</div>
+          <p className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+            Sign in via 1-Click Sandbox or Magic Link and publish in under a minute.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3 text-xs font-semibold">
+          <Link
+            href="/organiser/new"
+            style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
+            className="rounded-2xl px-5 py-3"
+          >
+            Create Event Now
+          </Link>
+          <Link
+            href="/embed/fiber-demo-meetup"
+            style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+            className="rounded-2xl px-5 py-3"
+          >
+            Preview Embed Widget
           </Link>
         </div>
-      </div>
+      </MotionSurface>
     </main>
   );
 }

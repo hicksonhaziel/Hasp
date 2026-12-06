@@ -1,8 +1,15 @@
 import type { Metadata } from 'next';
-import '@fontsource-variable/schibsted-grotesk';
-import '@fontsource-variable/bricolage-grotesque';
-import '@fontsource-variable/martian-mono';
+import '@fontsource/alata/400.css';
+import '@fontsource/instrument-sans/400.css';
+import '@fontsource/instrument-sans/500.css';
+import '@fontsource/instrument-sans/600.css';
+import '@fontsource/instrument-sans/700.css';
+import '@fontsource/red-hat-mono/400.css';
+import '@fontsource/red-hat-mono/500.css';
+import '@fontsource/red-hat-mono/600.css';
+import '@fontsource/red-hat-mono/700.css';
 import { AppShell } from '@/components/AppShell';
+import { MotionProvider } from '@/components/MotionProvider';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import './globals.css';
 
@@ -33,7 +40,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen font-sans antialiased">
         <ThemeProvider>
-          <AppShell>{children}</AppShell>
+          <MotionProvider>
+            <AppShell>{children}</AppShell>
+          </MotionProvider>
         </ThemeProvider>
       </body>
     </html>

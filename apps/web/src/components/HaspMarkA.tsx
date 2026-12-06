@@ -1,5 +1,6 @@
 'use client';
 
+import { motion } from 'framer-motion';
 import { tokens } from '@hasp/ui';
 
 type HaspMarkProps = {
@@ -10,8 +11,7 @@ type HaspMarkProps = {
 };
 
 /**
- * Interactive Hasp latch mark — hinged arm snaps shut on lock and swings open on release.
- * Respects prefers-reduced-motion cleanly via CSS transition utilities.
+ * Interactive Hasp latch mark — spring-animated hinged arm snaps shut on lock and swings open on release.
  */
 export function HaspMarkA({
   state = 'locked',
@@ -43,20 +43,27 @@ export function HaspMarkA({
         fill={monochrome ? 'currentColor' : mark.stem}
       />
 
-      {/* Hinged latch arm — swings open on release, snaps shut on lock */}
-      <g
-        style={{
-          transformOrigin: '41px 32px',
-          transform: isReleased ? 'rotate(-22deg) translate(2px, -2px)' : 'rotate(0deg)',
-          transition: 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+      {/* Spring-hinged latch arm — swings open smoothly on release, snaps shut on lock */}
+      <motion.g
+        initial={false}
+        animate={
+          isReleased
+            ? { rotate: -24, x: 2, y: -2 }
+            : { rotate: 0, x: 0, y: 0 }
+        }
+        transition={{
+          type: 'spring',
+          stiffness: 360,
+          damping: 22,
+          mass: 0.75,
         }}
-        className="motion-reduce:transition-none"
+        style={{ transformOrigin: '41px 32px' }}
       >
         <path
           d="M 41 32 H 54 A 34 34 0 0 1 88 66 V 79 L 64 67 V 66 A 10 10 0 0 0 54 56 H 41 Z"
           fill={monochrome ? 'currentColor' : mark.latch}
         />
-      </g>
+      </motion.g>
 
       {/* Lower catch block */}
       <path

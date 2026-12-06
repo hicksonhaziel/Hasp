@@ -3,45 +3,104 @@
 @tailwind utilities;
 
 :root {
-  --font-sans: 'Schibsted Grotesk Variable', 'Schibsted Grotesk', system-ui, sans-serif;
-  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Schibsted Grotesk Variable', system-ui, sans-serif;
-  --font-mono: 'Martian Mono Variable', 'Martian Mono', ui-monospace, monospace;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Alata', 'Instrument Sans', system-ui, sans-serif;
+  --font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
   --hasp-bg: #f6f9ff;
   --hasp-surface: #ffffff;
   --hasp-surface-muted: #ecf2fc;
   --hasp-text: #171a21;
   --hasp-text-muted: #4c5468;
   --hasp-border: #d9e3f5;
+  --hasp-accent-blue: #c5e4ff;
+  --hasp-accent-periwinkle: #9eb3f7;
+  --hasp-accent-orchid: #c997fa;
+
   --hasp-locked: #6d48c5;
   --hasp-locked-soft: #efe7ff;
   --hasp-released: #0f766e;
   --hasp-released-soft: #d7f5ee;
   --hasp-forfeited: #4c5468;
   --hasp-forfeited-soft: #e9eef7;
+  --hasp-danger: #dc2626;
+  --hasp-danger-soft: #fee2e2;
   --hasp-primary: #171a21;
   --hasp-primary-text: #f6f9ff;
 }
 
-[data-theme='dark'] {
+[data-theme='dark'],
+.dark {
   --hasp-bg: #11131a;
   --hasp-surface: #161923;
   --hasp-surface-muted: #1f2433;
   --hasp-text: #f6f9ff;
   --hasp-text-muted: #a1aac2;
   --hasp-border: #272d40;
+  --hasp-accent-blue: #d4eaff;
+  --hasp-accent-periwinkle: #9eb3f7;
+  --hasp-accent-orchid: #d99bff;
+
   --hasp-locked: #d7b2ff;
   --hasp-locked-soft: #251d3d;
   --hasp-released: #5eead4;
   --hasp-released-soft: #112e2c;
   --hasp-forfeited: #a1aac2;
   --hasp-forfeited-soft: #1f2433;
+  --hasp-danger: #f87171;
+  --hasp-danger-soft: #3b1419;
   --hasp-primary: #d4eaff;
   --hasp-primary-text: #11131a;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background-color: var(--hasp-bg);
   color: var(--hasp-text);
   font-family: var(--font-sans);
-  transition: background-color 180ms ease, color 180ms ease;
+  font-feature-settings: 'cv02', 'cv03', 'cv04';
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.hasp-gradient-mesh {
+  background-image:
+    radial-gradient(at 8% 12%, rgba(212, 234, 255, 0.55) 0px, transparent 52%),
+    radial-gradient(at 88% 8%, rgba(215, 178, 255, 0.42) 0px, transparent 48%),
+    radial-gradient(at 52% 88%, rgba(197, 228, 255, 0.35) 0px, transparent 56%);
+}
+
+[data-theme='dark'] .hasp-gradient-mesh,
+.dark .hasp-gradient-mesh {
+  background-image:
+    radial-gradient(at 10% 10%, rgba(158, 179, 247, 0.14) 0px, transparent 50%),
+    radial-gradient(at 86% 12%, rgba(201, 151, 250, 0.14) 0px, transparent 48%),
+    radial-gradient(at 50% 90%, rgba(94, 234, 212, 0.08) 0px, transparent 56%);
+}
+
+.hasp-spectrum-bar {
+  background: linear-gradient(90deg, #d4eaff 0%, #c5e4ff 25%, #c9d5ff 50%, #d7b2ff 75%, #c997fa 100%);
+}
+
+.hasp-surface-card {
+  background-color: var(--hasp-surface);
+  border: 1px solid var(--hasp-border);
+  box-shadow: 0 10px 30px -12px rgba(23, 26, 33, 0.07);
+}
+
+[data-theme='dark'] .hasp-surface-card,
+.dark .hasp-surface-card {
+  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.45);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #171a21 !important;
+  }
 }

@@ -17,4 +17,6 @@ QR codes can be photographed or forwarded. Hasp reduces sharing abuse via 30-sec
 ## 3. Privacy & Testnet Disclaimer
 - Current deployments run solely on **CKB Pudge Testnet** (`Fibt`). No mainnet value is handled.
 - Minimal PII is collected (name + email or Telegram handle for event confirmation, calendar invites, and reminders).
-- Check-in records and audit logs remain inspectable for dispute resolution.
+- Attendee reliability tiers (`REL-01..03`) use salted SHA-256 hashes of email/Telegram handles and support full privacy opt-out via `/me` (`PUT /api/attendees/preferences`).
+- Online check-ins (`CHK-08`) verify rotating host secret codes + explicit presence signals without intrusive webcam surveillance.
+- Check-in records, optional CKB Layer-1 tip attestations, and audit logs remain inspectable for dispute resolution.

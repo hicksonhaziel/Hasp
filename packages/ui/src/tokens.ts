@@ -1,6 +1,6 @@
 /**
  * Hasp Brand Design Tokens (`AGENTS.md` Rule 11 / `apps/web/public/brand/palette.json`).
- * Typography: Schibsted Grotesk (UI/display), Bricolage Grotesque (hero display), Martian Mono (amounts/hashes/timers).
+ * Typography: Alata (display/headlines), Instrument Sans (UI/body/labels), Red Hat Mono (amounts/hashes/timers).
  */
 export const tokens = {
   brand: {
@@ -76,9 +76,9 @@ export const tokens = {
     full: '9999px',
   },
   typography: {
-    fontSans: '"Schibsted Grotesk", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    fontDisplay: '"Bricolage Grotesque", "Schibsted Grotesk", system-ui, sans-serif',
-    fontMono: '"Martian Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+    fontSans: '"Instrument Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    fontDisplay: '"Alata", "Instrument Sans", system-ui, sans-serif',
+    fontMono: '"Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
   },
 } as const;
 

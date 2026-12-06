@@ -20,4 +20,4 @@ Because peer-reviewed trials (Cochrane 7 RCTs: `67.8% -> 78.6%`) demonstrate tha
 > 2. Before the session, lock a refundable **2 CKB testnet** deposit inside your own channel (1-click Sandbox or built-in WASM wallet available).
 > 3. Scan the 30-second door QR when you join and watch your deposit return immediately with **zero fee**.
 >
-> *Participant Consent:* All tokens are Pudge Testnet tokens with no real monetary value. Anonymous show-up metrics and release timings will be reported honestly in the public Hasp Field Report.
+> *Participant Consent:* All tokens are Pudge Testnet tokens with no real monetary value (Note: public RUSD faucet liquidity is paused upstream by the Fiber team, so pilots currently run in CKB while retaining RUSD UDT protocol compatibility). Anonymous show-up metrics and release timings will be reported honestly in `/organiser/[slug]/report` and the public Hasp Field Report.

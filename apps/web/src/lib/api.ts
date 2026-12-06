@@ -3,6 +3,7 @@ export const API_BASE =
 
 const SESSION_KEY = 'hasp-organiser-session';
 const STAFF_KEY = 'hasp-staff-token';
+const ATTENDEE_KEY = 'hasp-attendee-identifier';
 
 export function getSavedSessionToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -29,12 +30,61 @@ export function saveStaffToken(token: string): void {
   window.localStorage.setItem(STAFF_KEY, token);
 }
 
+export function getSavedAttendeeIdentifier(): string {
+  if (typeof window === 'undefined') return '';
+  return window.localStorage.getItem(ATTENDEE_KEY) ?? '';
+}
+
+export function saveAttendeeIdentifier(identifier: string): void {
+  if (typeof window === 'undefined') return;
+  const cleaned = identifier.trim();
+  if (cleaned) {
+    window.localStorage.setItem(ATTENDEE_KEY, cleaned);
+  }
+}
+
 export function formatShannonsAsCkb(shannons: string | number | bigint): string {
-  const v = BigInt(shannons);
+  return formatAssetAmount(shannons, 'CKB');
+}
+
+export function formatAssetAmount(
+  raw: string | number | bigint,
+  asset: string = 'CKB',
+): string {
+  const normalizedAsset = asset.toUpperCase() === 'RUSD' ? 'RUSD' : 'CKB';
+  const v = BigInt(raw || 0);
   const whole = v / 100_000_000n;
   const rem = v % 100_000_000n;
-  if (rem === 0n) return `${whole} CKB`;
-  return `${whole}.${rem.toString().padStart(8, '0').replace(/0+$/, '')} CKB`;
+  const numeric =
+    rem === 0n
+      ? `${whole}`
+      : `${whole}.${rem.toString().padStart(8, '0').replace(/0+$/, '')}`;
+  return normalizedAsset === 'RUSD' ? `$${numeric} RUSD` : `${numeric} CKB`;
+}
+
+export function formatDateRange(startsAt: string, endsAt?: string): string {
+  const start = new Date(startsAt);
+  const datePart = start.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+  const timePart = start.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  if (!endsAt) return `${datePart} · ${timePart}`;
+  const endPart = new Date(endsAt).toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${datePart} · ${timePart}–${endPart}`;
+}
+
+export function shortHash(hash: string | null | undefined, head = 8, tail = 6): string {
+  if (!hash) return '—';
+  if (hash.length <= head + tail + 3) return hash;
+  return `${hash.slice(0, head)}…${hash.slice(-tail)}`;
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -52,7 +102,16 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     headers,
     cache: 'no-store',
   });
-  const data = await res.json();
+
+  const text = await res.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    if (!res.ok) throw new Error(text || `HTTP ${res.status}`);
+    return text as unknown as T;
+  }
+
   if (!res.ok) {
     throw new Error(
       typeof data.error === 'string'

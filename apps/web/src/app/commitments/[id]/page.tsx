@@ -3,27 +3,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowLeft,
   CalendarPlus,
   CaretDown,
   CaretRight,
+  Certificate,
+  Check,
   CheckCircle,
   ClockCountdown,
   Copy,
-  Info,
+  Flask,
+  Laptop,
   LockSimple,
   LockSimpleOpen,
   QrCode,
+  Receipt,
+  ShieldCheck,
   Sparkle,
-  Ticket,
   Wallet,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { getStatusMeta } from '@hasp/ui';
 import { QRCodeSVG } from 'qrcode.react';
-import { API_BASE, apiFetch, formatShannonsAsCkb } from '@/lib/api';
+import {
+  API_BASE,
+  apiFetch,
+  formatAssetAmount,
+  formatDateRange,
+  shortHash,
+} from '@/lib/api';
 import { bootBrowserFiberNode } from '@/lib/wasm-wallet';
+import { HaspAvatar } from '@/components/HaspAvatar';
 import { HaspMarkA } from '@/components/HaspMarkA';
+import { MotionSurface, StatusPill } from '@/components/MotionPrimitives';
 import { QrScanner } from '@/components/QrScanner';
 
 interface CommitmentResponse {
@@ -35,11 +49,21 @@ interface CommitmentResponse {
     claim_expires_at: string | null;
     attendee_name: string;
     attendee_email: string | null;
+    telegram_handle: string | null;
+    experiment_arm: string | null;
+    deposit_waived: boolean;
+    waiver_reason: string | null;
+    credit_applied_shannons: string | null;
+    credit_toward_bill: boolean;
+    hasOnlineCode: boolean;
     event_slug: string;
     event_title: string;
     event_status: string;
     event_starts_at: string;
     event_ends_at: string;
+    location_or_url: string;
+    grace_minutes: number;
+    cancel_cutoff_hours: number;
     grace_ends_at: string;
     cancel_cutoff_at: string;
     deposit_amount_shannons: string;
@@ -54,8 +78,10 @@ interface CommitmentResponse {
     payment_hash: string;
     invoice_address: string;
     amount_raw: string;
+    asset: string;
     fiber_status: string;
     final_expiry_at: string;
+    channel_ref?: string | null;
   } | null;
   auditLog: Array<{
     id: number;
@@ -65,16 +91,32 @@ interface CommitmentResponse {
     reason: string | null;
     occurred_at: string;
   }>;
+  attestation: {
+    id: string;
+    chain: string;
+    tip_block_number: string | null;
+    tip_block_hash: string | null;
+    attestation_digest: string;
+    tx_hash: string | null;
+    status: string;
+    created_at: string;
+  } | null;
 }
+
+type LockTab = 'sandbox' | 'qr' | 'wasm';
 
 export default function CommitmentTicketPage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<CommitmentResponse | null>(null);
+  const [lockTab, setLockTab] = useState<LockTab>('sandbox');
   const [venueToken, setVenueToken] = useState('');
+  const [onlineCode, setOnlineCode] = useState('');
   const [showHood, setShowHood] = useState(false);
   const [showPersonalQr, setShowPersonalQr] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [copiedInv, setCopiedInv] = useState(false);
+  const [copiedPersonal, setCopiedPersonal] = useState(false);
   const [wasmStatus, setWasmStatus] = useState<'idle' | 'booting' | 'ready' | 'error'>('idle');
   const [wasmInfo, setWasmInfo] = useState<{
     pubkey: string;
@@ -113,8 +155,23 @@ export default function CommitmentTicketPage() {
   async function handleGetLockInvoice() {
     setBusy('invoice');
     setError(null);
+    setNotice(null);
     try {
       await apiFetch(`/api/commitments/${id}/lock-invoice`, { method: 'POST', body: '{}' });
+      await load();
+      setNotice('Hold invoice ready — pay using any Fiber wallet or Testnet Sandbox below.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleSyncStatus() {
+    setBusy('sync');
+    setError(null);
+    try {
+      await apiFetch(`/api/commitments/${id}/sync`, { method: 'POST', body: '{}' });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -126,9 +183,11 @@ export default function CommitmentTicketPage() {
   async function handleSandboxPay() {
     setBusy('sandbox-pay');
     setError(null);
+    setNotice(null);
     try {
       await apiFetch(`/api/commitments/${id}/sandbox-pay`, { method: 'POST', body: '{}' });
       await load();
+      setNotice('Hold deposit locked cleanly inside Fiber channel!');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -139,6 +198,7 @@ export default function CommitmentTicketPage() {
   async function submitVenueTokenCheckin(tokenValue: string) {
     setBusy('checkin');
     setError(null);
+    setNotice(null);
     try {
       await apiFetch(`/api/commitments/${id}/checkin`, {
         method: 'POST',
@@ -152,6 +212,7 @@ export default function CommitmentTicketPage() {
         }),
       });
       await load();
+      setNotice('Checked in! Fiber hold cancelled — 100% of deposit returned to your channel.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -165,12 +226,68 @@ export default function CommitmentTicketPage() {
     await submitVenueTokenCheckin(venueToken);
   }
 
+  async function handleOnlineCodeCheckin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!onlineCode.trim()) return;
+    setBusy('online-code');
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/api/commitments/${id}/checkin`, {
+        method: 'POST',
+        body: JSON.stringify({
+          method: 'online_code',
+          onlineCode: onlineCode.trim().toUpperCase(),
+          softSignals: { source: 'online-workshop-code' },
+        }),
+      });
+      await load();
+      setNotice('Online code verified! Hold released back to your Fiber balance.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleOnlineHeartbeat() {
+    setBusy('heartbeat');
+    setError(null);
+    try {
+      await apiFetch(`/api/commitments/${id}/online-signal`, {
+        method: 'POST',
+        body: JSON.stringify({ signal: 'heartbeat' }),
+      });
+      setNotice('Presence heartbeat recorded for online attendance proof.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleAnchorAttestation() {
+    setBusy('attestation');
+    setError(null);
+    try {
+      await apiFetch(`/api/commitments/${id}/attestation`, { method: 'POST', body: '{}' });
+      await load();
+      setNotice('Attendance attestation anchored to latest CKB Pudge testnet tip block.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function handleEarlyCancel() {
     setBusy('cancel');
     setError(null);
+    setNotice(null);
     try {
       await apiFetch(`/api/commitments/${id}/cancel-early`, { method: 'POST', body: '{}' });
       await load();
+      setNotice('Cancelled early — Fiber hold released back to your balance.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -231,7 +348,7 @@ export default function CommitmentTicketPage() {
       await load();
     } catch (err) {
       setError(
-        `Browser wallet payment failed: ${err instanceof Error ? err.message : String(err)}. (Open a funded channel first or use Path B / Path C below.)`,
+        `Browser wallet payment failed: ${err instanceof Error ? err.message : String(err)}. (Open a funded channel first or use Path B / Path C tabs.)`,
       );
     } finally {
       setBusy(null);
@@ -240,33 +357,51 @@ export default function CommitmentTicketPage() {
 
   if (!data) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-12 text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-        {error ? `Error: ${error}` : 'Loading commitment ticket...'}
+      <main className="mx-auto max-w-2xl px-4 py-12 text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
+        {error ? `Error: ${error}` : 'Loading commitment pass...'}
       </main>
     );
   }
 
-  const { commitment: c, personalCheckinToken, invoice, auditLog } = data;
+  const { commitment: c, personalCheckinToken, invoice, auditLog, attestation } = data;
   const statusMeta = getStatusMeta(c.state);
-  const depositLabel = formatShannonsAsCkb(c.deposit_amount_shannons);
-  const autoReturnDate = c.invoice_expires_at
-    ? new Date(c.invoice_expires_at).toLocaleString()
-    : 'after event expiry';
-  const markState: 'locked' | 'released' =
-    c.state === 'RELEASED' || c.state === 'CANCELLED_EARLY' || c.state === 'EXPIRED'
-      ? 'released'
-      : 'locked';
+  const depositLabel = formatAssetAmount(c.deposit_amount_shannons, c.asset);
+  const isNoDepositFlow = Boolean(c.deposit_waived || c.experiment_arm === 'reminder_only');
+  const markState: 'locked' | 'released' = ['RELEASED', 'CANCELLED_EARLY', 'EXPIRED'].includes(
+    c.state,
+  )
+    ? 'released'
+    : 'locked';
+
+  const needsLock =
+    !isNoDepositFlow &&
+    ['REGISTERED', 'INVITED_TO_LOCK', 'LOCK_PENDING', 'LOCK_FAILED'].includes(c.state);
+  const canCheckIn =
+    c.state === 'LOCKED' ||
+    (isNoDepositFlow && ['REGISTERED', 'INVITED_TO_LOCK'].includes(c.state));
+  const isCheckedOrReleased = ['CHECKED_IN', 'RELEASING', 'RELEASED'].includes(c.state);
+  const isTerminal = ['RELEASED', 'CANCELLED_EARLY', 'PAID_OUT', 'FORFEITED', 'EXPIRED'].includes(
+    c.state,
+  );
+  const isOnlineEvent =
+    c.hasOnlineCode ||
+    c.location_or_url.toLowerCase().startsWith('http') ||
+    c.location_or_url.toLowerCase().includes('zoom') ||
+    c.location_or_url.toLowerCase().includes('meet');
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
       <div
         className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs"
         style={{ color: 'var(--hasp-text-muted)' }}
       >
-        <Link href={`/events/${c.event_slug}`} className="hover:underline">
-          ← Event page
+        <Link href={`/events/${c.event_slug}`} className="inline-flex items-center gap-1 hover:underline">
+          <ArrowLeft size={14} weight="duotone" /> Event page
         </Link>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/me" className="underline">
+            My Passport
+          </Link>
           <a
             href={`${API_BASE}/api/events/${c.event_slug}/calendar.ics`}
             className="inline-flex items-center gap-1 underline"
@@ -274,491 +409,666 @@ export default function CommitmentTicketPage() {
             <CalendarPlus size={14} weight="duotone" /> Add .ics
           </a>
           <Link href={`/organiser/${c.event_slug}`} className="underline">
-            Organiser console
+            Host Console
           </Link>
         </div>
       </div>
 
-      <div
-        style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-        className="rounded-3xl border p-6 shadow-sm sm:p-8"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              style={{ backgroundColor: '#11131A' }}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
-            >
-              <HaspMarkA state={markState} size={26} />
-            </div>
-            <div>
-              <div style={{ color: 'var(--hasp-text-muted)' }} className="text-xs font-medium">
-                {c.event_title} · {c.attendee_name}
+      {/* Hero Ticket Status Card */}
+      <MotionSurface className="overflow-hidden">
+        <div className="h-1.5 w-full hasp-spectrum-bar" />
+        <div className="p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div
+                style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                className="flex h-16 w-16 items-center justify-center rounded-2xl"
+              >
+                <HaspMarkA state={markState} size={42} />
               </div>
-              <div className="text-xs font-semibold">
-                {new Date(c.event_starts_at).toLocaleString()}
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusPill state={c.state} />
+                  <span
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      color: 'var(--hasp-text-muted)',
+                    }}
+                    className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold"
+                  >
+                    {depositLabel}
+                  </span>
+                </div>
+                <h1 className="mt-2 font-display text-2xl leading-tight sm:text-3xl">
+                  {statusMeta.headline}
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <HaspAvatar role="attendee" size={38} alt={c.attendee_name} />
+              <div className="text-right text-xs">
+                <div className="font-semibold">{c.attendee_name}</div>
+                <div style={{ color: 'var(--hasp-text-muted)' }}>
+                  {c.attendee_email || c.telegram_handle || 'Verified pass'}
+                </div>
               </div>
             </div>
           </div>
 
-          <span
-            style={{
-              backgroundColor:
-                c.state === 'RELEASED' || c.state === 'EXPIRED'
-                  ? 'var(--hasp-released-soft)'
-                  : c.state === 'LOCKED'
-                    ? 'var(--hasp-locked-soft)'
-                    : 'var(--hasp-forfeited-soft)',
-              color:
-                c.state === 'RELEASED' || c.state === 'EXPIRED'
-                  ? 'var(--hasp-released)'
-                  : c.state === 'LOCKED'
-                    ? 'var(--hasp-locked)'
-                    : 'var(--hasp-forfeited)',
-            }}
-            className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-mono text-xs font-semibold"
-          >
-            {statusMeta.label}
-          </span>
-        </div>
-
-        <h1 className="font-display mt-5 text-2xl font-bold sm:text-3xl">
-          {c.state === 'RELEASED'
-            ? `Deposit returned (${depositLabel})`
-            : c.state === 'LOCKED'
-              ? `${depositLabel} locked for your spot`
-              : c.state === 'FORFEITED' || c.state === 'PAID_OUT'
-                ? `Deposit settled (${depositLabel})`
-                : `${statusMeta.headline} (${depositLabel})`}
-        </h1>
-
-        {c.refund_fallback_used && (
-          <div className="mt-3 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-xs text-amber-900">
-            <strong>Refund fallback active (ENG-07):</strong> Released via return Fiber payment.
-          </div>
-        )}
-
-        {/* RELEASED signature state */}
-        {c.state === 'RELEASED' && (
-          <div
-            style={{
-              backgroundColor: 'var(--hasp-released-soft)',
-              borderColor: 'var(--hasp-released)',
-              color: 'var(--hasp-released)',
-            }}
-            className="mt-4 flex items-start gap-3 rounded-2xl border p-4 text-sm"
-          >
-            <LockSimpleOpen size={22} weight="duotone" className="mt-0.5 shrink-0" />
-            <div>
-              <strong>Latch swung open!</strong> Returned with zero network fee
-              {c.release_latency_ms ? ` in ${c.release_latency_ms} ms` : ''}.
-            </div>
-          </div>
-        )}
-
-        {/* WAITLISTED state */}
-        {c.state === 'WAITLISTED' && (
           <div
             style={{
               backgroundColor: 'var(--hasp-surface-muted)',
               borderColor: 'var(--hasp-border)',
             }}
-            className="mt-4 rounded-2xl border p-4 text-xs"
+            className="mt-5 rounded-2xl border p-4 text-xs"
           >
-            <div className="flex items-center gap-2 font-semibold">
-              <ClockCountdown size={18} weight="duotone" />
-              Waitlist position #{c.waitlist_position ?? '?'}
+            <div className="font-semibold text-sm">{c.event_title}</div>
+            <div className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
+              {formatDateRange(c.event_starts_at, c.event_ends_at)} · {c.location_or_url}
             </div>
-            <p style={{ color: 'var(--hasp-text-muted)' }} className="mt-1">
-              No wallet needed yet. If another seat opens, we promote you automatically with a 2-hour
-              claim window.
-            </p>
+            {c.release_latency_ms !== null && (
+              <div className="mt-2 inline-flex items-center gap-1.5 font-mono font-semibold" style={{ color: 'var(--hasp-released)' }}>
+                <CheckCircle size={14} weight="duotone" />
+                Released in {c.release_latency_ms} ms with zero fee
+              </div>
+            )}
           </div>
-        )}
 
-        {/* REGISTERED (before lock window opens) */}
-        {c.state === 'REGISTERED' && (
-          <div className="mt-4 space-y-3">
-            <div
-              style={{
-                backgroundColor: 'var(--hasp-surface-muted)',
-                borderColor: 'var(--hasp-border)',
-              }}
-              className="rounded-2xl border p-4 text-xs"
-            >
-              <div className="font-semibold">Seat reserved cleanly!</div>
-              <p style={{ color: 'var(--hasp-text-muted)' }} className="mt-1">
-                Your confirmation & lock window will open shortly before the event. You can drop this
-                unpaid seat anytime so someone on the waitlist can take it.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleDropSeat}
-              disabled={busy !== null}
-              style={{ borderColor: 'var(--hasp-border)' }}
-              className="w-full rounded-xl border py-2.5 text-xs font-medium disabled:opacity-50"
-            >
-              {busy === 'drop' ? 'Releasing seat...' : 'Cancel RSVP (free spot for waitlist)'}
-            </button>
-          </div>
-        )}
-
-        {/* INVITED_TO_LOCK / LOCK_PENDING / LOCK_FAILED (3 Wallet Paths) */}
-        {(c.state === 'INVITED_TO_LOCK' ||
-          c.state === 'LOCK_PENDING' ||
-          c.state === 'LOCK_FAILED') && (
-          <div className="mt-5 space-y-4">
-            {c.registration_status === 'PROMOTED' && c.claim_expires_at && (
+          {/* Differentiator notices */}
+          <div className="mt-4 space-y-2.5">
+            {c.deposit_waived && (
               <div
-                style={{
-                  backgroundColor: 'var(--hasp-locked-soft)',
-                  borderColor: 'var(--hasp-locked)',
-                  color: 'var(--hasp-locked)',
-                }}
-                className="rounded-xl border p-3 text-xs font-medium"
+                style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+                className="flex items-start gap-2.5 rounded-2xl p-3.5 text-xs font-medium"
               >
-                Waitlist promotion active! Lock before{' '}
-                <span className="font-mono">{new Date(c.claim_expires_at).toLocaleTimeString()}</span>{' '}
-                to claim your spot.
+                <CheckCircle size={18} weight="duotone" className="shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-semibold">Loyalty Deposit Waiver Applied</div>
+                  <div>{c.waiver_reason || 'Your high show-up record waived the deposit hold automatically.'}</div>
+                </div>
               </div>
             )}
 
-            {/* Path C (Sandbox Demo) */}
-            <button
-              type="button"
-              onClick={handleSandboxPay}
-              disabled={busy !== null}
-              style={{
-                backgroundColor: 'var(--hasp-primary)',
-                color: 'var(--hasp-primary-text)',
-              }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              <Sparkle size={18} weight="duotone" />
-              {busy === 'sandbox-pay'
-                ? 'Locking on Fiber testnet...'
-                : 'Path C: One-Click Sandbox Lock (Real Testnet)'}
-            </button>
-
-            {/* Path A (Browser WASM) */}
-            <div
-              style={{
-                backgroundColor: 'var(--hasp-surface-muted)',
-                borderColor: 'var(--hasp-border)',
-              }}
-              className="rounded-2xl border p-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
-                  <Wallet size={16} weight="duotone" />
-                  Path A: Built-in Browser Fiber Wallet (WASM)
+            {c.experiment_arm === 'reminder_only' && !c.deposit_waived && (
+              <div
+                style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
+                className="flex items-start gap-2.5 rounded-2xl p-3.5 text-xs font-medium"
+              >
+                <Flask size={18} weight="duotone" className="shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-semibold">A/B Study: Reminder-Only Control Seat</div>
+                  <div>No deposit lock is needed for this seat — just check in when you arrive.</div>
                 </div>
-                {wasmStatus === 'ready' && (
-                  <span
-                    style={{
-                      backgroundColor: 'var(--hasp-released-soft)',
-                      color: 'var(--hasp-released)',
-                    }}
-                    className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+              </div>
+            )}
+
+            {c.registration_status === 'WAITLISTED' && (
+              <div
+                style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                className="flex items-start gap-2.5 rounded-2xl p-3.5 text-xs"
+              >
+                <ClockCountdown size={18} weight="duotone" className="shrink-0 mt-0.5" style={{ color: 'var(--hasp-locked)' }} />
+                <div>
+                  <div className="font-semibold">
+                    Waitlist Position #{c.waitlist_position ?? '—'}
+                  </div>
+                  <div style={{ color: 'var(--hasp-text-muted)' }}>
+                    When a seat opens, Hasp automatically invites you with a timed claim link.
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {c.credit_applied_shannons && BigInt(c.credit_applied_shannons) > 0n && (
+              <div
+                style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+                className="flex items-center gap-2 rounded-2xl p-3.5 text-xs font-semibold"
+              >
+                <Receipt size={17} weight="duotone" />
+                Appointment credit applied: {formatAssetAmount(c.credit_applied_shannons, c.asset)} toward your bill.
+              </div>
+            )}
+          </div>
+
+          {error && (
+            <div
+              style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }}
+              className="mt-4 flex items-start gap-2 rounded-2xl p-3.5 text-xs font-medium"
+            >
+              <WarningCircle size={17} weight="duotone" className="shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {notice && (
+            <div
+              style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+              className="mt-4 flex items-start gap-2 rounded-2xl p-3.5 text-xs font-semibold"
+            >
+              <CheckCircle size={17} weight="duotone" className="shrink-0 mt-0.5" />
+              <span>{notice}</span>
+            </div>
+          )}
+
+          {/* LOCK STEP */}
+          {needsLock && (
+            <div className="mt-6 border-t pt-6" style={{ borderColor: 'var(--hasp-border)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-xl">Lock your refundable {depositLabel}</h2>
+                  <p className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                    Pick how you want to settle the Fiber hold invoice — funds remain in your channel.
+                  </p>
+                </div>
+                {c.asset === 'RUSD' && (
+                  <Link
+                    href="/funding"
+                    style={{ color: 'var(--hasp-locked)' }}
+                    className="text-xs font-semibold underline"
                   >
-                    Node Ready ({Math.round(wasmInfo?.bootTimeMs ?? 0)} ms)
-                  </span>
+                    RUSD Testnet Note
+                  </Link>
                 )}
               </div>
 
-              {wasmStatus !== 'ready' ? (
+              {/* Lock Method Tabs */}
+              <div
+                style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                className="mt-4 grid grid-cols-3 gap-1.5 rounded-2xl p-1.5 text-xs font-semibold"
+              >
+                {[
+                  { key: 'sandbox' as const, label: 'Testnet Lock', icon: Sparkle },
+                  { key: 'qr' as const, label: 'Scan QR Invoice', icon: QrCode },
+                  { key: 'wasm' as const, label: 'Browser WASM', icon: Wallet },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = lockTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setLockTab(tab.key)}
+                      style={{
+                        backgroundColor: active ? 'var(--hasp-surface)' : 'transparent',
+                        color: active ? 'var(--hasp-locked)' : 'var(--hasp-text-muted)',
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 shadow-none transition-all"
+                    >
+                      <Icon size={15} weight="duotone" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <AnimatePresence mode="wait">
+                {lockTab === 'sandbox' && (
+                  <motion.div
+                    key="sandbox"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-4 rounded-2xl border p-5"
+                  >
+                    <div className="font-semibold text-sm">Path C · Pre-Funded Testnet Attendee Node</div>
+                    <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
+                      No Fiber wallet configured locally? Pay this real Fiber Hold Invoice from Hasp&apos;s funded testnet node in one click and watch the settlement execute live.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={handleSandboxPay}
+                      style={{
+                        backgroundColor: 'var(--hasp-primary)',
+                        color: 'var(--hasp-primary-text)',
+                      }}
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs font-semibold disabled:opacity-50"
+                    >
+                      <LockSimple size={16} weight="duotone" />
+                      {busy === 'sandbox-pay'
+                        ? 'Routing hold payment across Fiber...'
+                        : `Pay ${depositLabel} Hold Invoice via Testnet Faucet`}
+                    </button>
+                  </motion.div>
+                )}
+
+                {lockTab === 'qr' && (
+                  <motion.div
+                    key="qr"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-4 rounded-2xl border p-5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-semibold text-sm">Path B · External Fiber Wallet Hold Invoice</div>
+                      {invoice?.channel_ref && (
+                        <span className="font-mono text-[11px]" style={{ color: 'var(--hasp-locked)' }}>
+                          {invoice.channel_ref}
+                        </span>
+                      )}
+                    </div>
+
+                    {!invoice ? (
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={handleGetLockInvoice}
+                        style={{
+                          backgroundColor: 'var(--hasp-primary)',
+                          color: 'var(--hasp-primary-text)',
+                        }}
+                        className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs font-semibold"
+                      >
+                        <QrCode size={16} weight="duotone" />
+                        {busy === 'invoice' ? 'Generating hold invoice...' : 'Generate Fiber Hold Invoice'}
+                      </button>
+                    ) : (
+                      <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row">
+                        <div className="rounded-2xl bg-white p-3 shadow-sm">
+                          <QRCodeSVG value={invoice.invoice_address} size={148} />
+                        </div>
+                        <div className="w-full flex-1 space-y-2.5 text-xs">
+                          <div className="break-all rounded-xl bg-white/60 p-2.5 font-mono text-[11px] dark:bg-black/30">
+                            {invoice.invoice_address}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(invoice.invoice_address).catch(() => undefined);
+                                setCopiedInv(true);
+                                setTimeout(() => setCopiedInv(false), 1600);
+                              }}
+                              style={{
+                                backgroundColor: 'var(--hasp-surface)',
+                                borderColor: 'var(--hasp-border)',
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-semibold"
+                            >
+                              {copiedInv ? <Check size={14} weight="duotone" /> : <Copy size={14} weight="duotone" />}
+                              {copiedInv ? 'Copied' : 'Copy Invoice'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy !== null}
+                              onClick={handleSyncStatus}
+                              style={{
+                                backgroundColor: 'var(--hasp-locked-soft)',
+                                color: 'var(--hasp-locked)',
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 font-semibold"
+                            >
+                              {busy === 'sync' ? 'Checking...' : 'Check Lock Status'}
+                            </button>
+                          </div>
+                          <div style={{ color: 'var(--hasp-text-muted)' }}>
+                            Auto-expires: {new Date(invoice.final_expiry_at).toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+
+                {lockTab === 'wasm' && (
+                  <motion.div
+                    key="wasm"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-4 rounded-2xl border p-5 text-xs"
+                  >
+                    <div className="font-semibold text-sm">Path A · Embedded Browser WASM Fiber Node</div>
+                    <p className="mt-1 leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
+                      Run `fiber-wasm` directly inside this isolated browser tab (`Cross-Origin-Opener-Policy: same-origin` enabled) and pay non-custodially from IndexedDB.
+                    </p>
+
+                    {wasmStatus === 'idle' || wasmStatus === 'error' ? (
+                      <button
+                        type="button"
+                        onClick={handleStartWasmWallet}
+                        style={{
+                          backgroundColor: 'var(--hasp-locked-soft)',
+                          color: 'var(--hasp-locked)',
+                        }}
+                        className="mt-4 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 font-semibold"
+                      >
+                        <Wallet size={15} weight="duotone" />
+                        Boot Browser Fiber Node
+                      </button>
+                    ) : wasmStatus === 'booting' ? (
+                      <div className="mt-4 font-mono">Booting @nervosnetwork/fiber-js WASM runtime...</div>
+                    ) : (
+                      <div className="mt-4 space-y-2.5">
+                        <div className="rounded-xl bg-white/70 p-3 font-mono text-[11px] dark:bg-black/30">
+                          <div>Pubkey: {shortHash(wasmInfo?.pubkey, 10, 8)}</div>
+                          <div>
+                            Boot: {wasmInfo?.bootTimeMs} ms · Channels: {wasmInfo?.channelsCount} · Persistent:{' '}
+                            {String(wasmInfo?.persistentStorage ?? 'unknown')}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={handleWasmPay}
+                          style={{
+                            backgroundColor: 'var(--hasp-primary)',
+                            color: 'var(--hasp-primary-text)',
+                          }}
+                          className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 font-semibold"
+                        >
+                          <LockSimple size={15} weight="duotone" />
+                          {busy === 'wasm-pay' ? 'Paying from WASM...' : `Lock ${depositLabel} from WASM Node`}
+                        </button>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* CHECK-IN SECTION */}
+          {canCheckIn && (
+            <div className="mt-6 space-y-4 border-t pt-6" style={{ borderColor: 'var(--hasp-border)' }}>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-display text-xl">Check in at event → instant release</h2>
+                  <p className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                    Grace window until {new Date(c.grace_ends_at).toLocaleTimeString()}
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={handleStartWasmWallet}
-                  disabled={wasmStatus === 'booting' || busy !== null}
+                  onClick={() => setShowPersonalQr((s) => !s)}
+                  style={{ color: 'var(--hasp-locked)' }}
+                  className="text-xs font-semibold underline"
+                >
+                  {showPersonalQr ? 'Hide my QR pass' : 'Show my QR pass'}
+                </button>
+              </div>
+
+              {showPersonalQr && (
+                <div
                   style={{
-                    backgroundColor: 'var(--hasp-surface)',
+                    backgroundColor: 'var(--hasp-surface-muted)',
                     borderColor: 'var(--hasp-border)',
                   }}
-                  className="mt-3 w-full rounded-xl border py-2.5 text-xs font-semibold disabled:opacity-50"
+                  className="flex flex-col items-center gap-4 rounded-2xl border p-4 sm:flex-row"
                 >
-                  {wasmStatus === 'booting'
-                    ? 'Starting Browser WASM Node (~6s)...'
-                    : 'Boot Built-in WASM Wallet'}
-                </button>
-              ) : (
-                <div className="mt-3 space-y-2 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                  <div className="break-all font-mono text-[11px]">
-                    pubkey: {wasmInfo?.pubkey}
+                  <div className="rounded-2xl bg-white p-3 shadow-sm">
+                    <QRCodeSVG value={personalCheckinToken} size={136} />
                   </div>
-                  <div>
-                    Open channels: {wasmInfo?.channelsCount ?? 0} · Persistent storage:{' '}
-                    {wasmInfo?.persistentStorage ? 'enabled' : 'session'}
+                  <div className="flex-1 text-xs">
+                    <div className="font-semibold text-sm">Personal Door Pass QR</div>
+                    <p className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
+                      Show this code to door staff on `/organiser/staff` for instant one-scan release.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(personalCheckinToken).catch(() => undefined);
+                        setCopiedPersonal(true);
+                        setTimeout(() => setCopiedPersonal(false), 1600);
+                      }}
+                      style={{
+                        backgroundColor: 'var(--hasp-surface)',
+                        borderColor: 'var(--hasp-border)',
+                      }}
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold"
+                    >
+                      {copiedPersonal ? <Check size={14} weight="duotone" /> : <Copy size={14} weight="duotone" />}
+                      {copiedPersonal ? 'Copied Pass Token' : 'Copy Pass Token'}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleWasmPay}
-                    disabled={busy !== null}
-                    style={{
-                      backgroundColor: 'var(--hasp-primary)',
-                      color: 'var(--hasp-primary-text)',
-                    }}
-                    className="w-full rounded-xl py-2.5 text-xs font-semibold disabled:opacity-50"
-                  >
-                    {busy === 'wasm-pay'
-                      ? 'Paying from Browser Node...'
-                      : `Lock ${depositLabel} from Browser Wallet`}
-                  </button>
                 </div>
               )}
-            </div>
 
-            {/* Path B (Standard Invoice QR) */}
-            {!invoice ? (
-              <button
-                type="button"
-                onClick={handleGetLockInvoice}
-                disabled={busy !== null}
-                style={{ borderColor: 'var(--hasp-border)' }}
-                className="w-full rounded-xl border py-2.5 text-xs font-semibold disabled:opacity-50"
-              >
-                {busy === 'invoice' ? 'Generating hold invoice...' : 'Path B: Generate Hold Invoice QR'}
-              </button>
-            ) : (
+              {/* Venue QR scanner + paste */}
               <div
                 style={{
                   backgroundColor: 'var(--hasp-surface-muted)',
                   borderColor: 'var(--hasp-border)',
                 }}
-                className="space-y-3 rounded-2xl border p-4"
+                className="rounded-2xl border p-4 space-y-3"
               >
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide">
-                  <span className="flex items-center gap-1.5">
-                    <QrCode size={16} weight="duotone" /> Path B: External Fiber Wallet
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(invoice.invoice_address).catch(() => undefined);
-                      setCopiedInv(true);
-                      setTimeout(() => setCopiedInv(false), 1800);
+                <div className="font-semibold text-xs">Scan Venue Door Kiosk QR (self check-in)</div>
+                <QrScanner
+                  buttonLabel="Open Camera to Scan Venue QR"
+                  onScan={(val) => {
+                    setVenueToken(val);
+                    void submitVenueTokenCheckin(val);
+                  }}
+                />
+                <form onSubmit={handleCheckin} className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={venueToken}
+                    onChange={(e) => setVenueToken(e.target.value)}
+                    placeholder="Or paste rotating venue token..."
+                    style={{
+                      backgroundColor: 'var(--hasp-surface)',
+                      borderColor: 'var(--hasp-border)',
                     }}
-                    className="inline-flex items-center gap-1 underline"
+                    className="flex-1 rounded-xl border px-3 py-2 font-mono text-xs outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy !== null || !venueToken.trim()}
+                    style={{
+                      backgroundColor: 'var(--hasp-primary)',
+                      color: 'var(--hasp-primary-text)',
+                    }}
+                    className="rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
                   >
-                    <Copy size={13} weight="duotone" /> {copiedInv ? 'Copied' : 'Copy'}
+                    Verify & Release
                   </button>
-                </div>
-                <div className="flex justify-center rounded-xl bg-white p-4">
-                  <QRCodeSVG value={invoice.invoice_address} size={172} />
-                </div>
+                </form>
+              </div>
+
+              {/* Online Code & Presence Heartbeat (`CHK-08`) */}
+              {isOnlineEvent && (
                 <div
                   style={{
-                    backgroundColor: 'var(--hasp-surface)',
-                    color: 'var(--hasp-text-muted)',
+                    backgroundColor: 'var(--hasp-surface-muted)',
+                    borderColor: 'var(--hasp-border)',
                   }}
-                  className="break-all rounded-lg p-2.5 font-mono text-[11px]"
+                  className="rounded-2xl border p-4 space-y-3"
                 >
-                  {invoice.invoice_address}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleDropSeat}
-              disabled={busy !== null}
-              style={{ color: 'var(--hasp-text-muted)' }}
-              className="w-full py-1 text-center text-xs underline disabled:opacity-50"
-            >
-              Drop unpaid seat so waitlist gets it
-            </button>
-          </div>
-        )}
-
-        {/* LOCKED Ticket & Check-in Controls */}
-        {c.state === 'LOCKED' && (
-          <div className="mt-5 space-y-4">
-            <div
-              style={{
-                backgroundColor: 'var(--hasp-locked-soft)',
-                borderColor: 'var(--hasp-locked)',
-                color: 'var(--hasp-locked)',
-              }}
-              className="flex items-start gap-2.5 rounded-2xl border p-4 text-xs"
-            >
-              <LockSimple size={18} weight="duotone" className="mt-0.5 shrink-0" />
-              <div>
-                Your <strong>{depositLabel}</strong> stays in your channel. If anything goes wrong, it
-                returns automatically around <strong>{autoReturnDate}</strong>.
-              </div>
-            </div>
-
-            {/* Personal Signed QR for Staff Scan (`CHK-02`) */}
-            <div
-              style={{
-                backgroundColor: 'var(--hasp-surface-muted)',
-                borderColor: 'var(--hasp-border)',
-              }}
-              className="rounded-2xl border p-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-xs font-semibold">
-                  <Ticket size={16} weight="duotone" /> Your Personal Door QR (Show to Staff)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowPersonalQr((v) => !v)}
-                  className="text-xs underline"
-                >
-                  {showPersonalQr ? 'Hide' : 'Show'}
-                </button>
-              </div>
-              {showPersonalQr && (
-                <div className="mt-3 flex flex-col items-center gap-2">
-                  <div className="rounded-xl bg-white p-3">
-                    <QRCodeSVG value={personalCheckinToken} size={150} />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-xs">
+                      <Laptop size={16} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                      Online Session Check-In Code
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={handleOnlineHeartbeat}
+                      style={{ color: 'var(--hasp-locked)' }}
+                      className="text-xs font-semibold underline"
+                    >
+                      Signal active presence
+                    </button>
                   </div>
-                  <div
-                    style={{ color: 'var(--hasp-text-muted)' }}
-                    className="break-all font-mono text-[10px]"
-                  >
-                    {personalCheckinToken}
-                  </div>
+                  <form onSubmit={handleOnlineCodeCheckin} className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="text"
+                      value={onlineCode}
+                      onChange={(e) => setOnlineCode(e.target.value.toUpperCase())}
+                      placeholder="Enter host secret code (e.g. FIBER-92)"
+                      style={{
+                        backgroundColor: 'var(--hasp-surface)',
+                        borderColor: 'var(--hasp-border)',
+                      }}
+                      className="flex-1 rounded-xl border px-3 py-2 font-mono text-xs uppercase outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy !== null || !onlineCode.trim()}
+                      style={{
+                        backgroundColor: 'var(--hasp-locked-soft)',
+                        color: 'var(--hasp-locked)',
+                      }}
+                      className="rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Submit Code
+                    </button>
+                  </form>
                 </div>
               )}
             </div>
+          )}
 
-            {/* Self Check-in by scanning rotating Venue QR (`CHK-01`) */}
-            <div
-              style={{ borderColor: 'var(--hasp-border)' }}
-              className="space-y-3 rounded-2xl border p-4"
-            >
-              <div className="text-xs font-semibold">Or scan the rotating Venue QR yourself</div>
-              <QrScanner
-                buttonLabel="Open Phone Camera"
-                onScan={(val) => {
-                  setVenueToken(val);
-                  void submitVenueTokenCheckin(val);
-                }}
-              />
-              <form onSubmit={handleCheckin} className="flex gap-2">
-                <input
-                  value={venueToken}
-                  onChange={(e) => setVenueToken(e.target.value)}
-                  placeholder="Paste rotating venue token"
-                  style={{
-                    backgroundColor: 'var(--hasp-bg)',
-                    borderColor: 'var(--hasp-border)',
-                    color: 'var(--hasp-text)',
-                  }}
-                  className="flex-1 rounded-xl border px-3 py-2 font-mono text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={busy !== null || !venueToken.trim()}
-                  style={{
-                    backgroundColor: 'var(--hasp-primary)',
-                    color: 'var(--hasp-primary-text)',
-                  }}
-                  className="inline-flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
-                >
-                  <CheckCircle size={15} weight="duotone" />
-                  {busy === 'checkin' ? 'Releasing...' : 'Check In'}
-                </button>
-              </form>
-            </div>
-
-            {Date.now() <= new Date(c.cancel_cutoff_at).getTime() ? (
-              <button
-                type="button"
-                onClick={handleEarlyCancel}
-                disabled={busy !== null}
-                style={{ borderColor: 'var(--hasp-border)' }}
-                className="w-full rounded-xl border py-2.5 text-xs font-medium disabled:opacity-50"
-              >
-                {busy === 'cancel'
-                  ? 'Releasing hold...'
-                  : 'Cancel RSVP early (instant zero-fee release)'}
-              </button>
-            ) : (
-              <div style={{ color: 'var(--hasp-text-muted)' }} className="text-center text-xs">
-                Early cancel cutoff has passed; check in at the event to unlock your deposit.
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Calm factual NO_SHOW / FORFEITED / PAID_OUT / LOCK_TIMEOUT / EXPIRED / DISPUTED states */}
-        {(c.state === 'NO_SHOW' || c.state === 'FORFEITED' || c.state === 'PAID_OUT') && (
-          <div
-            style={{
-              backgroundColor: 'var(--hasp-forfeited-soft)',
-              borderColor: 'var(--hasp-border)',
-            }}
-            className="mt-4 flex items-start gap-2.5 rounded-2xl border p-4 text-xs"
-          >
-            <Info size={18} weight="duotone" className="mt-0.5 shrink-0" />
-            <div>
-              {c.state === 'NO_SHOW'
-                ? 'The check-in grace window ended without a recorded check-in. An organiser may settle or review under dispute.'
-                : 'Your deposit was settled according to the event policy because check-in was not completed during the grace window.'}
-            </div>
-          </div>
-        )}
-
-        {(c.state === 'LOCK_TIMEOUT' || c.state === 'EXPIRED' || c.state === 'DISPUTED') && (
-          <div
-            style={{
-              backgroundColor: 'var(--hasp-surface-muted)',
-              borderColor: 'var(--hasp-border)',
-            }}
-            className="mt-4 flex items-start gap-2.5 rounded-2xl border p-4 text-xs"
-          >
-            <Info size={18} weight="duotone" className="mt-0.5 shrink-0" />
-            <div>{statusMeta.headline}. No funds are stuck in limbo.</div>
-          </div>
-        )}
-
-        {error && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-700">
-            <WarningCircle size={16} weight="duotone" className="mt-0.5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Collapsible "Under the hood" inspector */}
-        <div style={{ borderColor: 'var(--hasp-border)' }} className="mt-6 border-t pt-4">
-          <button
-            type="button"
-            onClick={() => setShowHood((v) => !v)}
-            style={{ color: 'var(--hasp-text-muted)' }}
-            className="flex items-center gap-1 text-xs font-medium"
-          >
-            {showHood ? <CaretDown size={14} weight="duotone" /> : <CaretRight size={14} weight="duotone" />}
-            Under the hood (Fiber hold invoice & audit log)
-          </button>
-
-          {showHood && (
+          {/* CKB Layer-1 Attendance Attestation Card */}
+          {isCheckedOrReleased && (
             <div
               style={{
-                backgroundColor: 'var(--hasp-surface-muted)',
-                color: 'var(--hasp-text-muted)',
+                backgroundColor: 'var(--hasp-released-soft)',
+                color: 'var(--hasp-released)',
               }}
-              className="mt-3 space-y-2 rounded-2xl p-4 font-mono text-[11px]"
+              className="mt-6 rounded-2xl p-4 text-xs"
             >
-              <div>state: {c.state}</div>
-              <div>payment_hash: {c.payment_hash ?? 'none'}</div>
-              <div>fiber_status: {invoice?.fiber_status ?? 'none'}</div>
-              <div>final_expiry_at: {invoice?.final_expiry_at ?? 'n/a'}</div>
-              <div className="pt-2 font-sans font-semibold" style={{ color: 'var(--hasp-text)' }}>
-                Audit trail ({auditLog.length}):
-              </div>
-              {auditLog.map((a) => (
-                <div key={a.id} className="truncate">
-                  {new Date(a.occurred_at).toLocaleTimeString()} · {a.from_state} → {a.to_state} ({a.action})
-                  {a.reason ? ` — ${a.reason}` : ''}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Certificate size={18} weight="duotone" />
+                  CKB Layer-1 Attendance Attestation
                 </div>
-              ))}
+                {!attestation && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={handleAnchorAttestation}
+                    className="rounded-xl bg-white/80 px-3 py-1.5 font-semibold text-[#0F766E] shadow-sm"
+                  >
+                    {busy === 'attestation' ? 'Anchoring...' : 'Anchor CKB Tip Proof'}
+                  </button>
+                )}
+              </div>
+              {attestation ? (
+                <div className="mt-2 space-y-1 font-mono text-[11px] opacity-90">
+                  <div>
+                    Tip Block: {attestation.tip_block_number ?? 'queued'} ({shortHash(attestation.tip_block_hash)})
+                  </div>
+                  <div>Digest: {shortHash(attestation.attestation_digest, 12, 10)}</div>
+                </div>
+              ) : (
+                <p className="mt-1 opacity-90">
+                  Anchor a verifiable attendance digest referencing the current Nervos Pudge testnet tip block.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Early Cancel & Drop Seat */}
+          {!isTerminal && (
+            <div
+              style={{ borderColor: 'var(--hasp-border)' }}
+              className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t pt-5 text-xs"
+            >
+              <span style={{ color: 'var(--hasp-text-muted)' }}>
+                Early cancel cutoff: {new Date(c.cancel_cutoff_at).toLocaleString()}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {c.state === 'LOCKED' && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={handleEarlyCancel}
+                    style={{
+                      borderColor: 'var(--hasp-border)',
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold"
+                  >
+                    <LockSimpleOpen size={14} weight="duotone" />
+                    Cancel Early & Release Deposit
+                  </button>
+                )}
+                {c.registration_status === 'REGISTERED' && (c.state === 'REGISTERED' || c.state === 'INVITED_TO_LOCK') && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={handleDropSeat}
+                    style={{
+                      borderColor: 'var(--hasp-border)',
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                    }}
+                    className="rounded-xl border px-3 py-1.5 font-semibold"
+                  >
+                    Drop Reservation
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
-      </div>
+      </MotionSurface>
+
+      {/* Expandable Technical Audit Log Drawer */}
+      <MotionSurface className="mt-5 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowHood((s) => !s)}
+          className="flex w-full items-center justify-between px-6 py-4 text-left text-xs font-semibold"
+        >
+          <span className="flex items-center gap-2">
+            <ShieldCheck size={17} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+            Under the Hood · Cryptographic Hold & Audit Trail
+          </span>
+          {showHood ? <CaretDown size={15} weight="duotone" /> : <CaretRight size={15} weight="duotone" />}
+        </button>
+
+        <AnimatePresence>
+          {showHood && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden border-t px-6 py-4 text-xs"
+              style={{ borderColor: 'var(--hasp-border)' }}
+            >
+              <div className="grid gap-2 font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
+                <div>Commitment ID: {c.id}</div>
+                <div>Payment Hash: {c.payment_hash ?? 'Pending hold invoice'}</div>
+                <div>Invoice Status: {invoice?.fiber_status ?? 'Not yet created'}</div>
+                <div>Refund Fallback Used: {String(c.refund_fallback_used)}</div>
+              </div>
+
+              <div className="mt-4 space-y-2">
+                <div className="font-semibold">State Transitions ({auditLog.length})</div>
+                {auditLog.map((entry) => (
+                  <div
+                    key={entry.id}
+                    style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 font-mono text-[11px]"
+                  >
+                    <span>
+                      {entry.from_state} -&gt; <strong>{entry.to_state}</strong> ({entry.action})
+                    </span>
+                    <span style={{ color: 'var(--hasp-text-muted)' }}>
+                      {new Date(entry.occurred_at).toLocaleTimeString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </MotionSurface>
     </main>
   );
 }

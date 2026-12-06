@@ -3,31 +3,50 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowUpRight,
+  ArrowRight,
   CalendarPlus,
   Coins,
+  CopySimple,
+  DownloadSimple,
+  FileText,
+  PaintBrush,
+  QrCode,
   SignOut,
+  Sparkle,
   UserCircle,
+  UserPlus,
+  UsersThree,
   Wallet,
 } from '@phosphor-icons/react';
 import {
+  API_BASE,
   apiFetch,
   clearSessionToken,
-  formatShannonsAsCkb,
+  formatAssetAmount,
+  formatDateRange,
   saveSessionToken,
+  shortHash,
 } from '@/lib/api';
+import { HaspAvatar } from '@/components/HaspAvatar';
+import { FadeInView, MotionSurface, StaggerContainer, StaggerItem } from '@/components/MotionPrimitives';
 
 interface EventItem {
   id: string;
   slug: string;
   title: string;
+  event_type: string;
+  organisation_id: string;
   organisation_name: string;
   starts_at: string;
+  ends_at: string;
   capacity: number;
   deposit_amount_shannons: string;
+  asset: string;
+  forfeit_policy: string;
   registered_count: string;
   waitlisted_count: string;
   status: string;
+  recurrence_rule?: string;
 }
 
 interface PayoutSummary {
@@ -38,33 +57,68 @@ interface PayoutSummary {
     id: string;
     destination: string;
     amount_raw: string;
+    asset: string;
     status: string;
     fiber_payment_hash: string | null;
     created_at: string;
   }>;
 }
 
+interface OrgRow {
+  id: string;
+  name: string;
+  slug: string;
+  accent_color: string | null;
+  description: string | null;
+  website_url: string | null;
+  payout_destination: string | null;
+}
+
+interface OrgMember {
+  id: string;
+  role: 'owner' | 'admin' | 'checkin_staff';
+  email: string;
+  display_name: string;
+}
+
 export default function OrganiserDashboardPage() {
-  const [user, setUser] = useState<{ email: string; displayName: string; role: string } | null>(
-    null,
-  );
+  const [user, setUser] = useState<{ email: string; displayName: string; role: string } | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [payouts, setPayouts] = useState<PayoutSummary | null>(null);
+  const [orgs, setOrgs] = useState<OrgRow[]>([]);
+  const [members, setMembers] = useState<OrgMember[]>([]);
   const [destInvoice, setDestInvoice] = useState('');
+  const [brandName, setBrandName] = useState('');
+  const [brandColor, setBrandColor] = useState('#9EB3F7');
+  const [brandDesc, setBrandDesc] = useState('');
+  const [memberEmail, setMemberEmail] = useState('');
+  const [memberRole, setMemberRole] = useState<'admin' | 'checkin_staff' | 'owner'>('checkin_staff');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
-      const [sess, evs, pay] = await Promise.all([
+      const [sess, evs, pay, orgRes] = await Promise.all([
         apiFetch<{ authenticated: boolean; user: typeof user }>('/api/auth/session'),
         apiFetch<{ events: EventItem[] }>('/api/events'),
         apiFetch<PayoutSummary>('/api/organiser/payouts'),
+        apiFetch<{ organisations: OrgRow[] }>('/api/organisations').catch(() => ({ organisations: [] })),
       ]);
       setUser(sess.authenticated ? sess.user : null);
       setEvents(evs.events);
       setPayouts(pay);
+      setOrgs(orgRes.organisations);
+      const primaryOrg = orgRes.organisations[0];
+      if (primaryOrg) {
+        setBrandName(primaryOrg.name);
+        setBrandColor(primaryOrg.accent_color || '#9EB3F7');
+        setBrandDesc(primaryOrg.description || '');
+        const memRes = await apiFetch<{ members: OrgMember[] }>(`/api/organisations/${primaryOrg.id}/members`).catch(
+          () => ({ members: [] }),
+        );
+        setMembers(memRes.members);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -76,6 +130,7 @@ export default function OrganiserDashboardPage() {
 
   async function handleQuickSandboxLogin() {
     setBusy('login');
+    setError(null);
     try {
       const res = await apiFetch<{ sessionToken: string }>('/api/auth/sandbox-login', {
         method: 'POST',
@@ -83,6 +138,8 @@ export default function OrganiserDashboardPage() {
       });
       saveSessionToken(res.sessionToken);
       await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
     }
@@ -99,19 +156,13 @@ export default function OrganiserDashboardPage() {
     setError(null);
     setMsg(null);
     try {
-      const res = await apiFetch<{ payoutId: string; amountRaw: string; fiberPaymentHash: string }>(
-        '/api/organiser/payouts',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            sandboxPayout,
-            ...(destInvoice.trim() ? { destinationInvoice: destInvoice.trim() } : {}),
-          }),
-        },
-      );
-      setMsg(
-        `Payout ${formatShannonsAsCkb(res.amountRaw)} settled over Fiber! tx=${res.fiberPaymentHash.slice(0, 16)}...`,
-      );
+      const res = await apiFetch<{ paymentHash: string; amountRaw: string }>('/api/organiser/payouts', {
+        method: 'POST',
+        body: JSON.stringify(
+          sandboxPayout ? { sandboxPayout: true } : { destinationInvoice: destInvoice.trim() },
+        ),
+      });
+      setMsg(`Paid out ${formatAssetAmount(res.amountRaw, 'CKB')} via Fiber (${shortHash(res.paymentHash)}).`);
       setDestInvoice('');
       await loadAll();
     } catch (err) {
@@ -121,194 +172,503 @@ export default function OrganiserDashboardPage() {
     }
   }
 
-  return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold sm:text-3xl">Organiser Dashboard</h1>
-          <p style={{ color: 'var(--hasp-text-muted)' }} className="mt-1 text-xs">
-            Create events, manage check-ins & no-show resolutions, and withdraw settled forfeits (S8).
-          </p>
-        </div>
+  async function handleCloneSeries(slug: string) {
+    setBusy(`clone:${slug}`);
+    setError(null);
+    setMsg(null);
+    try {
+      const cloned = await apiFetch<{ slug: string; title: string }>(`/api/events/${slug}/clone`, {
+        method: 'POST',
+        body: JSON.stringify({ shiftDays: 7 }),
+      });
+      setMsg(`Scheduled next recurring session: ${cloned.title}`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
 
-        <div className="flex flex-wrap items-center gap-2">
-          {user ? (
-            <div
-              style={{
-                backgroundColor: 'var(--hasp-surface)',
-                borderColor: 'var(--hasp-border)',
-              }}
-              className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs"
-            >
-              <UserCircle size={16} weight="duotone" />
-              <span className="font-medium">{user.email}</span>
-              <span className="font-mono opacity-60">({user.role})</span>
-              <button type="button" onClick={handleLogout} title="Sign out">
-                <SignOut size={15} weight="duotone" />
-              </button>
+  async function handleSaveBranding(e: React.FormEvent) {
+    e.preventDefault();
+    const orgId = orgs[0]?.id;
+    if (!orgId) return;
+    setBusy('branding');
+    setError(null);
+    setMsg(null);
+    try {
+      await apiFetch(`/api/organisations/${orgId}/branding`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: brandName.trim(),
+          accentColor: brandColor.trim(),
+          description: brandDesc.trim(),
+        }),
+      });
+      setMsg('Organisation branding saved.');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleInviteMember(e: React.FormEvent) {
+    e.preventDefault();
+    const orgId = orgs[0]?.id;
+    if (!orgId || !memberEmail.trim()) return;
+    setBusy('invite');
+    setError(null);
+    try {
+      await apiFetch(`/api/organisations/${orgId}/members`, {
+        method: 'POST',
+        body: JSON.stringify({ email: memberEmail.trim(), role: memberRole }),
+      });
+      setMsg(`Added ${memberEmail.trim()} as ${memberRole}.`);
+      setMemberEmail('');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <FadeInView>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3.5">
+            <HaspAvatar role="organiser" size={50} alt="Organiser host avatar" />
+            <div>
+              <div
+                style={{ color: 'var(--hasp-locked)' }}
+                className="font-mono text-xs font-semibold uppercase tracking-wider"
+              >
+                ORGANISER STUDIO & TREASURY
+              </div>
+              <h1 className="font-display text-3xl tracking-tight">Organiser Console</h1>
             </div>
-          ) : (
-            <>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {user ? (
+              <div
+                style={{
+                  backgroundColor: 'var(--hasp-surface)',
+                  borderColor: 'var(--hasp-border)',
+                }}
+                className="flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs"
+              >
+                <UserCircle size={16} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                <span className="font-medium">{user.email}</span>
+                <span
+                  style={{
+                    backgroundColor: 'var(--hasp-locked-soft)',
+                    color: 'var(--hasp-locked)',
+                  }}
+                  className="rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase"
+                >
+                  {user.role}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Sign out"
+                  className="ml-1 opacity-70 hover:opacity-100"
+                >
+                  <SignOut size={15} weight="duotone" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={handleQuickSandboxLogin}
+                  style={{
+                    backgroundColor: 'var(--hasp-locked-soft)',
+                    color: 'var(--hasp-locked)',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-semibold"
+                >
+                  <Sparkle size={14} weight="duotone" />
+                  1-Click Sandbox Sign-In
+                </button>
+                <Link
+                  href="/organiser/login"
+                  style={{
+                    borderColor: 'var(--hasp-border)',
+                    backgroundColor: 'var(--hasp-surface)',
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2.5 text-xs font-semibold"
+                >
+                  Magic Link Login
+                </Link>
+              </div>
+            )}
+
+            <Link
+              href="/organiser/new"
+              style={{
+                backgroundColor: 'var(--hasp-primary)',
+                color: 'var(--hasp-primary-text)',
+              }}
+              className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-semibold shadow-sm"
+            >
+              <CalendarPlus size={16} weight="duotone" />
+              Create Event
+            </Link>
+          </div>
+        </div>
+      </FadeInView>
+
+      {error && (
+        <div
+          style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }}
+          className="mt-5 rounded-2xl p-3.5 text-xs font-medium"
+        >
+          {error}
+        </div>
+      )}
+
+      {msg && (
+        <div
+          style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
+          className="mt-5 rounded-2xl p-3.5 text-xs font-semibold"
+        >
+          {msg}
+        </div>
+      )}
+
+      {/* Settlement Balance & Withdrawal Card */}
+      <FadeInView delay={0.08} className="mt-6">
+        <MotionSurface className="p-6">
+          <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-6">
+              <div className="flex items-center gap-2 font-mono text-xs font-semibold" style={{ color: 'var(--hasp-locked)' }}>
+                <Coins size={16} weight="duotone" />
+                SETTLED FORFEITS AVAILABLE FOR WITHDRAWAL
+              </div>
+              <div className="mt-2 font-display text-3xl sm:text-4xl">
+                {formatAssetAmount(payouts?.availableBalanceRaw ?? '0', 'CKB')}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-4 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                <span>Total settled: {formatAssetAmount(payouts?.settledTotalRaw ?? '0', 'CKB')}</span>
+                <span>Already withdrawn: {formatAssetAmount(payouts?.paidOutTotalRaw ?? '0', 'CKB')}</span>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 lg:col-span-6">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={destInvoice}
+                  onChange={(e) => setDestInvoice(e.target.value)}
+                  placeholder="Paste destination Fiber invoice (fibt1...)"
+                  style={{
+                    backgroundColor: 'var(--hasp-surface-muted)',
+                    borderColor: 'var(--hasp-border)',
+                  }}
+                  className="flex-1 rounded-2xl border px-3.5 py-2.5 font-mono text-xs outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={busy !== null || !destInvoice.trim()}
+                  onClick={() => handlePayout(false)}
+                  style={{
+                    backgroundColor: 'var(--hasp-primary)',
+                    color: 'var(--hasp-primary-text)',
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-semibold disabled:opacity-45"
+                >
+                  <Wallet size={15} weight="duotone" />
+                  Withdraw to Invoice
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={handleQuickSandboxLogin}
-                disabled={busy !== null}
-                style={{ borderColor: 'var(--hasp-border)', backgroundColor: 'var(--hasp-surface)' }}
-                className="rounded-xl border px-3.5 py-2 text-xs font-semibold"
+                disabled={busy !== null || BigInt(payouts?.availableBalanceRaw ?? '0') <= 0n}
+                onClick={() => handlePayout(true)}
+                style={{
+                  backgroundColor: 'var(--hasp-locked-soft)',
+                  color: 'var(--hasp-locked)',
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-45"
               >
-                Demo Sign-In
+                <Sparkle size={14} weight="duotone" />
+                Execute Testnet Sandbox Withdrawal
               </button>
-              <Link
-                href="/organiser/login"
-                style={{ borderColor: 'var(--hasp-border)', backgroundColor: 'var(--hasp-surface)' }}
-                className="rounded-xl border px-3.5 py-2 text-xs font-semibold"
-              >
-                Magic Link Login
-              </Link>
-            </>
-          )}
+            </div>
+          </div>
 
+          {payouts && payouts.payouts.length > 0 && (
+            <div className="mt-5 border-t pt-4" style={{ borderColor: 'var(--hasp-border)' }}>
+              <div className="text-xs font-semibold">Recent Fiber Withdrawals</div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {payouts.payouts.slice(0, 4).map((p) => (
+                  <div
+                    key={p.id}
+                    style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                    className="flex items-center justify-between rounded-xl px-3 py-2 font-mono text-[11px]"
+                  >
+                    <span>
+                      {formatAssetAmount(p.amount_raw, p.asset || 'CKB')} · {p.status}
+                    </span>
+                    <span style={{ color: 'var(--hasp-text-muted)' }}>
+                      {shortHash(p.fiber_payment_hash)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </MotionSurface>
+      </FadeInView>
+
+      {/* Events Directory */}
+      <section className="mt-8">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-2xl">Your Events & Series ({events.length})</h2>
           <Link
-            href="/organiser/new"
-            style={{
-              backgroundColor: 'var(--hasp-primary)',
-              color: 'var(--hasp-primary-text)',
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
+            href="/organiser/staff"
+            style={{ color: 'var(--hasp-locked)' }}
+            className="text-xs font-semibold underline"
           >
-            <CalendarPlus size={16} weight="duotone" /> New Event
+            Open Door Staff Scanner
           </Link>
         </div>
-      </div>
 
-      {/* Balance & Payouts Card (`P2-09`) */}
-      <section
-        style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-        className="mt-6 rounded-2xl border p-6"
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--hasp-locked)' }}>
-          <Wallet size={16} weight="duotone" /> Settlement Balance & Testnet Payouts (ADR-4 / S8)
-        </div>
+        <StaggerContainer className="mt-4 grid gap-4 md:grid-cols-2">
+          {events.map((ev) => (
+            <StaggerItem key={ev.id}>
+              <MotionSurface interactive className="p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        style={{
+                          backgroundColor: 'var(--hasp-locked-soft)',
+                          color: 'var(--hasp-locked)',
+                        }}
+                        className="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase"
+                      >
+                        {ev.event_type} · {ev.status}
+                      </span>
+                      <span className="font-mono text-xs font-semibold">
+                        {formatAssetAmount(ev.deposit_amount_shannons, ev.asset)}
+                      </span>
+                    </div>
+                    <h3 className="mt-2 font-display text-xl leading-snug">{ev.title}</h3>
+                    <div className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                      {formatDateRange(ev.starts_at, ev.ends_at)} · Policy: {ev.forfeit_policy}
+                    </div>
+                  </div>
+                  <div className="text-right font-mono text-xs">
+                    <div className="font-bold">
+                      {ev.registered_count}/{ev.capacity}
+                    </div>
+                    <div style={{ color: 'var(--hasp-text-muted)' }}>committed</div>
+                  </div>
+                </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-xl p-4">
-            <div style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">
-              Settled Forfeits
-            </div>
-            <div className="mt-1 font-mono text-lg font-bold">
-              {payouts ? formatShannonsAsCkb(payouts.settledTotalRaw) : '0 CKB'}
-            </div>
-          </div>
-          <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-xl p-4">
-            <div style={{ color: 'var(--hasp-text-muted)' }} className="text-xs">
-              Paid Out
-            </div>
-            <div className="mt-1 font-mono text-lg font-bold">
-              {payouts ? formatShannonsAsCkb(payouts.paidOutTotalRaw) : '0 CKB'}
-            </div>
-          </div>
-          <div style={{ backgroundColor: 'var(--hasp-released-soft)' }} className="rounded-xl p-4">
-            <div style={{ color: 'var(--hasp-released)' }} className="text-xs font-semibold">
-              Available to Withdraw
-            </div>
-            <div style={{ color: 'var(--hasp-released)' }} className="mt-1 font-mono text-lg font-bold">
-              {payouts ? formatShannonsAsCkb(payouts.availableBalanceRaw) : '0 CKB'}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <input
-            value={destInvoice}
-            onChange={(e) => setDestInvoice(e.target.value)}
-            placeholder="Optional external Fiber invoice (or leave blank for 2-hop Sandbox Payout)"
-            style={{
-              backgroundColor: 'var(--hasp-bg)',
-              borderColor: 'var(--hasp-border)',
-              color: 'var(--hasp-text)',
-            }}
-            className="flex-1 rounded-xl border px-3 py-2 font-mono text-xs"
-          />
-          <button
-            type="button"
-            disabled={busy !== null || !payouts || BigInt(payouts.availableBalanceRaw) <= 0n}
-            onClick={() => handlePayout(!destInvoice.trim())}
-            style={{
-              backgroundColor: 'var(--hasp-primary)',
-              color: 'var(--hasp-primary-text)',
-            }}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-40"
-          >
-            <Coins size={15} weight="duotone" />
-            {busy === 'payout' ? 'Sending payout...' : 'Withdraw via Fiber'}
-          </button>
-        </div>
-
-        {msg && (
-          <div
-            style={{
-              backgroundColor: 'var(--hasp-released-soft)',
-              color: 'var(--hasp-released)',
-            }}
-            className="mt-3 rounded-xl p-3 text-xs font-medium"
-          >
-            {msg}
-          </div>
-        )}
-        {error && (
-          <div className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-700">
-            {error}
-          </div>
-        )}
+                <div className="mt-4 flex flex-wrap gap-2 border-t pt-4 text-xs" style={{ borderColor: 'var(--hasp-border)' }}>
+                  <Link
+                    href={`/organiser/${ev.slug}`}
+                    style={{
+                      backgroundColor: 'var(--hasp-primary)',
+                      color: 'var(--hasp-primary-text)',
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-semibold"
+                  >
+                    Manage Event <ArrowRight size={13} weight="duotone" />
+                  </Link>
+                  <Link
+                    href={`/organiser/${ev.slug}/qr`}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-semibold"
+                  >
+                    <QrCode size={14} weight="duotone" /> Door QR
+                  </Link>
+                  <Link
+                    href={`/organiser/${ev.slug}/report`}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-semibold"
+                  >
+                    <FileText size={14} weight="duotone" /> Field Report
+                  </Link>
+                  <a
+                    href={`${API_BASE}/api/events/${ev.slug}/export.csv`}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-semibold"
+                  >
+                    <DownloadSimple size={14} weight="duotone" /> CSV
+                  </a>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => handleCloneSeries(ev.slug)}
+                    style={{
+                      backgroundColor: 'var(--hasp-locked-soft)',
+                      color: 'var(--hasp-locked)',
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 font-semibold"
+                  >
+                    <CopySimple size={14} weight="duotone" /> +7d Series
+                  </button>
+                </div>
+              </MotionSurface>
+            </StaggerItem>
+          ))}
+        </StaggerContainer>
       </section>
 
-      {/* Events List */}
-      <section className="mt-8 grid gap-4 sm:grid-cols-2">
-        {events.map((ev) => (
-          <div
-            key={ev.id}
-            style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-            className="flex flex-col justify-between rounded-2xl border p-5"
-          >
-            <div>
-              <div className="flex items-center justify-between text-xs">
-                <span style={{ color: 'var(--hasp-text-muted)' }}>{ev.organisation_name}</span>
-                <span className="font-mono uppercase opacity-70">{ev.status}</span>
-              </div>
-              <h2 className="mt-1.5 text-lg font-bold">{ev.title}</h2>
-              <div style={{ color: 'var(--hasp-text-muted)' }} className="mt-1 text-xs">
-                {new Date(ev.starts_at).toLocaleString()} · {ev.registered_count}/{ev.capacity} filled
-              </div>
+      {/* Multi-user Team & Organisation Branding (ORG-17 / ORG-08) */}
+      {orgs[0] && (
+        <section className="mt-8 grid gap-6 lg:grid-cols-2">
+          <MotionSurface className="p-6">
+            <div className="flex items-center gap-2 font-display text-xl">
+              <PaintBrush size={19} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+              Organisation Branding
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Link
-                href={`/organiser/${ev.slug}`}
+            <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+              Customize your community profile shown across public event listings and widgets.
+            </p>
+            <form onSubmit={handleSaveBranding} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="font-semibold">Organisation Name</label>
+                <input
+                  type="text"
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  style={{
+                    backgroundColor: 'var(--hasp-surface-muted)',
+                    borderColor: 'var(--hasp-border)',
+                  }}
+                  className="mt-1 w-full rounded-xl border px-3 py-2"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-1">
+                  <label className="font-semibold">Accent Hex</label>
+                  <input
+                    type="text"
+                    value={brandColor}
+                    onChange={(e) => setBrandColor(e.target.value)}
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1 w-full rounded-xl border px-3 py-2 font-mono"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="font-semibold">Tagline</label>
+                  <input
+                    type="text"
+                    value={brandDesc}
+                    onChange={(e) => setBrandDesc(e.target.value)}
+                    placeholder="Weekly Fiber builders meetup"
+                    style={{
+                      backgroundColor: 'var(--hasp-surface-muted)',
+                      borderColor: 'var(--hasp-border)',
+                    }}
+                    className="mt-1 w-full rounded-xl border px-3 py-2"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={busy !== null}
                 style={{
                   backgroundColor: 'var(--hasp-primary)',
                   color: 'var(--hasp-primary-text)',
                 }}
-                className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-semibold"
+                className="rounded-xl px-4 py-2 font-semibold"
               >
-                Open Event Console <ArrowUpRight size={14} weight="duotone" />
-              </Link>
-              <Link
-                href={`/organiser/${ev.slug}/qr`}
-                style={{ borderColor: 'var(--hasp-border)' }}
-                className="rounded-xl border px-3.5 py-2 text-xs font-medium"
-              >
-                Venue QR
-              </Link>
-              <Link
-                href={`/events/${ev.slug}`}
-                style={{ color: 'var(--hasp-text-muted)' }}
-                className="px-2 py-2 text-xs underline"
-              >
-                Public page
-              </Link>
+                {busy === 'branding' ? 'Saving...' : 'Save Branding'}
+              </button>
+            </form>
+          </MotionSurface>
+
+          <MotionSurface className="p-6">
+            <div className="flex items-center gap-2 font-display text-xl">
+              <UsersThree size={19} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+              Team Roles ({members.length})
             </div>
-          </div>
-        ))}
-      </section>
+            <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+              Invite hosts or check-in-only door staff per organisation (`ORG-17`).
+            </p>
+            <div className="mt-3 space-y-2">
+              {members.map((m) => (
+                <div
+                  key={m.id}
+                  style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
+                  className="flex items-center justify-between rounded-xl px-3 py-2 text-xs"
+                >
+                  <div>
+                    <span className="font-semibold">{m.display_name}</span> ·{' '}
+                    <span style={{ color: 'var(--hasp-text-muted)' }}>{m.email}</span>
+                  </div>
+                  <span className="font-mono text-[11px] uppercase" style={{ color: 'var(--hasp-locked)' }}>
+                    {m.role}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <form onSubmit={handleInviteMember} className="mt-4 flex flex-col gap-2 sm:flex-row text-xs">
+              <input
+                type="email"
+                required
+                value={memberEmail}
+                onChange={(e) => setMemberEmail(e.target.value)}
+                placeholder="teammate@org.org"
+                style={{
+                  backgroundColor: 'var(--hasp-surface-muted)',
+                  borderColor: 'var(--hasp-border)',
+                }}
+                className="flex-1 rounded-xl border px-3 py-2"
+              />
+              <select
+                value={memberRole}
+                onChange={(e) => setMemberRole(e.target.value as typeof memberRole)}
+                style={{
+                  backgroundColor: 'var(--hasp-surface-muted)',
+                  borderColor: 'var(--hasp-border)',
+                }}
+                className="rounded-xl border px-3 py-2"
+              >
+                <option value="checkin_staff">checkin_staff</option>
+                <option value="admin">admin</option>
+                <option value="owner">owner</option>
+              </select>
+              <button
+                type="submit"
+                disabled={busy !== null}
+                style={{
+                  backgroundColor: 'var(--hasp-locked-soft)',
+                  color: 'var(--hasp-locked)',
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 font-semibold"
+              >
+                <UserPlus size={14} weight="duotone" />
+                Add
+              </button>
+            </form>
+          </MotionSurface>
+        </section>
+      )}
     </main>
   );
 }
