@@ -93,7 +93,7 @@ export default function EmbedWidgetPage() {
         <div className="p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <HaspMarkA state="locked" size={20} />
+              <HaspMarkA framed state="locked" size={28} />
               <span className="font-mono text-[11px] font-semibold" style={{ color: 'var(--hasp-text-muted)' }}>
                 {event.organisation_name}
               </span>

@@ -66,18 +66,18 @@ export default function TrustAndTermsPage() {
 
       <div className="mt-8 flex flex-wrap gap-3 text-xs">
         <Link
-          href="/sandbox"
+          href="/"
           style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
           className="rounded-2xl px-5 py-3 font-semibold"
         >
-          Try 3-Min Judge Sandbox
+          Browse Open Events
         </Link>
         <Link
-          href="/status"
+          href="/organiser/new"
           style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
           className="rounded-2xl border px-5 py-3 font-semibold"
         >
-          Inspect Live Protocol Status
+          Host an Event
         </Link>
       </div>
     </main>

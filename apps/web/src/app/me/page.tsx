@@ -265,14 +265,14 @@ export default function AttendeePassportPage() {
                 Inspect sample passport (judge@hasp.demo)
               </button>
               <Link
-                href="/sandbox"
+                href="/"
                 style={{
                   borderColor: 'var(--hasp-border)',
                   backgroundColor: 'var(--hasp-surface-muted)',
                 }}
                 className="inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-semibold"
               >
-                Try 3-min Sandbox Flow
+                Browse Open Events
               </Link>
             </div>
           </div>

@@ -111,7 +111,7 @@ function StaffScannerInner() {
       >
         <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <HaspMarkA state="released" size={24} />
+            <HaspMarkA framed state="released" size={32} />
             <div>
               <div className="font-display text-base leading-none">Hasp Door Staff</div>
               <div className="mt-0.5 text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>

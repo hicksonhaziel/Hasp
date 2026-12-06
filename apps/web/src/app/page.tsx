@@ -12,8 +12,6 @@ import {
   Lightning,
   LockSimple,
   MapPin,
-  ShieldCheck,
-  Sparkle,
   Ticket,
   UsersThree,
   Wallet,
@@ -21,7 +19,6 @@ import {
 import { apiFetch, formatAssetAmount, formatDateRange, getSavedAttendeeIdentifier } from '@/lib/api';
 import { HaspAvatar } from '@/components/HaspAvatar';
 import { HaspMarkA } from '@/components/HaspMarkA';
-import { HowLockWorksExplainer } from '@/components/HowLockWorksExplainer';
 import { FadeInView, MotionSurface, StaggerContainer, StaggerItem } from '@/components/MotionPrimitives';
 
 interface EventRow {
@@ -109,18 +106,7 @@ export default function HomePage() {
       {/* Hero section */}
       <section className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
         <FadeInView className="lg:col-span-7">
-          <div
-            style={{
-              backgroundColor: 'var(--hasp-locked-soft)',
-              color: 'var(--hasp-locked)',
-            }}
-            className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-xs font-semibold"
-          >
-            <ShieldCheck size={15} weight="duotone" />
-            <span>Channel-native hold · No escrow pool</span>
-          </div>
-
-          <h1 className="mt-5 font-display text-4xl leading-[1.08] tracking-tight sm:text-5xl lg:text-[3.35rem]">
+          <h1 className="font-display text-4xl leading-[1.08] tracking-tight sm:text-5xl lg:text-[3.35rem]">
             Lock your spot.{' '}
             <span
               className="bg-clip-text text-transparent"
@@ -156,22 +142,13 @@ export default function HomePage() {
             </a>
 
             <Link
-              href="/sandbox"
+              href="/organiser/new"
               style={{
                 backgroundColor: 'var(--hasp-surface)',
                 borderColor: 'var(--hasp-border)',
                 color: 'var(--hasp-text)',
               }}
               className="inline-flex items-center gap-2 rounded-2xl border px-5 py-3 text-sm font-semibold transition-transform hover:-translate-y-0.5"
-            >
-              <Sparkle size={18} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-              Try 3-min Judge Sandbox
-            </Link>
-
-            <Link
-              href="/organiser/new"
-              style={{ color: 'var(--hasp-locked)' }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold hover:underline"
             >
               Host an event <ArrowRight size={15} weight="duotone" />
             </Link>
@@ -186,7 +163,7 @@ export default function HomePage() {
             </div>
             <div className="text-xs leading-snug" style={{ color: 'var(--hasp-text-muted)' }}>
               <div className="font-semibold" style={{ color: 'var(--hasp-text)' }}>
-                Built on real Fiber Testnet Hold Invoices
+                Built on real Fiber Hold Invoices
               </div>
               <div>
                 Zero gas on lock or release · {healthyNodes}/3 Fiber nodes online ·{' '}
@@ -309,11 +286,6 @@ export default function HomePage() {
         </FadeInView>
       )}
 
-      {/* How Lock Works interactive explainer */}
-      <FadeInView delay={0.18} className="mt-10">
-        <HowLockWorksExplainer />
-      </FadeInView>
-
       {/* Public Events Directory */}
       <section id="events" className="mt-12">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -322,7 +294,7 @@ export default function HomePage() {
               style={{ color: 'var(--hasp-locked)' }}
               className="font-mono text-xs font-semibold uppercase tracking-wider"
             >
-              OPEN SCHEDULE · LIVE TESTNET
+              OPEN SCHEDULE
             </div>
             <h2 className="mt-1 font-display text-2xl tracking-tight sm:text-3xl">
               Upcoming events & programmes
@@ -368,7 +340,7 @@ export default function HomePage() {
           <MotionSurface className="mt-6 p-8 text-center">
             <div className="font-display text-lg">No events in this category yet</div>
             <p className="mt-1 text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-              Launch one in 30 seconds or reset the Judge Sandbox demo data.
+              Publish a new event in 30 seconds or switch filters to see all open sessions.
             </p>
             <div className="mt-4 flex justify-center gap-3">
               <Link

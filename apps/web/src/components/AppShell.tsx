@@ -9,7 +9,6 @@ import {
   Compass,
   List,
   MoonStars,
-  Pulse,
   SlidersHorizontal,
   Sparkle,
   SunDim,
@@ -27,8 +26,6 @@ const NAV_LINKS = [
   { href: '/me', label: 'My Tickets', icon: Ticket, match: (p: string) => p === '/me' || p.startsWith('/commitments') },
   { href: '/funding', label: 'Get CKB', icon: Wallet, match: (p: string) => p.startsWith('/funding') },
   { href: '/organiser', label: 'Organiser', icon: CalendarCheck, match: (p: string) => p.startsWith('/organiser') },
-  { href: '/sandbox', label: 'Sandbox', icon: Sparkle, match: (p: string) => p.startsWith('/sandbox') },
-  { href: '/status', label: 'Status', icon: Pulse, match: (p: string) => p.startsWith('/status') },
 ];
 
 export function isFocusedRoutePath(pathname: string | null): boolean {
@@ -76,21 +73,17 @@ export function AppShell({
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link href="/" className="group flex items-center gap-2.5">
-            <HaspMarkA state="locked" size={26} />
+            <HaspMarkA
+              framed
+              state="locked"
+              size={34}
+              className="transition-transform group-hover:scale-105"
+            />
             <span
               style={{ color: 'var(--hasp-text)' }}
               className="font-display text-xl tracking-tight"
             >
               hasp
-            </span>
-            <span
-              style={{
-                backgroundColor: 'var(--hasp-locked-soft)',
-                color: 'var(--hasp-locked)',
-              }}
-              className="hidden rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide sm:inline-block"
-            >
-              TESTNET
             </span>
           </Link>
 
@@ -265,9 +258,9 @@ export function AppShell({
       >
         <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2.5">
-            <HaspMarkA state="released" size={18} />
+            <HaspMarkA framed state="released" size={26} />
             <span>
-              Deposits stay in your Fiber channel as a hold invoice — never pooled or held in escrow. Testnet build (fnn v0.11.0-rc2).
+              Deposits stay inside your Fiber channel as a hold invoice — never pooled in a custodial escrow.
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-4 font-medium">
@@ -276,9 +269,6 @@ export function AppShell({
             </Link>
             <Link href="/pilot" className="hover:underline">
               Pilot Kit
-            </Link>
-            <Link href="/status" className="hover:underline">
-              Public Status
             </Link>
             <Link href="/ui" className="hover:underline">
               Design System

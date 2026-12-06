@@ -101,7 +101,7 @@ export default function OrganiserLoginPage() {
           <div className="p-7 sm:p-8">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <HaspMarkA state="locked" size={30} />
+                <HaspMarkA framed state="locked" size={36} />
                 <span className="font-display text-2xl tracking-tight">hasp</span>
               </div>
               <HaspAvatar role="organiser" size={38} alt="Organiser sign in" />

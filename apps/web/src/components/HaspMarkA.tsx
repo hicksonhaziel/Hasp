@@ -7,31 +7,34 @@ type HaspMarkProps = {
   state?: 'locked' | 'released';
   size?: number;
   monochrome?: boolean;
+  framed?: boolean;
   className?: string;
 };
 
 /**
  * Interactive Hasp latch mark — spring-animated hinged arm snaps shut on lock and swings open on release.
+ * Use `framed` on light surfaces so `#D4ECFF / #9EB3F7 / #D99BFF` keeps crisp dark-mode contrast.
  */
 export function HaspMarkA({
   state = 'locked',
   size = 40,
   monochrome = false,
+  framed = false,
   className = '',
 }: HaspMarkProps) {
   const isReleased = state === 'released';
   const { mark } = tokens.brand;
 
-  return (
+  const svg = (
     <svg
-      width={size}
-      height={Math.round(size * 1.12)}
+      width={framed ? Math.round(size * 0.62) : size}
+      height={Math.round((framed ? size * 0.62 : size) * 1.12)}
       viewBox="0 0 100 112"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label={`Hasp logo — ${state}`}
-      className={className}
+      className={framed ? '' : className}
     >
       {/* Left anchor stem */}
       <rect
@@ -71,5 +74,16 @@ export function HaspMarkA({
         fill={monochrome ? 'currentColor' : mark.catch}
       />
     </svg>
+  );
+
+  if (!framed) return svg;
+
+  return (
+    <span
+      style={{ width: size, height: size }}
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-[#252A38] bg-[#11131A] shadow-sm ${className}`}
+    >
+      {svg}
+    </span>
   );
 }

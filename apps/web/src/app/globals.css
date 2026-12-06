@@ -66,18 +66,12 @@ body {
 }
 
 .hasp-gradient-mesh {
-  background-image:
-    radial-gradient(at 8% 12%, rgba(212, 234, 255, 0.55) 0px, transparent 52%),
-    radial-gradient(at 88% 8%, rgba(215, 178, 255, 0.42) 0px, transparent 48%),
-    radial-gradient(at 52% 88%, rgba(197, 228, 255, 0.35) 0px, transparent 56%);
+  background-color: var(--hasp-bg);
 }
 
 [data-theme='dark'] .hasp-gradient-mesh,
 .dark .hasp-gradient-mesh {
-  background-image:
-    radial-gradient(at 10% 10%, rgba(158, 179, 247, 0.14) 0px, transparent 50%),
-    radial-gradient(at 86% 12%, rgba(201, 151, 250, 0.14) 0px, transparent 48%),
-    radial-gradient(at 50% 90%, rgba(94, 234, 212, 0.08) 0px, transparent 56%);
+  background-color: var(--hasp-bg);
 }
 
 .hasp-spectrum-bar {

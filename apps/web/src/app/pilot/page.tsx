@@ -39,7 +39,7 @@ export default function PilotKitPage() {
           {
             icon: QrCode,
             step: '3. Put Door QR on TV or Laptop',
-            body: 'Open `/organiser/[slug]/qr` on a tablet or screen at check-in. Guests scan the rotating code from their mobile pass and unlock their deposit instantly — or use Door Staff Scanner offline.',
+            body: 'Open the Door Check-in QR screen from your event dashboard on a tablet or display. Guests scan the rotating code from their mobile pass and unlock their deposit instantly — or use Door Staff Scanner offline.',
           },
           {
             icon: CheckCircle,

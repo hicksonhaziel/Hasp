@@ -529,8 +529,8 @@ export default function EventRsvpPage() {
                     Open Bot
                   </a>
                 ) : (
-                  <Link href="/sandbox" style={{ color: 'var(--hasp-locked)' }} className="font-semibold underline">
-                    Test Bot
+                  <Link href="/me" style={{ color: 'var(--hasp-locked)' }} className="font-semibold underline">
+                    Manage Alerts
                   </Link>
                 )}
               </div>

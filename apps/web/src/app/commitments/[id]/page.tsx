@@ -422,12 +422,7 @@ export default function CommitmentTicketPage() {
         <div className="p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div
-                style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-                className="flex h-16 w-16 items-center justify-center rounded-2xl"
-              >
-                <HaspMarkA state={markState} size={42} />
-              </div>
+              <HaspMarkA framed state={markState} size={64} />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusPill state={c.state} />

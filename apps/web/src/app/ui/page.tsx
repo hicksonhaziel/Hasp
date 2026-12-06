@@ -73,9 +73,7 @@ export default function DesignSystemShowcasePage() {
             Driven by Framer Motion spring physics matching commitment state transitions.
           </p>
           <div className="mt-6 flex items-center gap-6">
-            <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-3xl p-5">
-              <HaspMarkA state={markState} size={64} />
-            </div>
+            <HaspMarkA framed state={markState} size={84} className="rounded-3xl" />
             <div className="flex items-center gap-3">
               <HaspAvatar role="organiser" size={48} />
               <HaspAvatar role="attendee" size={48} />

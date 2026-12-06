@@ -10,11 +10,9 @@ import {
   Info,
   PlugsConnected,
   ShieldCheck,
-  Sparkle,
   Wallet,
 } from '@phosphor-icons/react';
 import { apiFetch, shortHash } from '@/lib/api';
-import { HaspAvatar } from '@/components/HaspAvatar';
 import { FadeInView, MotionSurface } from '@/components/MotionPrimitives';
 
 interface StatusTopology {
@@ -59,44 +57,8 @@ export default function FundingGuidePage() {
           Fund & prepare your Fiber wallet
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed sm:text-base" style={{ color: 'var(--hasp-text-muted)' }}>
-          Want to lock commitments directly from your own Fiber or WASM browser node? Follow these three steps, or skip straight to the zero-setup Judge Sandbox.
+          Follow these three steps to lock deposits directly from your own Fiber or WASM browser node, or register for any event to use instant node-assisted checkout.
         </p>
-      </FadeInView>
-
-      {/* Zero-setup shortcut */}
-      <FadeInView delay={0.08} className="mt-6">
-        <MotionSurface
-          style={{
-            backgroundColor: 'var(--hasp-surface)',
-            borderColor: 'var(--hasp-border)',
-          }}
-          className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center"
-        >
-          <div className="flex items-center gap-3.5">
-            <HaspAvatar role="builder" size={44} alt="Builder avatar" />
-            <div>
-              <div className="font-display text-lg">Just evaluating Hasp?</div>
-              <p className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                Use Path C on any ticket pass (or open the{' '}
-                <Link href="/sandbox" className="font-semibold underline">
-                  Judge Sandbox
-                </Link>
-                ) to pay real Fiber hold invoices with Hasp&apos;s pre-funded testnet attendee node — zero faucet wait required.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/sandbox"
-            style={{
-              backgroundColor: 'var(--hasp-primary)',
-              color: 'var(--hasp-primary-text)',
-            }}
-            className="inline-flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold"
-          >
-            <Sparkle size={15} weight="duotone" />
-            Launch Sandbox <ArrowRight size={14} weight="duotone" />
-          </Link>
-        </MotionSurface>
       </FadeInView>
 
       {/* 3-step funding flow */}
@@ -113,8 +75,8 @@ export default function FundingGuidePage() {
             step: '02',
             title: 'Connect to Hasp Hub Node',
             body: 'Copy the live Hasp Hub pubkey below, open a bidirectional Fiber channel with at least 20 CKB outbound capacity, and wait ~4 confirmations.',
-            ctaHref: '/status',
-            ctaLabel: 'Check Live Node Health',
+            ctaHref: '#topology',
+            ctaLabel: 'View Live Hub Nodes',
           },
           {
             step: '03',
@@ -158,11 +120,12 @@ export default function FundingGuidePage() {
       </div>
 
       {/* Live Fiber Node Pubkeys */}
-      <MotionSurface className="mt-8 p-6">
-        <div className="flex items-center gap-2 font-display text-xl">
-          <PlugsConnected size={20} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-          Live Testnet Fiber Topology
-        </div>
+      <section id="topology" className="mt-8">
+        <MotionSurface className="p-6">
+          <div className="flex items-center gap-2 font-display text-xl">
+            <PlugsConnected size={20} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+            Live Testnet Fiber Topology
+          </div>
         <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
           Direct peer pubkeys queried from live node status. Connect to Hasp Hub to route commitments cleanly to all organiser events.
         </p>
@@ -209,7 +172,8 @@ export default function FundingGuidePage() {
             </div>
           ))}
         </div>
-      </MotionSurface>
+        </MotionSurface>
+      </section>
 
       {/* Honest Testnet Stablecoin Status Box */}
       <MotionSurface className="mt-6 p-6">
