@@ -10,7 +10,6 @@ import {
   List,
   Sparkle,
   Ticket,
-  Wallet,
   X,
 } from '@phosphor-icons/react';
 import { HaspAvatar } from './HaspAvatar';
@@ -19,7 +18,6 @@ import { HaspMarkA } from './HaspMarkA';
 const NAV_LINKS = [
   { href: '/', label: 'Explore', icon: Compass, match: (p: string) => p === '/' || p.startsWith('/events') },
   { href: '/me', label: 'My Tickets', icon: Ticket, match: (p: string) => p === '/me' || p.startsWith('/commitments') },
-  { href: '/funding', label: 'Get CKB', icon: Wallet, match: (p: string) => p.startsWith('/funding') },
   { href: '/organiser', label: 'Organiser', icon: CalendarCheck, match: (p: string) => p.startsWith('/organiser') },
 ];
 

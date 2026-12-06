@@ -574,15 +574,6 @@ export default function CommitmentTicketPage() {
                     Pick how you want to settle the Fiber hold invoice — funds remain in your channel.
                   </p>
                 </div>
-                {c.asset === 'RUSD' && (
-                  <Link
-                    href="/funding"
-                    style={{ color: 'var(--hasp-locked)' }}
-                    className="text-xs font-semibold underline"
-                  >
-                    RUSD Testnet Note
-                  </Link>
-                )}
               </div>
 
               {/* Lock Method Tabs */}
