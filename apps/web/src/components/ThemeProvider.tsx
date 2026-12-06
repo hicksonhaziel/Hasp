@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { getThemeStyleVars, type ThemeMode } from '@hasp/ui';
 
 interface ThemeContextValue {
@@ -16,35 +16,29 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<ThemeMode>('light');
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    const saved = window.localStorage.getItem('hasp-theme');
-    const preferred: ThemeMode = saved === 'dark' ? 'dark' : 'light';
-    setModeState(preferred);
-    setHydrated(true);
-  }, []);
+  const mode: ThemeMode = 'light';
 
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = mode;
-    root.classList.toggle('dark', mode === 'dark');
-    const vars = getThemeStyleVars(mode);
+    root.dataset.theme = 'light';
+    root.classList.remove('dark');
+    const vars = getThemeStyleVars('light');
     for (const [k, v] of Object.entries(vars)) {
       root.style.setProperty(k, v);
     }
-    if (hydrated) {
-      window.localStorage.setItem('hasp-theme', mode);
+    try {
+      window.localStorage.setItem('hasp-theme', 'light');
+    } catch {
+      // ignore storage errors
     }
-  }, [mode, hydrated]);
+  }, []);
 
   return (
     <ThemeContext.Provider
       value={{
         mode,
-        setMode: setModeState,
-        toggle: () => setModeState((m) => (m === 'light' ? 'dark' : 'light')),
+        setMode: () => undefined,
+        toggle: () => undefined,
       }}
     >
       {children}

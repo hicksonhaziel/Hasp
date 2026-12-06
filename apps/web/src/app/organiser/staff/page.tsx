@@ -6,10 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   CheckCircle,
-  MoonStars,
   QrCode,
   ShieldCheck,
-  SunDim,
   WarningCircle,
   WifiSlash,
 } from '@phosphor-icons/react';
@@ -17,7 +15,6 @@ import { apiFetch, getSavedStaffToken, saveStaffToken } from '@/lib/api';
 import { HaspMarkA } from '@/components/HaspMarkA';
 import { MotionSurface } from '@/components/MotionPrimitives';
 import { QrScanner } from '@/components/QrScanner';
-import { useTheme } from '@/components/ThemeProvider';
 
 interface StaffSessionInfo {
   label: string;
@@ -28,7 +25,6 @@ interface StaffSessionInfo {
 
 function StaffScannerInner() {
   const params = useSearchParams();
-  const { mode, toggle } = useTheme();
   const [tokenInput, setTokenInput] = useState('');
   const [staffInfo, setStaffInfo] = useState<StaffSessionInfo | null>(null);
   const [passToken, setPassToken] = useState('');
@@ -121,18 +117,6 @@ function StaffScannerInner() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggle}
-              aria-label="Toggle theme"
-              style={{
-                borderColor: 'var(--hasp-border)',
-                backgroundColor: 'var(--hasp-surface-muted)',
-              }}
-              className="flex h-8 w-8 items-center justify-center rounded-xl border"
-            >
-              {mode === 'light' ? <MoonStars size={15} weight="duotone" /> : <SunDim size={15} weight="duotone" />}
-            </button>
             <Link
               href="/organiser"
               style={{

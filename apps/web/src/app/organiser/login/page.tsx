@@ -3,19 +3,17 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, EnvelopeSimple, Key, MoonStars, Sparkle, SunDim } from '@phosphor-icons/react';
+import { ArrowLeft, EnvelopeSimple, Key, Sparkle } from '@phosphor-icons/react';
 import { apiFetch, saveSessionToken } from '@/lib/api';
 import { HaspAvatar } from '@/components/HaspAvatar';
 import { HaspMarkA } from '@/components/HaspMarkA';
 import { FadeInView, MotionSurface } from '@/components/MotionPrimitives';
-import { useTheme } from '@/components/ThemeProvider';
 
 /**
  * Focused Sign-In Studio (`13-login`) — clean centered card with zero marketing navbar or footer.
  */
 export default function OrganiserLoginPage() {
   const router = useRouter();
-  const { mode, toggle } = useTheme();
   const [email, setEmail] = useState('demo-organiser@hasp.local');
   const [token, setToken] = useState('');
   const [devPreviewUrl, setDevPreviewUrl] = useState<string | null>(null);
@@ -81,18 +79,6 @@ export default function OrganiserLoginPage() {
         <Link href="/" style={{ color: 'var(--hasp-text-muted)' }} className="inline-flex items-center gap-1.5 hover:underline">
           <ArrowLeft size={14} weight="duotone" /> Back to Hasp
         </Link>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label="Toggle theme"
-          style={{
-            borderColor: 'var(--hasp-border)',
-            backgroundColor: 'var(--hasp-surface)',
-          }}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border"
-        >
-          {mode === 'light' ? <MoonStars size={16} weight="duotone" /> : <SunDim size={16} weight="duotone" />}
-        </button>
       </div>
 
       <FadeInView className="w-full max-w-md">

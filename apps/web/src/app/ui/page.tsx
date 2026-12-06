@@ -6,7 +6,6 @@ import { tokens } from '@hasp/ui';
 import { HaspAvatar } from '@/components/HaspAvatar';
 import { HaspMarkA } from '@/components/HaspMarkA';
 import { FadeInView, MotionSurface, StatusPill } from '@/components/MotionPrimitives';
-import { useTheme } from '@/components/ThemeProvider';
 
 const SAMPLE_STATES = [
   'REGISTERED',
@@ -23,7 +22,6 @@ const SAMPLE_STATES = [
 ];
 
 export default function DesignSystemShowcasePage() {
-  const { mode, toggle } = useTheme();
   const [markState, setMarkState] = useState<'locked' | 'released'>('locked');
 
   return (
@@ -50,17 +48,6 @@ export default function DesignSystemShowcasePage() {
               className="rounded-xl border px-4 py-2 text-xs font-semibold"
             >
               Toggle Latch ({markState})
-            </button>
-            <button
-              type="button"
-              onClick={toggle}
-              style={{
-                backgroundColor: 'var(--hasp-primary)',
-                color: 'var(--hasp-primary-text)',
-              }}
-              className="rounded-xl px-4 py-2 text-xs font-semibold"
-            >
-              Mode: {mode}
             </button>
           </div>
         </div>

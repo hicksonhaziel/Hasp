@@ -3,18 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, MoonStars, SunDim } from '@phosphor-icons/react';
+import { ArrowLeft } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiFetch } from '@/lib/api';
 import { HaspMarkA } from '@/components/HaspMarkA';
-import { useTheme } from '@/components/ThemeProvider';
 
 /**
  * Fullscreen Door Check-In Kiosk (`07-door-qr-kiosk`) — strictly zero website navbar or footer.
  */
 export default function DoorQrKioskPage() {
   const { slug } = useParams<{ slug: string }>();
-  const { mode, toggle } = useTheme();
   const [title, setTitle] = useState(slug);
   const [qrData, setQrData] = useState<{ token: string; expiresAtMs: number; ttlSeconds: number } | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(60);
@@ -60,19 +58,6 @@ export default function DoorQrKioskPage() {
         >
           <ArrowLeft size={14} weight="duotone" /> Exit Kiosk
         </Link>
-
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label="Toggle theme"
-          style={{
-            backgroundColor: 'var(--hasp-surface)',
-            borderColor: 'var(--hasp-border)',
-          }}
-          className="flex h-9 w-9 items-center justify-center rounded-full border"
-        >
-          {mode === 'light' ? <MoonStars size={16} weight="duotone" /> : <SunDim size={16} weight="duotone" />}
-        </button>
       </div>
 
       {/* Central High-Contrast QR Poster */}

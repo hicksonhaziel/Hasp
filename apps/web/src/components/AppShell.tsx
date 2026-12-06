@@ -8,17 +8,13 @@ import {
   CalendarCheck,
   Compass,
   List,
-  MoonStars,
-  SlidersHorizontal,
   Sparkle,
-  SunDim,
   Ticket,
   Wallet,
   X,
 } from '@phosphor-icons/react';
 import { HaspAvatar } from './HaspAvatar';
 import { HaspMarkA } from './HaspMarkA';
-import { useTheme } from './ThemeProvider';
 
 const NAV_LINKS = [
   { href: '/', label: 'Explore', icon: Compass, match: (p: string) => p === '/' || p.startsWith('/events') },
@@ -45,7 +41,6 @@ export function AppShell({
   hideChrome?: boolean;
 }) {
   const pathname = usePathname();
-  const { mode, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const focusedRoute = hideChrome || isFocusedRoutePath(pathname);
@@ -58,7 +53,7 @@ export function AppShell({
     <div className="flex min-h-screen flex-col hasp-gradient-mesh">
       <header
         style={{
-          backgroundColor: mode === 'dark' ? 'rgba(0, 0, 0, 0.88)' : 'rgba(255, 255, 255, 0.92)',
+          backgroundColor: 'rgba(255, 255, 255, 0.92)',
           borderColor: 'var(--hasp-border)',
         }}
         className="sticky top-0 z-40 border-b backdrop-blur-lg"
@@ -102,48 +97,6 @@ export function AppShell({
           </nav>
 
           <div className="flex items-center gap-2">
-            <Link
-              href="/admin"
-              title="Ops & Nodes Console"
-              aria-label="Ops and Nodes Console"
-              style={{
-                borderColor: 'var(--hasp-border)',
-                backgroundColor: pathname?.startsWith('/admin')
-                  ? 'var(--hasp-locked-soft)'
-                  : 'var(--hasp-surface-muted)',
-                color: pathname?.startsWith('/admin') ? 'var(--hasp-locked)' : 'var(--hasp-text)',
-              }}
-              className="hidden h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold sm:inline-flex"
-            >
-              <SlidersHorizontal size={16} weight="duotone" />
-              <span className="hidden xl:inline">Ops</span>
-            </Link>
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.92 }}
-              onClick={toggle}
-              aria-label={`Switch to ${mode === 'light' ? 'dark' : 'light'} mode`}
-              style={{
-                borderColor: 'var(--hasp-border)',
-                backgroundColor: 'var(--hasp-surface-muted)',
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border"
-            >
-              <motion.span
-                key={mode}
-                initial={{ rotate: -25, opacity: 0.6 }}
-                animate={{ rotate: 0, opacity: 1 }}
-                transition={{ duration: 0.2 }}
-              >
-                {mode === 'light' ? (
-                  <MoonStars size={18} weight="duotone" />
-                ) : (
-                  <SunDim size={18} weight="duotone" />
-                )}
-              </motion.span>
-            </motion.button>
-
             <Link
               href="/me"
               title="Your Attendee Passport"
@@ -201,18 +154,6 @@ export function AppShell({
                     </Link>
                   );
                 })}
-                <Link
-                  href="/admin"
-                  onClick={() => setMenuOpen(false)}
-                  style={{
-                    backgroundColor: 'var(--hasp-surface-muted)',
-                    color: 'var(--hasp-text)',
-                  }}
-                  className="flex items-center gap-2 rounded-2xl px-3 py-2.5"
-                >
-                  <SlidersHorizontal size={16} weight="duotone" />
-                  <span>Ops & Nodes</span>
-                </Link>
                 <Link
                   href="/organiser/new"
                   onClick={() => setMenuOpen(false)}
