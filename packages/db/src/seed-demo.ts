@@ -53,6 +53,24 @@ export async function seedDemoData(pool: pg.Pool, opts?: { resetDemoEvent?: bool
      ON CONFLICT (key) DO NOTHING`,
   );
 
+  const defaultFlags: Array<[string, boolean, string]> = [
+    ['experiment_mode', true, 'Live 50/50 A/B experiment arm randomisation on enabled events (ORG-16)'],
+    ['telegram_bot', true, 'Telegram bot commands and proactive lock prompts (COM-02)'],
+    ['kickback_policies', true, 'Kickback, donation, split, and credit-toward-bill policies (POL-02..05)'],
+    ['reliability_waivers', true, 'Privacy-preserving attendee reliability tiers and trusted waivers (REL-01..03)'],
+    ['ckb_attestation', true, 'Layer-1 CKB testnet attendance attestation proofs (CHK-07 / REL-04)'],
+    ['channel_sharding', true, 'Multi-channel hold sharding above 30 concurrent locks (ENG-11)'],
+    ['rusd_deposits', true, 'Testnet RUSD UDT deposit configuration (ENG-16 / Spike S9; awaiting upstream RUSD faucet)'],
+  ];
+  for (const [key, enabled, description] of defaultFlags) {
+    await pool.query(
+      `INSERT INTO feature_flags (key, enabled, description)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (key) DO NOTHING`,
+      [key, enabled, description],
+    );
+  }
+
   const eventSlug = 'fiber-demo-meetup';
   if (opts?.resetDemoEvent) {
     await pool.query('DELETE FROM events WHERE slug = $1', [eventSlug]);

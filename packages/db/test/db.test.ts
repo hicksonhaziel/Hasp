@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { createPool } from '../src/index.js';
 
 describe('@hasp/db schema and pool', () => {
-  it('ships 001_init.sql and 002_phase2.sql with all required tables', async () => {
+  it('ships 001_init.sql, 002_phase2.sql, and 003_phase3.sql with all required tables', async () => {
     const dir = dirname(fileURLToPath(import.meta.url));
     const sql1 = await readFile(resolve(dir, '../migrations/001_init.sql'), 'utf8');
     const sql2 = await readFile(resolve(dir, '../migrations/002_phase2.sql'), 'utf8');
-    const combined = `${sql1}\n${sql2}`;
+    const sql3 = await readFile(resolve(dir, '../migrations/003_phase3.sql'), 'utf8');
+    const combined = `${sql1}\n${sql2}\n${sql3}`;
     const requiredTables = [
       'organisations',
       'users',
@@ -33,6 +34,12 @@ describe('@hasp/db schema and pool', () => {
       'staff_checkin_links',
       'reconciliation_runs',
       'ops_settings',
+      'feature_flags',
+      'telegram_links',
+      'notification_preferences',
+      'ckb_attestations',
+      'ops_alerts',
+      'event_digests',
     ];
     for (const table of requiredTables) {
       expect(combined).toContain(`CREATE TABLE IF NOT EXISTS ${table}`);

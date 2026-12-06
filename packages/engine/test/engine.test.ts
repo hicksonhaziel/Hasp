@@ -2,12 +2,25 @@ import { describe, expect, it } from 'vitest';
 import {
   GuardViolationError,
   IllegalTransitionError,
+  TESTNET_RUSD_UDT_SCRIPT,
+  assessChannelLiquidity,
+  assignExperimentArm,
+  buildCkbAttendanceAttestationPayload,
+  computeCreditAllocation,
   computeHoldExpiryDelta,
+  computeKickbackDistribution,
   computeOrganiserBalance,
+  computeReliabilityProfile,
+  computeSplitDistribution,
   decryptPreimage,
   detectCommitmentDrift,
   encryptPreimage,
+  formatAssetAmount,
   generatePreimageAndHash,
+  hashReliabilitySubject,
+  isDepositWaivedForAttendee,
+  parseAssetAmount,
+  selectShardedChannelPlan,
   transitionCommitment,
   validateEventCommitmentSettings,
   type CommitmentRecord,
@@ -343,5 +356,121 @@ describe('Phase 2 validation, organiser balance, and drift detection', () => {
       nowMs: BASE_TIME + 1000,
     });
     expect(dropped.commitment.state).toBe('LOCK_TIMEOUT');
+  });
+});
+
+describe('Phase 3 policies, reliability, liquidity/sharding, UDT & attestations', () => {
+  it('assigns deterministic 50/50 experiment arms and exact kickback/split/credit math', () => {
+    const armA = assignExperimentArm({ seedKey: 'ev1:alice@example.com', depositRatio: 0.5 });
+    const armARepeat = assignExperimentArm({ seedKey: 'ev1:alice@example.com', depositRatio: 0.5 });
+    expect(armA).toBe(armARepeat);
+
+    const kickbacks = computeKickbackDistribution({
+      forfeitedTotalRaw: 100n,
+      eligibleRecipientIds: ['u1', 'u2', 'u3'],
+    });
+    expect(kickbacks.map((k) => k.amountRaw)).toEqual([34n, 33n, 33n]);
+    expect(kickbacks.reduce((s, k) => s + k.amountRaw, 0n)).toBe(100n);
+
+    const split = computeSplitDistribution({
+      forfeitedTotalRaw: 1000n,
+      organiserPct: 50,
+      kickbackPct: 30,
+      donationPct: 20,
+      eligibleRecipientIds: ['u1', 'u2'],
+    });
+    expect(split.organiserRaw).toBe(500n);
+    expect(split.donationRaw).toBe(200n);
+    expect(split.kickbacks.map((k) => k.amountRaw)).toEqual([150n, 150n]);
+
+    const credit = computeCreditAllocation({ depositRaw: 200_000_000n, billTotalRaw: 500_000_000n });
+    expect(credit).toEqual({
+      creditAppliedRaw: 200_000_000n,
+      remainingDueRaw: 300_000_000n,
+      excessRefundRaw: 0n,
+    });
+  });
+
+  it('computes private reliability profiles, opt-out hiding, and automatic waivers', () => {
+    const hash1 = hashReliabilitySubject('Alice@Example.com ');
+    const hash2 = hashReliabilitySubject('alice@example.com');
+    expect(hash1).toBe(hash2);
+
+    const trusted = computeReliabilityProfile({ showsCount: 4, noshowsCount: 0, optedOut: false });
+    expect(trusted.band).toBe('trusted');
+    expect(trusted.scorePct).toBe(100);
+
+    const waived = isDepositWaivedForAttendee({
+      showsCount: 4,
+      noshowsCount: 0,
+      optedOut: false,
+      waiverMinShows: 3,
+    });
+    expect(waived.waived).toBe(true);
+
+    const hidden = isDepositWaivedForAttendee({
+      showsCount: 10,
+      noshowsCount: 0,
+      optedOut: true,
+      waiverMinShows: 2,
+    });
+    expect(hidden.waived).toBe(false);
+  });
+
+  it('evaluates S6 TLC probability bounds and selects least-loaded channel shard', () => {
+    const nearCap = assessChannelLiquidity({
+      channelId: '0xch1',
+      nodeId: 'organiser',
+      peerPubkey: '0xhub',
+      enabled: true,
+      localBalanceRaw: 500_000_000n,
+      remoteBalanceRaw: 500_000_000n,
+      pendingTlcCount: 25,
+    });
+    expect(nearCap.status).toBe('NEAR_ROUTE_CAP');
+    expect(nearCap.canAcceptHold).toBe(true);
+
+    const plan = selectShardedChannelPlan({
+      requiredAmountRaw: 200_000_000n,
+      channels: [
+        {
+          channelId: '0xbusy',
+          nodeId: 'organiser',
+          peerPubkey: '0xhub',
+          enabled: true,
+          localBalanceRaw: 500_000_000n,
+          remoteBalanceRaw: 500_000_000n,
+          pendingTlcCount: 26,
+        },
+        {
+          channelId: '0xfresh',
+          nodeId: 'organiser',
+          peerPubkey: '0xhub',
+          enabled: true,
+          localBalanceRaw: 500_000_000n,
+          remoteBalanceRaw: 500_000_000n,
+          pendingTlcCount: 2,
+        },
+      ],
+    });
+    expect(plan.selectedChannelId).toBe('0xfresh');
+    expect(plan.shardRequired).toBe(true);
+  });
+
+  it('handles RUSD/CKB formatting and CKB L1 attestation digest generation', () => {
+    expect(TESTNET_RUSD_UDT_SCRIPT.hash_type).toBe('type');
+    expect(parseAssetAmount('2.5', 'RUSD')).toBe(250_000_000n);
+    expect(formatAssetAmount('250000000', 'RUSD')).toBe('$2.5 RUSD');
+
+    const att = buildCkbAttendanceAttestationPayload({
+      commitmentId: 'cmt-99',
+      eventId: 'ev-99',
+      eventSlug: 'demo',
+      checkedInAtIso: '2026-12-06T07:00:00.000Z',
+      method: 'venue_qr',
+      tipBlockNumber: '0x1637547',
+    });
+    expect(att.attestationDigest.startsWith('0x')).toBe(true);
+    expect(att.outputDataHex.startsWith('0x')).toBe(true);
   });
 });
