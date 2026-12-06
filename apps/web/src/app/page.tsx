@@ -2,19 +2,18 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   CalendarBlank,
   CheckCircle,
   Compass,
   CurrencyCircleDollar,
-  Lightning,
   LockSimple,
   MapPin,
+  QrCode,
   Ticket,
   UsersThree,
-  Wallet,
 } from '@phosphor-icons/react';
 import { apiFetch, formatAssetAmount, formatDateRange, getSavedAttendeeIdentifier } from '@/lib/api';
 import { HaspAvatar } from '@/components/HaspAvatar';
@@ -43,13 +42,6 @@ interface EventRow {
   waitlisted_count: string;
 }
 
-interface StatusSnapshot {
-  status: string;
-  nodes: Array<{ id: string; label: string; healthy: boolean }>;
-  channelsCount: number;
-  releaseStats: { avg_ms: string | null; cnt: number };
-}
-
 const TYPE_FILTERS = [
   { key: 'all', label: 'All events' },
   { key: 'meetup', label: 'In-Person & Meetups' },
@@ -66,7 +58,6 @@ const POLICY_LABELS: Record<string, string> = {
 
 export default function HomePage() {
   const [events, setEvents] = useState<EventRow[]>([]);
-  const [statusSnapshot, setStatusSnapshot] = useState<StatusSnapshot | null>(null);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [savedIdent, setSavedIdent] = useState('');
@@ -74,14 +65,12 @@ export default function HomePage() {
 
   useEffect(() => {
     setSavedIdent(getSavedAttendeeIdentifier());
-    Promise.all([
-      apiFetch<{ events: EventRow[] }>('/api/events').catch(() => ({ events: [] })),
-      apiFetch<StatusSnapshot>('/api/status').catch(() => null),
-    ]).then(([evRes, stRes]) => {
-      setEvents(evRes.events);
-      setStatusSnapshot(stRes);
-      setLoading(false);
-    });
+    apiFetch<{ events: EventRow[] }>('/api/events')
+      .catch(() => ({ events: [] }))
+      .then((evRes) => {
+        setEvents(evRes.events);
+        setLoading(false);
+      });
   }, []);
 
   const filteredEvents = useMemo(() => {
@@ -96,46 +85,46 @@ export default function HomePage() {
     return active.filter((e) => e.event_type === filter);
   }, [events, filter]);
 
-  const healthyNodes = statusSnapshot?.nodes.filter((n) => n.healthy).length ?? 0;
-  const avgReleaseLabel = statusSnapshot?.releaseStats?.avg_ms
-    ? `${statusSnapshot.releaseStats.avg_ms} ms`
-    : 'Live';
-
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       {/* Hero section */}
-      <section className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
+      <section className="grid items-center gap-10 pt-10 pb-16 sm:pt-16 sm:pb-24 lg:grid-cols-12 lg:gap-14 lg:pt-20 lg:pb-28">
         <FadeInView className="lg:col-span-7">
-          <h1 className="font-display text-4xl leading-[1.08] tracking-tight sm:text-5xl lg:text-[3.35rem]">
+          <h1 className="font-display text-4xl leading-[1.1] tracking-tight sm:text-5xl lg:text-[3.5rem]">
             Lock your spot.{' '}
-            <span
-              className="bg-clip-text text-transparent"
-              style={{
-                backgroundImage:
-                  'linear-gradient(110deg, var(--hasp-locked) 0%, #7B8DF2 50%, var(--hasp-accent-orchid) 100%)',
-              }}
-            >
-              Get it back
+            <span className="relative inline-block">
+              <span style={{ color: 'var(--hasp-locked)' }}>Get it back</span>
+              <motion.span
+                aria-hidden="true"
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.45, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  backgroundColor: 'var(--hasp-accent-periwinkle)',
+                  transformOrigin: 'left',
+                }}
+                className="absolute inset-x-0 -bottom-1 h-1 rounded-full opacity-85"
+              />
             </span>{' '}
             when you show up.
           </h1>
 
           <p
             style={{ color: 'var(--hasp-text-muted)' }}
-            className="mt-4 max-w-2xl text-base leading-relaxed sm:text-lg"
+            className="mt-6 max-w-xl text-base leading-relaxed sm:text-lg"
           >
             Refundable commitment deposits for meetups, cohorts, online sessions, and bookings.
-            Your funds stay inside your own Nervos Fiber channel — and unlock the instant you check in.
+            Your deposit stays under your own key — and releases the moment you check in.
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center gap-3.5">
             <a
               href="#events"
               style={{
                 backgroundColor: 'var(--hasp-primary)',
                 color: 'var(--hasp-primary-text)',
               }}
-              className="inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold shadow-sm transition-transform hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-semibold shadow-sm transition-transform hover:-translate-y-0.5"
             >
               <Compass size={18} weight="duotone" />
               Browse open events
@@ -148,110 +137,160 @@ export default function HomePage() {
                 borderColor: 'var(--hasp-border)',
                 color: 'var(--hasp-text)',
               }}
-              className="inline-flex items-center gap-2 rounded-2xl border px-5 py-3 text-sm font-semibold transition-transform hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2 rounded-2xl border px-6 py-3.5 text-sm font-semibold transition-transform hover:-translate-y-0.5"
             >
               Host an event <ArrowRight size={15} weight="duotone" />
             </Link>
           </div>
 
-          {/* Community identity strip */}
-          <div className="mt-8 flex flex-wrap items-center gap-4">
+          <div className="mt-10 flex flex-wrap items-center gap-4">
             <div className="flex -space-x-2.5">
-              <HaspAvatar role="organiser" size={36} alt="Community host" />
-              <HaspAvatar role="attendee" size={36} alt="Verified attendee" />
-              <HaspAvatar role="builder" size={36} alt="Fiber builder" />
+              <HaspAvatar role="organiser" size={38} alt="Community host" />
+              <HaspAvatar role="attendee" size={38} alt="Verified attendee" />
+              <HaspAvatar role="builder" size={38} alt="Fiber builder" />
             </div>
             <div className="text-xs leading-snug" style={{ color: 'var(--hasp-text-muted)' }}>
               <div className="font-semibold" style={{ color: 'var(--hasp-text)' }}>
-                Built on real Fiber Hold Invoices
+                Built for community hosts &amp; attendees
               </div>
               <div>
-                Zero gas on lock or release · {healthyNodes}/3 Fiber nodes online ·{' '}
-                {statusSnapshot?.channelsCount ?? 0} active channels
+                Zero fee to lock or release · Instant door QR verification
               </div>
             </div>
           </div>
         </FadeInView>
 
-        {/* Right Interactive Hero Card */}
+        {/* Right Interactive Event Pass Card */}
         <FadeInView delay={0.12} className="lg:col-span-5">
-          <MotionSurface className="relative overflow-hidden p-5 sm:p-6">
-            <div className="relative overflow-hidden rounded-2xl">
-              <img
-                src="/brand/event-cover-fiber.jpg"
-                alt="Fiber Network geometric mesh cover"
-                className="h-36 w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#11131A]/85 via-[#11131A]/25 to-transparent" />
-              <div className="absolute inset-x-4 bottom-3 flex items-center justify-between text-white">
+          <MotionSurface className="overflow-hidden">
+            <div className="h-1.5 w-full hasp-spectrum-bar" />
+            <div className="p-6 sm:p-7">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <HaspMarkA framed state={previewLocked ? 'locked' : 'released'} size={42} />
+                  <div>
+                    <div className="font-display text-base leading-tight">
+                      Friday Builders Meetup
+                    </div>
+                    <div className="mt-0.5 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
+                      Attendee Pass Preview
+                    </div>
+                  </div>
+                </div>
+                <AnimatePresence mode="wait">
+                  <motion.span
+                    key={previewLocked ? 'locked' : 'released'}
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={{ duration: 0.18 }}
+                    style={{
+                      backgroundColor: previewLocked
+                        ? 'var(--hasp-locked-soft)'
+                        : 'var(--hasp-released-soft)',
+                      color: previewLocked
+                        ? 'var(--hasp-locked)'
+                        : 'var(--hasp-released)',
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold"
+                  >
+                    {previewLocked ? (
+                      <>
+                        <LockSimple size={12} weight="duotone" />
+                        Seat Held
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle size={12} weight="duotone" />
+                        Returned
+                      </>
+                    )}
+                  </motion.span>
+                </AnimatePresence>
+              </div>
+
+              <div
+                style={{
+                  backgroundColor: 'var(--hasp-surface-muted)',
+                  borderColor: 'var(--hasp-border)',
+                }}
+                className="mt-5 flex items-center justify-between rounded-2xl border px-4 py-3.5"
+              >
                 <div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider opacity-85">
-                    FIBER HOLD MECHANISM
+                  <div className="text-[11px] font-medium" style={{ color: 'var(--hasp-text-muted)' }}>
+                    {previewLocked ? 'Refundable deposit' : 'Deposit unlocked'}
                   </div>
-                  <div className="font-display text-lg leading-tight">
-                    {previewLocked ? 'Hold Active · Seat Secured' : 'Latch Released · 100% Returned'}
+                  <div className="mt-0.5 font-mono text-xl font-semibold tracking-tight">
+                    5.00 HUSD
                   </div>
                 </div>
-                <HaspMarkA state={previewLocked ? 'locked' : 'released'} size={34} />
+                <div className="text-right">
+                  <div className="text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
+                    Check-in return
+                  </div>
+                  <div
+                    className="mt-0.5 font-mono text-xs font-semibold"
+                    style={{ color: 'var(--hasp-released)' }}
+                  >
+                    100% returned
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-              <div
-                style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-                className="rounded-2xl p-3"
-              >
-                <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                  Protocol Fee
+              <div className="mt-5 space-y-2.5 text-xs">
+                <div
+                  style={{
+                    backgroundColor: previewLocked
+                      ? 'var(--hasp-locked-soft)'
+                      : 'var(--hasp-surface-muted)',
+                    color: previewLocked ? 'var(--hasp-locked)' : 'var(--hasp-text-muted)',
+                  }}
+                  className="flex items-center gap-3 rounded-2xl px-3.5 py-2.5 transition-colors"
+                >
+                  <LockSimple size={16} weight="duotone" className="shrink-0" />
+                  <span className="font-medium">
+                    1. Hold deposit in your wallet to confirm seat
+                  </span>
                 </div>
-                <div className="mt-0.5 font-mono text-base font-semibold">0 CKB</div>
-              </div>
-              <div
-                style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-                className="rounded-2xl p-3"
-              >
-                <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                  Avg Release
-                </div>
-                <div className="mt-0.5 font-mono text-base font-semibold" style={{ color: 'var(--hasp-released)' }}>
-                  {avgReleaseLabel}
-                </div>
-              </div>
-              <div
-                style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-                className="rounded-2xl p-3"
-              >
-                <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                  Assets
-                </div>
-                <div className="mt-0.5 font-mono text-base font-semibold">CKB / HUSD</div>
-              </div>
-            </div>
 
-            <div className="mt-4 flex items-center justify-between gap-3">
+                <div
+                  style={{
+                    backgroundColor: !previewLocked
+                      ? 'var(--hasp-released-soft)'
+                      : 'var(--hasp-surface-muted)',
+                    color: !previewLocked ? 'var(--hasp-released)' : 'var(--hasp-text-muted)',
+                  }}
+                  className="flex items-center gap-3 rounded-2xl px-3.5 py-2.5 transition-colors"
+                >
+                  <QrCode size={16} weight="duotone" className="shrink-0" />
+                  <span className="font-medium">
+                    2. Scan door QR at arrival — hold cancels instantly
+                  </span>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setPreviewLocked((v) => !v)}
                 style={{
-                  backgroundColor: previewLocked ? 'var(--hasp-locked-soft)' : 'var(--hasp-released-soft)',
-                  color: previewLocked ? 'var(--hasp-locked)' : 'var(--hasp-released)',
-                }}
-                className="flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-colors"
-              >
-                <Lightning size={15} weight="duotone" />
-                {previewLocked ? 'Simulate Door Check-In -> Release' : 'Reset Latch Preview -> Locked'}
-              </button>
-              <Link
-                href="/funding"
-                style={{
-                  borderColor: 'var(--hasp-border)',
                   backgroundColor: 'var(--hasp-surface-muted)',
+                  borderColor: 'var(--hasp-border)',
+                  color: 'var(--hasp-text)',
                 }}
-                className="inline-flex items-center gap-1.5 rounded-2xl border px-3 py-2.5 text-xs font-semibold"
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-semibold transition-transform hover:-translate-y-0.5"
               >
-                <Wallet size={15} weight="duotone" />
-                Wallet setup
-              </Link>
+                {previewLocked ? (
+                  <>
+                    <CheckCircle size={15} weight="duotone" style={{ color: 'var(--hasp-released)' }} />
+                    Preview door check-in release
+                  </>
+                ) : (
+                  <>
+                    <LockSimple size={15} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
+                    Reset preview to held state
+                  </>
+                )}
+              </button>
             </div>
           </MotionSurface>
         </FadeInView>
