@@ -58,3 +58,7 @@ The host account rehearsal now waits through the normal code resend cooldown. Tw
 The account rehearsal fills one seat, registers a second synthetic guest, then releases the unpaid seat from a second sign-in. The local SMTP receiver checks that the waiting guest receives a confirmation and a promotion with their own ticket URL, the HUSD amount and a claim deadline. No payment occurs in this rehearsal.
 
 For external acceptance, repeat with consenting test recipients on the HTTPS deployment. Confirm delivery in the recipient inbox, follow the ticket link on another device and compare the amount and deadline with the invitation. Record the result without storing email addresses, sign-in codes or ticket links.
+
+### D14-02 · Queue recovery
+
+Build the engine and API, then run `node tests/e2e/queue.mjs` from the repository root with local PostgreSQL and the three Fiber testnet nodes. Each run creates a separate hasp_test_queue schema and leaves it for inspection. Two simultaneous drops plus a retry and an incoming RSVP kept queue priority. The next ticket moved to first place. Moving one claim deadline into the past cancelled a real unpaid HUSD invoice before the next offer. Cancelling the workshop twice closed the remaining queue without further offers. This exercise does not pay an invoice.

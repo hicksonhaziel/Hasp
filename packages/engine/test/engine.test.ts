@@ -482,3 +482,14 @@ describe('Phase 3 policies, reliability, liquidity/sharding, UDT & attestations'
     expect(att.outputDataHex.startsWith('0x')).toBe(true);
   });
 });
+
+it.each([
+  ['PROMOTE_FROM_WAITLIST','INVITED_TO_LOCK'],
+  ['PROMOTE_WITHOUT_DEPOSIT','REGISTERED'],
+  ['LOCK_EXPIRED_UNPAID','LOCK_TIMEOUT'],
+] as const)('handles %s on a waiting ticket exactly once', (action, state) => {
+  const input = {action, actor:SYSTEM, nowMs:BASE_TIME, idempotencyKey:'queue:'+action};
+  const result = transitionCommitment(baseCommitment({state:'WAITLISTED'}),input);
+  expect(result.commitment.state).toBe(state);
+  expect(transitionCommitment(result.commitment,input).changed).toBe(false);
+});

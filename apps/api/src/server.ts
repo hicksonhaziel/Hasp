@@ -713,9 +713,9 @@ export async function buildServer(deps: ServerDeps): Promise<{
         await client.query('ROLLBACK');
         return reply.status(404).send({ error: 'Event not found' });
       }
-      if (ev.status !== 'published') {
+      if (ev.status !== 'published' || ev.ends_at.getTime() <= Date.now()) {
         await client.query('ROLLBACK');
-        return reply.status(400).send({ error: `Event is ${ev.status} and not accepting RSVPs` });
+        return reply.status(400).send({ error: 'This event is no longer accepting reservations.' });
       }
 
       // The event row lock serialises double taps and retries for the same reservation.
@@ -734,22 +734,17 @@ export async function buildServer(deps: ServerDeps): Promise<{
           return { registrationStatus: registration_status, commitment };
         }
       }
-      const activeRes = await client.query<{ cnt: number }>(
-        `SELECT COUNT(*)::int AS cnt FROM registrations
-         WHERE event_id = $1 AND status IN ('REGISTERED', 'PROMOTED')`,
+      // Keep the queue ahead of new RSVPs while a vacancy awaits promotion.
+      const inventory = await client.query<{ active: number; last_position: number | null }>(
+        `SELECT COUNT(*) FILTER (WHERE status IN ('REGISTERED','PROMOTED'))::int AS active,
+                MAX(COALESCE(waitlist_position,0)) FILTER (WHERE status='WAITLISTED') AS last_position
+         FROM registrations WHERE event_id=$1`,
         [ev.id],
       );
-      const isFull = activeRes.rows[0]!.cnt >= ev.capacity;
+      const { active, last_position } = inventory.rows[0]!;
+      const isFull = active >= ev.capacity || last_position !== null;
       registrationStatus = isFull ? 'WAITLISTED' : 'REGISTERED';
-
-      let waitlistPos: number | null = null;
-      if (isFull) {
-        const wlRes = await client.query<{ cnt: number }>(
-          `SELECT COUNT(*)::int AS cnt FROM registrations WHERE event_id = $1 AND status = 'WAITLISTED'`,
-          [ev.id],
-        );
-        waitlistPos = wlRes.rows[0]!.cnt + 1;
-      }
+      const waitlistPos = isFull ? (last_position ?? 0) + 1 : null;
 
       const ident = parsed.data.email?.trim().toLowerCase() || parsed.data.telegramHandle?.trim().toLowerCase() || '';
       const expFlagEnabled = await isFeatureFlagEnabled(deps.pool, 'experiment_mode', true).catch(() => true);
@@ -1054,7 +1049,11 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const { id } = req.params as { id: string };
     const cmtRes = await deps.pool.query(
       `SELECT c.*, r.attendee_name, r.attendee_email, r.telegram_handle, r.status AS registration_status,
-              r.waitlist_position, r.claim_expires_at, r.checkin_secret_nonce, r.event_id,
+              CASE WHEN r.status='WAITLISTED' THEN (
+                SELECT COUNT(*)::int FROM registrations q WHERE q.event_id=r.event_id
+                AND q.status='WAITLISTED' AND (q.waitlist_position,q.created_at,q.id)
+                <= (r.waitlist_position,r.created_at,r.id)
+              ) END AS waitlist_position, r.claim_expires_at, r.checkin_secret_nonce, r.event_id,
               r.experiment_arm, r.deposit_waived, r.waiver_reason, r.credit_applied_shannons,
               o.name AS organisation_name, e.cover_image_url, o.logo_url AS organisation_logo, e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
               e.starts_at AS event_starts_at, e.ends_at AS event_ends_at, e.location_or_url,

@@ -104,63 +104,9 @@ export class CommitmentService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const res = await client.query<DbCommitmentRow>(
-        'SELECT * FROM commitments WHERE id = $1 FOR UPDATE',
-        [commitmentId],
-      );
-      const row = res.rows[0];
-      if (!row) {
-        throw new Error(`Commitment ${commitmentId} not found`);
-      }
-
-      const current = rowToRecord(row);
-      const result = transitionCommitment(current, input);
-
-      if (result.changed && result.auditEntry) {
-        await client.query(
-          `UPDATE commitments
-           SET state = $2,
-               last_idempotency_key = $3,
-               payment_hash = $4,
-               invoice_expires_at = $5,
-               checkin_id = $6,
-               release_latency_ms = COALESCE($7, release_latency_ms),
-               updated_at = to_timestamp($8 / 1000.0)
-           WHERE id = $1`,
-          [
-            commitmentId,
-            result.commitment.state,
-            result.commitment.lastIdempotencyKey ?? null,
-            result.commitment.paymentHash ?? null,
-            result.commitment.invoiceExpiresAtMs
-              ? new Date(result.commitment.invoiceExpiresAtMs)
-              : null,
-            result.commitment.checkinId ?? null,
-            extra?.releaseLatencyMs ?? null,
-            result.commitment.updatedAtMs,
-          ],
-        );
-
-        await client.query(
-          `INSERT INTO audit_log
-           (commitment_id, from_state, to_state, action, actor_kind, actor_id, idempotency_key, reason, occurred_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, to_timestamp($9 / 1000.0))`,
-          [
-            result.auditEntry.commitmentId,
-            result.auditEntry.fromState,
-            result.auditEntry.toState,
-            result.auditEntry.action,
-            result.auditEntry.actor.kind,
-            result.auditEntry.actor.id,
-            result.auditEntry.idempotencyKey,
-            result.auditEntry.reason ?? null,
-            result.auditEntry.occurredAtMs,
-          ],
-        );
-      }
-
+      const result = await this.transitionInTransaction(client, commitmentId, input, extra);
       await client.query('COMMIT');
-      return { changed: result.changed, commitment: result.commitment };
+      return result;
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
@@ -169,10 +115,100 @@ export class CommitmentService {
     }
   }
 
+  private async transitionInTransaction(
+    client: Pick<DbPool, 'query'>,
+    commitmentId: string,
+    input: TransitionInput,
+    extra?: { releaseLatencyMs?: number },
+  ) {
+    const res = await client.query<DbCommitmentRow>(
+      'SELECT * FROM commitments WHERE id = $1 FOR UPDATE',
+      [commitmentId],
+    );
+    const row = res.rows[0];
+    if (!row) {
+      throw new Error(`Commitment ${commitmentId} not found`);
+    }
+    if (input.action === 'LOCK_EXPIRED_UNPAID' && row.state === 'LOCK_PENDING') {
+      const closed = await client.query(
+        "SELECT 1 FROM invoices WHERE payment_hash=$1 AND fiber_status IN ('Expired','Cancelled')",
+        [row.payment_hash],
+      );
+      if (!closed.rowCount) throw new Error('Waiting for the payment status before freeing this seat.');
+    }
+    const current = rowToRecord(row);
+    const result = transitionCommitment(current, input);
+    if (result.changed && result.auditEntry) {
+      await client.query(
+        `UPDATE commitments
+         SET state = $2,
+             last_idempotency_key = $3,
+             payment_hash = $4,
+             invoice_expires_at = $5,
+             checkin_id = $6,
+             release_latency_ms = COALESCE($7, release_latency_ms),
+             updated_at = to_timestamp($8 / 1000.0)
+         WHERE id = $1`,
+        [
+          commitmentId,
+          result.commitment.state,
+          result.commitment.lastIdempotencyKey ?? null,
+          result.commitment.paymentHash ?? null,
+          result.commitment.invoiceExpiresAtMs
+            ? new Date(result.commitment.invoiceExpiresAtMs)
+            : null,
+          result.commitment.checkinId ?? null,
+          extra?.releaseLatencyMs ?? null,
+          result.commitment.updatedAtMs,
+        ],
+      );
+      await client.query(
+        `INSERT INTO audit_log
+         (commitment_id, from_state, to_state, action, actor_kind, actor_id, idempotency_key, reason, occurred_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, to_timestamp($9 / 1000.0))`,
+        [
+          result.auditEntry.commitmentId,
+          result.auditEntry.fromState,
+          result.auditEntry.toState,
+          result.auditEntry.action,
+          result.auditEntry.actor.kind,
+          result.auditEntry.actor.id,
+          result.auditEntry.idempotencyKey,
+          result.auditEntry.reason ?? null,
+          result.auditEntry.occurredAtMs,
+        ],
+      );
+    }
+    if (result.changed && input.action === 'CONFIRM_RELEASED') {
+      await client.query(
+        `UPDATE registrations SET status='CANCELLED', updated_at=NOW()
+         WHERE id=(SELECT registration_id FROM commitments WHERE id=$1)
+         AND EXISTS (SELECT 1 FROM audit_log WHERE commitment_id=$1 AND action IN ('CANCEL_EARLY','EVENT_CANCELLED'))`,
+        [commitmentId],
+      );
+    }
+    if (result.changed && input.action === 'LOCK_EXPIRED_UNPAID') {
+      await client.query(
+        `UPDATE registrations SET status='CANCELLED', updated_at=NOW()
+         WHERE id=(SELECT registration_id FROM commitments WHERE id=$1)`, [commitmentId],
+      );
+    }
+    return { changed: result.changed, commitment: result.commitment };
+  }
+
   /**
    * Create (or return existing idempotent) Fiber hold invoice for a commitment in INVITED_TO_LOCK.
    */
   async createOrGetLockInvoice(commitmentId: string, actor: TransitionActor) {
+    const eligible = await this.pool.query(
+      `SELECT 1 FROM commitments c JOIN registrations r ON r.id=c.registration_id
+       JOIN events e ON e.id=r.event_id WHERE c.id=$1 AND e.status='published'
+       AND c.state IN ('INVITED_TO_LOCK','LOCK_PENDING','LOCKED')
+       AND c.lock_window_closes_at > NOW()
+       AND (r.claim_expires_at IS NULL OR r.claim_expires_at > NOW() OR c.state='LOCKED')`,
+      [commitmentId],
+    );
+    if (!eligible.rowCount) throw new Error('This seat is no longer open for payment.');
     const existingInv = await this.pool.query<{
       payment_hash: string;
       invoice_address: string;
@@ -273,36 +309,56 @@ export class CommitmentService {
       throw new Error('Node returned mismatched payment_hash');
     }
 
-    const invoiceId = randomUUID();
-    await this.pool.query(
-      `INSERT INTO invoices
-       (id, commitment_id, payment_hash, invoice_address, preimage_ciphertext_b64, preimage_iv_b64, preimage_auth_tag_b64, preimage_key_version, amount_raw, asset, fiber_status, final_expiry_at, channel_ref, udt_type_script)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Open', $11, $12, $13::jsonb)`,
-      [
-        invoiceId,
-        commitmentId,
-        paymentHash,
-        invRes.invoice_address,
-        encrypted.ciphertextB64,
-        encrypted.ivB64,
-        encrypted.authTagB64,
-        encrypted.keyVersion,
-        amountShannons.toString(),
-        meta.asset,
-        new Date(expiry.expiresAtMs),
-        selectedChannelRef,
-        udtScript ? JSON.stringify(udtScript) : null,
-      ],
-    );
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const valid = await client.query(
+        `SELECT 1 FROM events e JOIN registrations r ON r.event_id=e.id
+         JOIN commitments c ON c.registration_id=r.id
+         WHERE c.id=$1 AND e.status='published' AND c.state='INVITED_TO_LOCK'
+         AND c.lock_window_closes_at > NOW() AND (r.claim_expires_at IS NULL OR r.claim_expires_at > NOW())
+         FOR SHARE OF e`, [commitmentId],
+      );
+      if (!valid.rowCount) throw new Error('This seat is no longer open for payment.');
+      const invoiceId = randomUUID();
+      await client.query(
+        `INSERT INTO invoices
+         (id, commitment_id, payment_hash, invoice_address, preimage_ciphertext_b64, preimage_iv_b64, preimage_auth_tag_b64, preimage_key_version, amount_raw, asset, fiber_status, final_expiry_at, channel_ref, udt_type_script)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Open', $11, $12, $13::jsonb)`,
+        [
+          invoiceId,
+          commitmentId,
+          paymentHash,
+          invRes.invoice_address,
+          encrypted.ciphertextB64,
+          encrypted.ivB64,
+          encrypted.authTagB64,
+          encrypted.keyVersion,
+          amountShannons.toString(),
+          meta.asset,
+          new Date(expiry.expiresAtMs),
+          selectedChannelRef,
+          udtScript ? JSON.stringify(udtScript) : null,
+        ],
+      );
 
-    await this.applyTransition(commitmentId, {
-      action: 'CREATE_LOCK_INVOICE',
-      idempotencyKey: `create-invoice:${commitmentId}:${paymentHash}`,
-      actor,
-      nowMs,
-      paymentHash,
-      invoiceExpiresAtMs: expiry.expiresAtMs,
-    });
+      await this.transitionInTransaction(client, commitmentId, {
+        action: 'CREATE_LOCK_INVOICE',
+        idempotencyKey: `create-invoice:${commitmentId}:${paymentHash}`,
+        actor,
+        nowMs,
+        paymentHash,
+        invoiceExpiresAtMs: expiry.expiresAtMs,
+      });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      await this.organiserNode.cancelInvoice({ payment_hash: paymentHash }).catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
 
     return {
       payment_hash: paymentHash,
@@ -779,44 +835,48 @@ export class CommitmentService {
     return { invoiceStatus: 'Paid', payoutId };
   }
 
+  // Never reassign a seat until the node has resolved its outstanding request.
+  private async closePendingInvoice(id: string) {
+    const result = await this.pool.query<{payment_hash: HexString}>(
+      "SELECT payment_hash FROM commitments WHERE id=$1 AND state='LOCK_PENDING'", [id],
+    );
+    const hash = result.rows[0]?.payment_hash;
+    if (!hash) return;
+    const invoice = await this.organiserNode.getInvoice({ payment_hash: hash });
+    if (invoice.status === 'Open') await this.organiserNode.cancelInvoice({ payment_hash: hash });
+    await this.syncInvoiceState(id);
+  }
+
   /**
    * Early cancel before cutoff -> release hold via cancel_invoice, free registration seat & promote waitlist.
    */
   async cancelEarlyAndRelease(commitmentId: string, actor: TransitionActor) {
-    const nowMs = Date.now();
-    await this.applyTransition(commitmentId, {
-      action: 'CANCEL_EARLY',
-      idempotencyKey: `cancel-early:${commitmentId}`,
-      actor,
-      nowMs,
-    });
-
-    await this.applyTransition(commitmentId, {
-      action: 'BEGIN_RELEASE',
-      idempotencyKey: `begin-release-early:${commitmentId}`,
-      actor: { kind: 'system', id: 'release-worker' },
-      nowMs: Date.now(),
-    });
-
-    const release = await this.releaseHoldOnNode(
-      commitmentId,
-      `confirm-release-early:${commitmentId}`,
-    );
-
-    const meta = await this.pool.query<{ registration_id: string; event_id: string }>(
-      `SELECT r.id AS registration_id, r.event_id
-       FROM commitments c
-       JOIN registrations r ON r.id = c.registration_id
-       WHERE c.id = $1`,
-      [commitmentId],
-    );
-    if (meta.rows[0]) {
-      await this.pool.query(
-        `UPDATE registrations SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`,
-        [meta.rows[0].registration_id],
-      );
-      await this.promoteNextWaitlisted(meta.rows[0].event_id).catch(() => undefined);
+    const prior = (await this.pool.query(
+      `SELECT c.state, c.release_latency_ms, r.event_id, i.fiber_status,
+              EXISTS(SELECT 1 FROM audit_log WHERE commitment_id=c.id AND action='CANCEL_EARLY') AS early
+       FROM commitments c JOIN registrations r ON r.id=c.registration_id
+       LEFT JOIN invoices i ON i.payment_hash=c.payment_hash WHERE c.id=$1`, [commitmentId],
+    )).rows[0];
+    if (!prior) throw new Error('Commitment not found');
+    if (prior.early && prior.state === 'RELEASED') {
+      return {commitmentId, invoiceStatus:prior.fiber_status, releaseLatencyMs:prior.release_latency_ms};
     }
+    if (!prior.early) {
+      await this.applyTransition(commitmentId, {
+        action:'CANCEL_EARLY', idempotencyKey:'cancel-early:'+commitmentId, actor, nowMs:Date.now(),
+      });
+    }
+    if (!prior.early || prior.state !== 'RELEASING') {
+      await this.applyTransition(commitmentId, {
+        action:'BEGIN_RELEASE', idempotencyKey:'begin-release-early:'+commitmentId,
+        actor:{kind:'system',id:'release-worker'}, nowMs:Date.now(),
+      });
+    }
+    const release = await this.releaseHoldOnNode(commitmentId, 'confirm-release-early:'+commitmentId);
+    if (release.invoiceStatus !== 'Cancelled' && !release.refundFallbackUsed) {
+      throw new Error('Waiting for the deposit release.');
+    }
+    await this.promoteNextWaitlisted(prior.event_id).catch(() => undefined);
 
     await this.notifyCommitmentLifecycle(commitmentId, 'release_receipt', {
       releaseLatencyMs: release.releaseLatencyMs,
@@ -842,6 +902,13 @@ export class CommitmentService {
     );
     const row = meta.rows[0];
     if (!row) throw new Error('Commitment not found');
+    if (row.state === 'LOCK_PENDING') {
+      await this.closePendingInvoice(commitmentId);
+      const status = await this.pool.query('SELECT state FROM commitments WHERE id=$1',[commitmentId]);
+      row.state = status.rows[0].state;
+      if (row.state === 'LOCK_TIMEOUT') await this.promoteNextWaitlisted(row.event_id);
+    }
+    if (row.state === 'LOCK_TIMEOUT') return { commitmentId, dropped: true };
     if (row.state === 'LOCKED') {
       return this.cancelEarlyAndRelease(commitmentId, actor);
     }
@@ -854,17 +921,12 @@ export class CommitmentService {
       reason: 'Attendee released seat before locking deposit',
     });
 
-    await this.pool.query(
-      `UPDATE registrations SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`,
-      [row.registration_id],
-    );
-
     const promoted = await this.promoteNextWaitlisted(row.event_id);
     return { commitmentId, dropped: true, promoted };
   }
 
   /**
-   * Atomically promote the earliest WAITLISTED attendee using `FOR UPDATE SKIP LOCKED` so concurrent drops cannot double-promote (`P2-04`).
+   * Atomically promote the earliest WAITLISTED attendee under the event lock so concurrent drops cannot double-promote (`P2-04`).
    */
   async promoteNextWaitlisted(eventId: string): Promise<{ promotedCommitmentId: string | null }> {
     const client = await this.pool.connect();
@@ -872,13 +934,14 @@ export class CommitmentService {
     try {
       await client.query('BEGIN');
       const evRes = await client.query<{
+        ends_at: Date;
         id: string;
         capacity: number;
         status: string;
         mode: string;
-      }>('SELECT id, capacity, status, mode FROM events WHERE id = $1 FOR UPDATE', [eventId]);
+      }>('SELECT id, capacity, status, mode, ends_at FROM events WHERE id = $1 FOR UPDATE', [eventId]);
       const ev = evRes.rows[0];
-      if (!ev || ev.status !== 'published') {
+      if (!ev || ev.status !== 'published' || ev.ends_at.getTime() <= Date.now()) {
         await client.query('COMMIT');
         return { promotedCommitmentId: null };
       }
@@ -893,13 +956,14 @@ export class CommitmentService {
         return { promotedCommitmentId: null };
       }
 
-      const nextRes = await client.query<{ reg_id: string; cmt_id: string }>(
-        `SELECT r.id AS reg_id, c.id AS cmt_id
+      const nextRes = await client.query<{ reg_id: string; cmt_id: string; waived: boolean }>(
+        `SELECT r.id AS reg_id, c.id AS cmt_id,
+                (r.deposit_waived OR r.experiment_arm='reminder_only') AS waived
          FROM registrations r
          JOIN commitments c ON c.registration_id = r.id
          WHERE r.event_id = $1 AND r.status = 'WAITLISTED' AND c.state = 'WAITLISTED'
-         ORDER BY r.waitlist_position ASC NULLS LAST, r.created_at ASC
-         FOR UPDATE OF r SKIP LOCKED
+         ORDER BY r.waitlist_position ASC NULLS LAST, r.created_at ASC, r.id ASC
+         FOR UPDATE OF c, r
          LIMIT 1`,
         [eventId],
       );
@@ -909,7 +973,8 @@ export class CommitmentService {
         return { promotedCommitmentId: null };
       }
 
-      const claimExpiresAt = new Date(Date.now() + 2 * 3600_000);
+      const waived = ev.mode === 'baseline_off' || next.waived;
+      const claimExpiresAt = waived ? null : new Date(Math.min(ev.ends_at.getTime(), Date.now() + 2 * 3600_000));
       await client.query(
         `UPDATE registrations
          SET status = 'PROMOTED', waitlist_position = NULL, claim_expires_at = $2, updated_at = NOW()
@@ -917,6 +982,13 @@ export class CommitmentService {
         [next.reg_id, claimExpiresAt],
       );
       promotedCommitmentId = next.cmt_id;
+      await this.transitionInTransaction(client, promotedCommitmentId, {
+        action: waived ? 'PROMOTE_WITHOUT_DEPOSIT' : 'PROMOTE_FROM_WAITLIST',
+        idempotencyKey: `promote:${promotedCommitmentId}`,
+        actor: { kind: 'system', id: 'waitlist-promoter' },
+        nowMs: Date.now(),
+        reason: 'Promoted from waitlist as a seat opened',
+      });
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK');
@@ -926,13 +998,6 @@ export class CommitmentService {
     }
 
     if (promotedCommitmentId) {
-      await this.applyTransition(promotedCommitmentId, {
-        action: 'PROMOTE_FROM_WAITLIST',
-        idempotencyKey: `promote:${promotedCommitmentId}`,
-        actor: { kind: 'system', id: 'waitlist-promoter' },
-        nowMs: Date.now(),
-        reason: 'Promoted from waitlist as a seat opened',
-      });
       await this.notifyCommitmentLifecycle(promotedCommitmentId, 'waitlist_promoted').catch(
         () => undefined,
       );
@@ -1107,6 +1172,14 @@ export class CommitmentService {
       [eventId],
     );
 
+    const pending = await this.pool.query<{id:string}>(
+      `SELECT c.id FROM commitments c JOIN registrations r ON c.registration_id=r.id
+       WHERE r.event_id=$1 AND c.state='LOCK_PENDING'`, [eventId],
+    );
+    let failedCount = 0;
+    for (const row of pending.rows) {
+      try { await this.closePendingInvoice(row.id); } catch { failedCount++; }
+    }
     const lockedRows = await this.pool.query<{ id: string }>(
       `SELECT c.id
        FROM commitments c
@@ -1116,7 +1189,7 @@ export class CommitmentService {
     );
 
     let releasedCount = 0;
-    let failedCount = 0;
+
     for (const row of lockedRows.rows) {
       try {
         await this.applyTransition(row.id, {
@@ -1146,28 +1219,20 @@ export class CommitmentService {
       }
     }
 
-    // Timeout any unpaid registrations
-    const unpaidRows = await this.pool.query<{ id: string; registration_id: string }>(
-      `SELECT c.id, c.registration_id
-       FROM commitments c
-       JOIN registrations r ON r.id = c.registration_id
-       WHERE r.event_id = $1 AND c.state IN ('REGISTERED', 'WAITLISTED', 'INVITED_TO_LOCK', 'LOCK_PENDING', 'LOCK_FAILED')`,
+    const unpaidRows = await this.pool.query<{ id: string }>(
+      `SELECT c.id FROM commitments c JOIN registrations r ON r.id=c.registration_id
+       WHERE r.event_id=$1 AND c.state IN ('REGISTERED','WAITLISTED','INVITED_TO_LOCK','LOCK_FAILED')`,
       [eventId],
     );
     let cancelledUnpaidCount = 0;
     for (const row of unpaidRows.rows) {
-      await this.applyTransition(row.id, {
-        action: 'LOCK_EXPIRED_UNPAID',
-        idempotencyKey: `event-cancel-unpaid:${row.id}`,
-        actor,
-        nowMs: Date.now(),
-        reason: 'Event cancelled by organiser',
-      }).catch(() => undefined);
-      await this.pool.query(
-        `UPDATE registrations SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`,
-        [row.registration_id],
-      );
-      cancelledUnpaidCount += 1;
+      try {
+        const result = await this.applyTransition(row.id, {
+          action: 'LOCK_EXPIRED_UNPAID', idempotencyKey: 'event-cancel-unpaid:'+row.id,
+          actor, nowMs: Date.now(), reason: 'Event cancelled by organiser',
+        });
+        if (result.changed) cancelledUnpaidCount++;
+      } catch { failedCount++; }
     }
 
     return {
@@ -1242,7 +1307,7 @@ export class CommitmentService {
     const subjects: Record<typeof template, string> = {
       rsvp_confirmation: `Spot reserved: ${row.event_title}`,
       waitlist_joined: `Waitlist confirmation: ${row.event_title}`,
-      waitlist_promoted: `Spot opened! Confirm within 2h: ${row.event_title}`,
+      waitlist_promoted: `Spot opened! Confirm your seat: ${row.event_title}`,
       lock_reminder_24h: `24h reminder — Lock ${ckb} ${row.asset} for ${row.event_title}`,
       lock_reminder_3h: `Final reminder (3h left) — Lock seat for ${row.event_title}`,
       lock_reminder_manual: `Confirm your seat for ${row.event_title}`,
@@ -1304,6 +1369,38 @@ export class CommitmentService {
   /**
    * Periodic background reconciliation & scheduler (`P1-06`, `P1-08`, `P2-04`, `P2-12`, `P2-13`).
    */
+  async expireOffersAndFillSeats() {
+    const due = await this.pool.query<{id:string; state:string}>(
+      `SELECT c.id, c.state FROM commitments c
+       JOIN registrations r ON r.id=c.registration_id JOIN events e ON e.id=r.event_id
+       WHERE e.status='published' AND c.state IN ('INVITED_TO_LOCK','LOCK_FAILED','LOCK_PENDING')
+       AND (c.lock_window_closes_at<=NOW() OR (r.status='PROMOTED' AND r.claim_expires_at<=NOW()))`,
+    );
+    for (const row of due.rows) {
+      try {
+        if (row.state === 'LOCK_PENDING') {
+          await this.closePendingInvoice(row.id);
+        } else {
+          await this.applyTransition(row.id, {
+            action:'LOCK_EXPIRED_UNPAID', idempotencyKey:'deadline:'+row.id,
+            actor:{kind:'system',id:'scheduler'}, nowMs:Date.now(), reason:'Reservation window closed',
+          });
+        }
+      } catch {
+        // Concurrent changes are re-evaluated on the next tick, never free a seat on error.
+        continue;
+      }
+    }
+    // Repair vacancies after interrupted cancellations, including invoice watcher timeouts.
+    const vacancies = await this.pool.query<{id:string}>(
+      `SELECT e.id FROM events e JOIN registrations r ON r.event_id=e.id
+       WHERE e.status='published' AND e.ends_at>NOW()
+       GROUP BY e.id HAVING BOOL_OR(r.status='WAITLISTED')
+       AND COUNT(*) FILTER (WHERE r.status IN ('REGISTERED','PROMOTED'))<e.capacity`,
+    );
+    for (const row of vacancies.rows) await this.promoteNextWaitlisted(row.id);
+  }
+
   async runSchedulerTick(): Promise<void> {
     const now = new Date();
     const nowMs = now.getTime();
@@ -1335,49 +1432,7 @@ export class CommitmentService {
       }).catch(() => undefined);
     }
 
-    // 2. Expire overdue waitlist PROMOTED claims (`claim_expires_at < NOW()`) & promote next attendee
-    const expiredClaims = await this.pool.query<{
-      id: string;
-      registration_id: string;
-      event_id: string;
-    }>(
-      `SELECT c.id, r.id AS registration_id, r.event_id
-       FROM commitments c
-       JOIN registrations r ON r.id = c.registration_id
-       WHERE r.status = 'PROMOTED'
-         AND r.claim_expires_at IS NOT NULL
-         AND NOW() > r.claim_expires_at
-         AND c.state IN ('INVITED_TO_LOCK', 'LOCK_FAILED')`,
-    );
-    for (const row of expiredClaims.rows) {
-      await this.applyTransition(row.id, {
-        action: 'LOCK_EXPIRED_UNPAID',
-        idempotencyKey: `sched:claim-expired:${row.id}`,
-        actor: sys,
-        nowMs,
-        reason: 'Waitlist claim window expired',
-      }).catch(() => undefined);
-      await this.pool.query(
-        `UPDATE registrations SET status = 'CANCELLED', updated_at = NOW() WHERE id = $1`,
-        [row.registration_id],
-      );
-      await this.promoteNextWaitlisted(row.event_id).catch(() => undefined);
-    }
-
-    // 3. Timeout unpaid INVITED_TO_LOCK / LOCK_PENDING after lock_window_closes_at
-    const toTimeout = await this.pool.query<{ id: string }>(
-      `SELECT id FROM commitments
-       WHERE state IN ('INVITED_TO_LOCK', 'LOCK_PENDING')
-         AND NOW() > lock_window_closes_at`,
-    );
-    for (const row of toTimeout.rows) {
-      await this.applyTransition(row.id, {
-        action: 'LOCK_EXPIRED_UNPAID',
-        idempotencyKey: `sched:lock-timeout:${row.id}`,
-        actor: sys,
-        nowMs,
-      }).catch(() => undefined);
-    }
+    await this.expireOffersAndFillSeats();
 
     // 4. Grace end: mark LOCKED commitments without check-in as NO_SHOW once grace_ends_at has passed
     const graceEnded = await this.pool.query<{ id: string }>(

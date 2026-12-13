@@ -27,6 +27,7 @@ export const TERMINAL_STATES: ReadonlySet<CommitmentState> = new Set([
 export type TransitionAction =
   | 'WAITLIST'
   | 'PROMOTE_FROM_WAITLIST'
+  | 'PROMOTE_WITHOUT_DEPOSIT'
   | 'INVITE_TO_LOCK'
   | 'CREATE_LOCK_INVOICE'
   | 'LOCK_CONFIRMED'
