@@ -8,7 +8,7 @@ async function req(path, method = 'GET', body) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: { ...auth, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? body.status : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json();
   return { status: res.status, data };
