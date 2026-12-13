@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  modularizeImports: {
+    "@phosphor-icons/react": { transform: "@phosphor-icons/react/dist/csr/{{member}}", skipDefaultConversion: true },
+  },
   devIndicators: { appIsrStatus: false, buildActivity: false },
   transpilePackages: ['@hasp/ui'],
   async headers() {
