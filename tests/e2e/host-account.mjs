@@ -35,10 +35,13 @@ await once(inbox,'listening');
 config.enableSandboxAuth=false;
 config.enableSandbox=false;
 config.devRoutes=false;
+// Exercise the HTTPS cookie configuration locally without contacting a deployment.
+config.publicWebUrl='https://hasp.example.invalid';
 config.smtpUrl='smtp://127.0.0.1:'+inbox.address().port;
 const {app}=await buildServer({pool,config});
 try{
 const email='local-signin-'+Date.now()+'@example.invalid';
+const requestedAt=Date.now();
 const send=await app.inject({method:'POST',url:'/api/auth/code',payload:{email}});
 assert.equal(send.statusCode,200);
 assert.ok(code);
@@ -46,7 +49,9 @@ const result=await app.inject({method:'POST',url:'/api/auth/code/verify',payload
 assert.equal(result.statusCode,200);
 assert.equal(result.json().user.displayName,'River');
 assert.ok(!result.json().sessionToken);
-assert.ok(result.headers['set-cookie'].includes('HttpOnly'));
+for (const flag of ['HttpOnly','Secure','SameSite=Lax','Path=/']) {
+  assert.ok(result.headers['set-cookie'].split('; ').includes(flag),flag);
+}
 assert.equal((await pool.query("select payload->>'text' as body from notifications where recipient=$1 ORDER BY created_at DESC limit 1",[email])).rows[0].body,'[private]');
 console.log('Local SMTP, code verification, private cookie and stored email redaction passed.');
 const headers={cookie:result.headers['set-cookie'].split(';')[0]};
@@ -150,9 +155,19 @@ const ticket=await call('commitments/'+commitment.id);
 assert.equal(ticket.commitment.localDemo,false);
 assert.ok((await call('attendees/dashboard')).commitments.some(c=>c.commitment_id===commitment.id));
 assert.equal((await call('attendees/preferences',{digestEnabled:false},'PUT')).preferences.digest_enabled,false);
-await call('commitments/'+commitment.id+'/drop-seat',{});
+// Wait for the normal resend window. Both sessions must come from a fresh code.
+await new Promise(resolve=>setTimeout(resolve,Math.max(0,requestedAt+31000-Date.now())));
+const secondSignIn=await signIn(email);
+assert.equal((await secondSignIn('auth/session')).authenticated,true);
+assert.ok((await secondSignIn('attendees/dashboard')).commitments.some(c=>c.commitment_id===commitment.id));
 await call('auth/logout',{});
 assert.equal((await call('auth/session')).authenticated,false);
+assert.equal((await secondSignIn('auth/session')).authenticated,true);
+assert.equal((await secondSignIn('commitments/'+commitment.id)).commitment.id,commitment.id);
+await secondSignIn('commitments/'+commitment.id+'/drop-seat',{});
+await secondSignIn('auth/logout',{});
+assert.equal((await secondSignIn('auth/session')).authenticated,false);
+console.log('Secure cookie flags, independent sign-ins, ticket recovery and separate logout passed.');
 console.log('Verified account RSVP, ticket retrieval, preferences, cancellation and logout passed.');
 } finally {
  await app.close();await pool.end();inbox.close();

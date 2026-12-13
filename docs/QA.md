@@ -48,3 +48,7 @@ Removing a public image clears its reference. Unreferenced artwork still occupie
 ### D13-03c · Team screen
 
 Open the dashboard and select Team. The signed-in member has a “you” label. Owners can edit another person's role with the pencil beside their name. Check the selected email before saving. Admins see the roster and organisation settings. Role changes do not send invitations. The local owner view and role descriptions were checked in Chrome at 320, 390, 768 and 1280 CSS pixels.
+
+### D13-03c · Sign-in continuity
+
+The host account rehearsal now waits through the normal code resend cooldown. Two sign-ins for one synthetic guest recovered the same ticket. Signing out on the first left the second active and able to drop the seat. Both signed out independently. The test checks the HTTPS cookie attributes in API responses. It uses local SMTP and an example origin, so deployment and physical browser checks remain open.
