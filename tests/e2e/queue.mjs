@@ -39,6 +39,9 @@ try {
   assert.equal((await ticket(b)).state,'INVITED_TO_LOCK');
   assert.equal((await ticket(c)).state,'WAITLISTED');
   assert.equal((await ticket(c)).waitlist_position,1);
+  const roster=await call(base+'/attendees?q=Nora');
+  assert.equal(roster.attendees[0].waitlist_position,1);
+  assert.equal((await call(base+'/attendees?q=Later')).attendees[0].waitlist_position,2);
   assert.equal((await call(base+'/analytics')).analytics.promoted,2);
   console.log('Two vacancies, duplicate drop, concurrent RSVP and queue priority passed.');
   await call(a+'/lock-invoice',{});
@@ -60,7 +63,10 @@ try {
   assert.equal((await call(base+'/cancel',{})).failedCount,0);
   await service.expireOffersAndFillSeats();
   assert.equal((await call(c)).invoice.fiber_status,'Cancelled');
-  assert.equal((await call(base+'/analytics')).analytics.promoted,3);
+  const final=(await call(base+'/analytics')).analytics;
+  assert.equal(final.promoted,3);
+  assert.equal(final.totalRegistered,5);
+  assert.equal(final.confirmedReplacements,0);
   assert.equal((await pool.query("SELECT 1 FROM registrations WHERE status <> 'CANCELLED'")).rowCount,0);
   assert.equal((await pool.query("SELECT 1 FROM commitments WHERE state <> 'LOCK_TIMEOUT'")).rowCount,0);
   console.log('Whole event cancellation and retry closed the queue without new offers.');

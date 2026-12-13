@@ -72,3 +72,5 @@ Run `HASP_CHECKIN=staff node tests/e2e/seat-recovery.mjs` against a dedicated te
 In Chrome at 320, 390, 768 and 1280 CSS pixels, open a staff link created in the demo live room, paste it into the staff entrance and use the keyboard to open the scanner. With reduced motion enabled, verify the camera-denied message, manual entry, invalid input, offline and online actions, then end the shift and reload. Confirm the entrance returns. Offline scans live in the open tab until sent. Closing or reloading loses unsent scans. The staff link itself remains valid until expiry.
 
 Open /trust and use the keyboard to switch between check-in, cancellation and a missed event. The controls and the staff screens passed the local width checks. A physical phone scan and delivery on a deployed network remain open.
+
+Queue positions are relative to guests still waiting. Filtering the roster to one name preserves the guest's full queue position. Closing the event excludes people who never received a place from the registration count. The queue rehearsal checks the guest ticket, filtered roster and final report together.

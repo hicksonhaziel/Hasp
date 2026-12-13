@@ -898,13 +898,17 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
     const rows = await deps.pool.query(
       `SELECT r.id AS registration_id, r.attendee_name, r.attendee_email, r.telegram_handle,
-              r.status AS registration_status, r.waitlist_position, r.claim_expires_at,
+              r.status AS registration_status, queue.place AS waitlist_position, r.claim_expires_at,
               c.id AS commitment_id, c.state AS commitment_state, c.payment_hash,
               r.deposit_waived, r.experiment_arm,
               EXISTS (SELECT 1 FROM checkins ch WHERE ch.id=c.checkin_id AND ch.commitment_id=c.id) AS attended,
               c.grace_ends_at, c.invoice_expires_at, c.release_latency_ms, c.updated_at
        FROM registrations r
        JOIN commitments c ON c.registration_id = r.id
+       LEFT JOIN (
+         SELECT id, (ROW_NUMBER() OVER (ORDER BY waitlist_position,created_at,id))::int AS place
+         FROM registrations WHERE event_id=$1 AND status='WAITLISTED'
+       ) queue ON queue.id=r.id
        WHERE ${conds.join(' AND ')}
        ORDER BY r.created_at ASC
        LIMIT 500`,

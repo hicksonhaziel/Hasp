@@ -208,6 +208,7 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
     cancelled: boolean;
     promoted: boolean;
     confirmed_free: boolean;
+    closed_waitlist: boolean;
     ever_locked: boolean;
     reg_status: string;
     state: CommitmentState;
@@ -218,6 +219,7 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
   }>(
     `SELECT e.capacity, r.status AS reg_status, c.state, e.deposit_amount_shannons, c.release_latency_ms,
             EXISTS (SELECT 1 FROM checkins ch WHERE ch.id=c.checkin_id AND ch.commitment_id=c.id) AS attended,
+            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.from_state='WAITLISTED' AND l.to_state='LOCK_TIMEOUT') AS closed_waitlist,
             EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action='CANCEL_EARLY') AS cancelled,
             EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action IN ('PROMOTE_FROM_WAITLIST','PROMOTE_WITHOUT_DEPOSIT')) AS promoted,
             EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action='PROMOTE_WITHOUT_DEPOSIT') AS confirmed_free,
@@ -248,7 +250,7 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
     byState[row.state] = (byState[row.state] ?? 0) + 1;
     if (row.reg_status === 'WAITLISTED') waitlisted += 1;
     if (row.promoted) promoted += 1;
-    if (row.reg_status !== 'WAITLISTED') totalRegistered += 1;
+    if (row.reg_status !== 'WAITLISTED' && !row.closed_waitlist) totalRegistered += 1;
     const amt = BigInt(row.invoice_amount_raw ?? '0');
     if (row.state === 'LOCKED') {
       lockedCount += 1;
