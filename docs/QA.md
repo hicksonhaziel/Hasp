@@ -12,7 +12,7 @@ Development resumed from the December 6 code. A separate PostgreSQL schema isola
 | Attendance | [Scenario](../tests/e2e/attendance.mjs) exercised both assigned arms, a cancelled lock, abandonment and a reminder-only arrival. A guest earned a waiver on a cloned event with the same organisation and received none from a different organisation. |
 | Reconciliation | The unpaid CKB invoice from the failed attempt was cancelled and synchronised to LOCK_TIMEOUT. The isolated reconciliation covered 12 HUSD commitments across repeated rehearsals, with nine releases, three forfeits, no mismatches and no remaining locked payments. Two simulated waitlist notices referenced HUSD. |
 | Build | Workspace tests and type checks passed. Production web build passed. API compiled and its tests passed again after scoping waivers. |
-| Still open | External SMTP and wallet onboarding, staff and organisation permission matrix, independent physical phone, Safari, camera permissions, accessibility audit, load, full historical suites, deployment, live pilot and deployed reconciliation sign-off. |
+| Still open | External SMTP and wallet onboarding, deployed staff and organisation role checks, independent physical phone, Safari, camera permissions, accessibility audit, load, full historical suites, deployment, live pilot and deployed reconciliation sign-off. |
 
 No public adoption, guaranteed latency or financial incentive effect is established by this run.
 
@@ -33,7 +33,7 @@ Use a separate local schema, a demo event, the configured testnet nodes and deli
 - The account check verified name creation, code verification, a session cookie, simultaneous retries returning one publication, reuse of the original organisation and a second organisation with its own roster. Account ticket lookup, preference updates, cancellation and logout also passed.
 - In local Chrome, the demo host created a workshop in an existing organisation. Another tab reserved a seat with a nickname and confirmed a HUSD hold on the testnet payer. The room showed a held seat. The host verified the demo arrival manually with a reason. The guest receipt showed release and the room counted the arrival.
 - Browser widths checked were 320, 360, 390, 768 and 1280 CSS pixels for account creation, dashboard, all editor steps, the room tabs, print report and venue screen. Verified staff link generation, QR copy and hidden print controls. No physical device or independent payer was involved.
-- Keep separate acceptance checks for physical camera permission, real wallet payment and balance observation, delivery to an external inbox, and membership behaviour across different organisations. Do not present a same-owner, two-organisation run as a full permissions matrix.
+- Keep separate acceptance checks for physical camera permission, real wallet payment and balance observation, delivery to an external inbox, and role changes on the deployed service. See the [local organisation checks](HARDENING_STATUS.md).
 
 ### ORG-05 and ATT-04 · 13 December
 
@@ -52,3 +52,9 @@ Open the dashboard and select Team. The signed-in member has a “you” label. 
 ### D13-03c · Sign-in continuity
 
 The host account rehearsal now waits through the normal code resend cooldown. Two sign-ins for one synthetic guest recovered the same ticket. Signing out on the first left the second active and able to drop the seat. Both signed out independently. The test checks the HTTPS cookie attributes in API responses. It uses local SMTP and an example origin, so deployment and physical browser checks remain open.
+
+### D13-06b · Waitlist email
+
+The account rehearsal fills one seat, registers a second synthetic guest, then releases the unpaid seat from a second sign-in. The local SMTP receiver checks that the waiting guest receives a confirmation and a promotion with their own ticket URL, the HUSD amount and a claim deadline. No payment occurs in this rehearsal.
+
+For external acceptance, repeat with consenting test recipients on the HTTPS deployment. Confirm delivery in the recipient inbox, follow the ticket link on another device and compare the amount and deadline with the invitation. Record the result without storing email addresses, sign-in codes or ticket links.

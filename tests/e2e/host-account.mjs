@@ -12,18 +12,29 @@ const pool=createPool(config.databaseUrl);
 const schema=(await pool.query('select current_schema() AS name')).rows[0].name;
 assert.match(schema,/^hasp_(test|dec13_review)/,'Use an isolated test schema');
 let code;
+const notices=[];
 const inbox=createServer(socket=>{
  socket.setEncoding('utf8');
  socket.write('220 localhost\r\n');
- let buffer='', body=false;
+ let buffer='', body=false, message='';
  socket.on('data', data=>{
   buffer+=data;
   while(buffer.includes('\r\n')){
    const end=buffer.indexOf('\r\n'), line=buffer.slice(0,end);
    buffer=buffer.slice(end+2);
    if(body){
-    if(line==='.') {body=false; socket.write('250 OK\r\n')}
-    else if(line.startsWith('Enter '))code=line.match(/Enter (\d{6})/)?.[1];
+    if(line==='.') {
+      body=false;
+      if(/^Subject: (Waitlist confirmation|Spot opened)/m.test(message)) {
+        notices.push(message.replace(/=\r\n/g,''));
+      }
+      message='';
+      socket.write('250 OK\r\n');
+    } else {
+      // Undo SMTP dot stuffing before joining quoted-printable soft breaks.
+      message+=line.replace(/^\.\./,'.')+'\r\n';
+      if(line.startsWith('Enter '))code=line.match(/Enter (\d{6})/)?.[1];
+    }
    }else if(line==='DATA'){body=true;socket.write('354 ready\r\n')}
    else if(line==='QUIT')socket.end('221 done\r\n');
    else socket.write('250 localhost\r\n');
@@ -68,7 +79,7 @@ assert.ok(account.photo.startsWith('data:image/webp;base64,'));
 await call('profile',{displayName:'River Studio',photo:null},'PUT');
 assert.equal((await call('profile')).photo,null);
 const flyer='data:image/jpeg;base64,'+await readFile('apps/web/public/brand/event-cover-fiber.jpg','base64');
-const publication={flyer,requestId:crypto.randomUUID(),title:'Account test',organisationName:'Local rehearsal',startsAtIso:new Date(Date.now()+4*3600000).toISOString(),endsAtIso:new Date(Date.now()+5*3600000).toISOString(),capacity:5,mode:'lock_at_rsvp',asset:'HUSD',depositCkb:'2'};
+const publication={flyer,requestId:crypto.randomUUID(),title:'Account test',organisationName:'Local rehearsal',startsAtIso:new Date(Date.now()+4*3600000).toISOString(),endsAtIso:new Date(Date.now()+5*3600000).toISOString(),capacity:1,mode:'lock_at_rsvp',asset:'HUSD',depositCkb:'2'};
 const [{event},retry]=await Promise.all([call('events',publication),call('events',publication)]);
 assert.equal(event.id,retry.event.id);
 const image=await app.inject({method:'GET',url:event.cover_image_url});
@@ -115,7 +126,7 @@ async function signIn(email) {
   const headers={cookie:result.headers['set-cookie'].split(';')[0]};
   return async (path,payload,method=payload?'POST':'GET')=>{
     const response=await app.inject({method,url:'/api/'+path,headers,payload});
-    assert.equal(response.statusCode,200,path);
+    assert.ok([200,201].includes(response.statusCode),path+' '+response.statusCode);
     return response.json();
   };
 }
@@ -151,6 +162,10 @@ assert.deepEqual(await roles(guest),[[other.event.organisation_id,'admin']]);
 assert.deepEqual((await call(team(event))).members.map(m=>m.email).sort(),[email,helperEmail].sort());
 console.log('Separate accounts, independent rosters, door access, role changes and repeated saves passed.');
 const {commitment}=await call('events/'+event.slug+'/rsvp',{name:'Local guest',email});
+const waiting=await guest('events/'+event.slug+'/rsvp',{name:'Waiting guest',email:guestEmail});
+assert.equal(waiting.registrationStatus,'WAITLISTED');
+assert.equal(notices.length,1);
+assert.ok(notices[0].includes('Waitlist confirmation'));
 const ticket=await call('commitments/'+commitment.id);
 assert.equal(ticket.commitment.localDemo,false);
 assert.ok((await call('attendees/dashboard')).commitments.some(c=>c.commitment_id===commitment.id));
@@ -165,6 +180,15 @@ assert.equal((await call('auth/session')).authenticated,false);
 assert.equal((await secondSignIn('auth/session')).authenticated,true);
 assert.equal((await secondSignIn('commitments/'+commitment.id)).commitment.id,commitment.id);
 await secondSignIn('commitments/'+commitment.id+'/drop-seat',{});
+assert.equal(notices.length,2);
+for(const notice of notices){
+  assert.ok(notice.includes('To: '+guestEmail));
+  assert.ok(notice.includes(config.publicWebUrl+'/commitments/'+waiting.commitment.id));
+}
+assert.ok(notices[1].includes('Spot opened'));
+assert.ok(notices[1].includes('2 HUSD'));
+assert.match(notices[1],/before \d{4}-\d{2}-\d{2}T/);
+console.log('Loopback inbox received the waitlist confirmation and correct HUSD invitation.');
 await secondSignIn('auth/logout',{});
 assert.equal((await secondSignIn('auth/session')).authenticated,false);
 console.log('Secure cookie flags, independent sign-ins, ticket recovery and separate logout passed.');
