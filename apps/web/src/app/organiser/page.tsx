@@ -25,7 +25,6 @@ import {
   clearSessionToken,
   formatAssetAmount,
   formatDateRange,
-  saveSessionToken,
   shortHash,
 } from '@/lib/api';
 import { HaspAvatar } from '@/components/HaspAvatar';

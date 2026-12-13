@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { HaspMarkA } from '@/components/HaspMarkA';
+import { useEffect, useState } from 'react';
+import { TicketArt } from '@/components/TicketArt';
 import { apiFetch, clearSessionToken } from '@/lib/api';
 
 export default function SignIn() {
@@ -10,6 +10,19 @@ export default function SignIn() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [demo,setDemo] = useState(false);
+  useEffect(()=>{
+    if(new URLSearchParams(location.search).get('returnTo')!=='me'){
+      apiFetch<{localDemo:boolean}>('/api/auth/session').then(res=>setDemo(res.localDemo)).catch(()=>{});
+    }
+  },[]);
+  async function openDemo(){
+    setBusy(true);
+    try {
+      await apiFetch('/api/auth/sandbox-login',{method:'POST',body:'{}'});
+      window.location.assign('/organiser');
+    } catch { setError('Couldn’t open the demo. Try again.');setBusy(false); }
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -29,10 +42,14 @@ export default function SignIn() {
     }
   }
   return (
-    <main className="mx-auto max-w-md px-5 py-16">
-      <form className="room-board space-y-5" onSubmit={submit}>
-        <HaspMarkA state={sent ? 'released' : 'locked'} size={54} />
-        <h1 className="font-display text-3xl">{sent ? 'Check your inbox' : 'Sign in to Hasp'}</h1>
+    <main className="pass-page max-w-lg">
+      <form className="pass-action space-y-5" onSubmit={submit}>
+        <div className="rounded-3xl bg-[#D4EAFF] py-4"><div className="max-w-52 mx-auto"><TicketArt mood={sent?'waiting':'invite'}/></div></div>
+        <h2>{sent ? 'Check your inbox' : 'Sign in to Hasp'}</h2>
+        {demo && !sent && <>
+          <button type="button" className="pass-primary" disabled={busy} onClick={openDemo}>Open as demo host</button>
+          <p className="pass-muted text-center">Or use your email</p>
+        </>}
         {sent ? <label className="block">Enter the six digits sent to {email}. The code lasts ten minutes.
           <input required autoFocus autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
             className="mt-3 w-full rounded-xl border p-3 text-center font-mono text-xl tracking-widest"
@@ -42,7 +59,7 @@ export default function SignIn() {
             value={email} onChange={event => setEmail(event.target.value)} />
         </label>}
         {error && <p role="alert">{error}</p>}
-        <button className="w-full rounded-2xl bg-[var(--hasp-primary)] p-3 font-semibold text-white" disabled={busy}>
+        <button className={demo&&!sent?"pass-secondary":"pass-primary"} disabled={busy}>
           {busy ? 'Please wait…' : sent ? 'Sign in' : 'Email me a code'}
         </button>
         {sent && <button type="button" className="p-3 underline" onClick={() => { setSent(false); setCode(''); setError(''); }}>

@@ -3,25 +3,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import {
-  ArrowRight,
-  CalendarBlank,
-  CheckCircle,
-  Compass,
-  CurrencyCircleDollar,
-  LockSimple,
-  MapPin,
-  Ticket,
-  UsersThree,
-} from '@phosphor-icons/react';
-import { apiFetch, formatAssetAmount, formatDateRange, getSavedAttendeeIdentifier } from '@/lib/api';
+import {ArrowRight, Compass} from '@phosphor-icons/react';
+import {TicketArt} from '@/components/TicketArt';
+import { apiFetch, formatAssetAmount, formatDateRange } from '@/lib/api';
 import { HaspAvatar } from '@/components/HaspAvatar';
-import { FadeInView, MotionSurface, StaggerContainer, StaggerItem } from '@/components/MotionPrimitives';
+import { FadeInView } from '@/components/MotionPrimitives';
 
 interface EventRow {
   id: string;
   slug: string;
   title: string;
+  is_demo:boolean;
+  mode:string;
   description: string;
   event_type: string;
   location_or_url: string;
@@ -42,28 +35,20 @@ interface EventRow {
 
 const TYPE_FILTERS = [
   { key: 'all', label: 'All events' },
-  { key: 'meetup', label: 'In-Person & Meetups' },
-  { key: 'workshop', label: 'Workshops & Cohorts' },
+  { key: 'meetup', label: 'Meetups' },
+  { key: 'workshop', label: 'Workshops' },
   { key: 'online', label: 'Online' },
 ];
-
-const POLICY_LABELS: Record<string, string> = {
-  organiser: 'Host settlement',
-  kickback: 'Attendee kickback',
-  donation: 'Community pool',
-  split: 'Split policy',
-};
 
 export default function HomePage() {
   const [events, setEvents] = useState<EventRow[]>([]);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
-  const [savedIdent, setSavedIdent] = useState('');
+  const [failed,setFailed] = useState(false);
 
   useEffect(() => {
-    setSavedIdent(getSavedAttendeeIdentifier());
     apiFetch<{ events: EventRow[] }>('/api/events')
-      .catch(() => ({ events: [] }))
+      .catch(() => {setFailed(true);return {events:[]}})
       .then((evRes) => {
         setEvents(evRes.events);
         setLoading(false);
@@ -71,7 +56,7 @@ export default function HomePage() {
   }, []);
 
   const filteredEvents = useMemo(() => {
-    const active = events.filter((e) => e.status !== 'cancelled');
+    const active = events.filter((e) => e.status !== 'cancelled' && Date.parse(e.ends_at)>Date.now());
     if (filter === 'all') return active;
     if (filter === 'meetup') {
       return active.filter((e) => ['meetup', 'in_person', 'appointment'].includes(e.event_type));
@@ -181,48 +166,11 @@ export default function HomePage() {
         </FadeInView>
       </section>
 
-      {/* Returning attendee banner */}
-      {savedIdent && (
-        <FadeInView delay={0.16} className="mt-8">
-          <div
-            style={{
-              backgroundColor: 'var(--hasp-surface)',
-              borderColor: 'var(--hasp-border)',
-            }}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm"
-          >
-            <div className="flex items-center gap-3">
-              <HaspAvatar role="attendee" size={32} />
-              <div>
-                Welcome back, <span className="font-semibold">{savedIdent}</span>. Check your active
-                passes and Reliability Passport anytime.
-              </div>
-            </div>
-            <Link
-              href="/me"
-              style={{ color: 'var(--hasp-locked)' }}
-              className="inline-flex items-center gap-1.5 font-semibold hover:underline"
-            >
-              <Ticket size={16} weight="duotone" />
-              Open My Tickets <ArrowRight size={14} weight="duotone" />
-            </Link>
-          </div>
-        </FadeInView>
-      )}
-
       {/* Public Events Directory */}
       <section id="events" className="mt-12">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <div
-              style={{ color: 'var(--hasp-locked)' }}
-              className="font-mono text-xs font-semibold uppercase tracking-wider"
-            >
-              OPEN SCHEDULE
-            </div>
-            <h2 className="mt-1 font-display text-2xl tracking-tight sm:text-3xl">
-              Upcoming events & programmes
-            </h2>
+            <h2 className="font-display text-4xl tracking-tight">What’s on</h2>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -230,7 +178,7 @@ export default function HomePage() {
               const active = filter === t.key;
               return (
                 <button
-                  key={t.key}
+                  key={t.key} aria-pressed={active}
                   type="button"
                   onClick={() => setFilter(t.key)}
                   style={{
@@ -247,185 +195,27 @@ export default function HomePage() {
           </div>
         </div>
 
-        {loading ? (
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                style={{
-                  backgroundColor: 'var(--hasp-surface)',
-                  borderColor: 'var(--hasp-border)',
-                }}
-                className="h-72 animate-pulse rounded-3xl border"
-              />
-            ))}
-          </div>
-        ) : filteredEvents.length === 0 ? (
-          <MotionSurface className="mt-6 p-8 text-center">
-            <div className="font-display text-lg">No events in this category yet</div>
-            <p className="mt-1 text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-              Publish a new event in 30 seconds or switch filters to see all open sessions.
-            </p>
-            <div className="mt-4 flex justify-center gap-3">
-              <Link
-                href="/organiser/new"
-                style={{
-                  backgroundColor: 'var(--hasp-primary)',
-                  color: 'var(--hasp-primary-text)',
-                }}
-                className="rounded-2xl px-4 py-2 text-xs font-semibold"
-              >
-                Create Event
+        <div className="mt-6 border-t border-[#c9d5ff]">
+          {loading ? <div className="pass-loading" aria-label="Loading events" role="status"/> :
+            failed ? <p role="alert" className="py-7">We couldn’t load the schedule. <button className="underline" onClick={()=>location.reload()}>Try again</button></p> :
+            !filteredEvents.length ? <p className="py-7">No upcoming events here yet. {filter!=='all' && <button className="underline" onClick={()=>setFilter('all')}>Show all</button>}</p> :
+            [...filteredEvents].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)).map(ev=>{
+              const remaining=Math.max(0,ev.capacity-Number(ev.registered_count));
+              return <Link key={ev.id} href={'/events/'+ev.slug} className="listing">
+                <div className="listing-art"><TicketArt mood={remaining?'invite':'waiting'}/></div>
+                <div>
+                  <p className="font-mono text-xs">{formatDateRange(ev.starts_at)}{ev.is_demo?' · Demo':''}</p>
+                  <h3>{ev.title}</h3>
+                  <p className="pass-muted">{ev.organisation_name} · {/^https?:/.test(ev.location_or_url)?'Online':ev.location_or_url}</p>
+                </div>
+                <div className="listing-seat">
+                  <p>{ev.mode==='baseline_off'?'No deposit':formatAssetAmount(ev.deposit_amount_shannons,ev.asset)+' deposit'}</p>
+                  <p className="pass-muted">{remaining?remaining+(remaining===1?' seat left':' seats left'):'Join waitlist'}</p>
+                </div>
+                <ArrowRight size={25} weight="duotone"/>
               </Link>
-              <button
-                type="button"
-                onClick={() => setFilter('all')}
-                style={{ borderColor: 'var(--hasp-border)' }}
-                className="rounded-2xl border px-4 py-2 text-xs font-semibold"
-              >
-                Show all events
-              </button>
-            </div>
-          </MotionSurface>
-        ) : (
-          <StaggerContainer className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredEvents.map((ev) => {
-              const registered = Number(ev.registered_count ?? 0);
-              const pctFilled = Math.min(100, Math.round((registered / Math.max(1, ev.capacity)) * 100));
-              const spotsLeft = Math.max(0, ev.capacity - registered);
-              const depositText = formatAssetAmount(ev.deposit_amount_shannons, ev.asset);
-
-              return (
-                <StaggerItem key={ev.id}>
-                  <MotionSurface interactive className="flex h-full flex-col overflow-hidden">
-                    <div className="relative h-28 overflow-hidden">
-                      <img
-                        src="/brand/event-cover-fiber.jpg"
-                        alt=""
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-[#11131A]/55" />
-                      <div className="absolute inset-x-4 top-3 flex items-center justify-between">
-                        <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#171A21]">
-                          {ev.event_type}
-                        </span>
-                        <span className="rounded-full bg-[#11131A]/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#D4EAFF] backdrop-blur-sm">
-                          {depositText} hold
-                        </span>
-                      </div>
-                      <div className="absolute inset-x-4 bottom-2.5 flex items-center gap-2 text-xs text-white/90">
-                        <HaspAvatar role="organiser" size={22} alt={ev.organisation_name} />
-                        <span className="truncate font-medium">{ev.organisation_name}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-1 flex-col p-5">
-                      <h3 className="font-display text-lg leading-snug">{ev.title}</h3>
-                      <p
-                        style={{ color: 'var(--hasp-text-muted)' }}
-                        className="mt-1.5 line-clamp-2 text-xs leading-relaxed"
-                      >
-                        {ev.description}
-                      </p>
-
-                      <div className="mt-4 space-y-1.5 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                        <div className="flex items-center gap-2">
-                          <CalendarBlank size={14} weight="duotone" className="shrink-0" />
-                          <span className="truncate">{formatDateRange(ev.starts_at, ev.ends_at)}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <MapPin size={14} weight="duotone" className="shrink-0" />
-                          <span className="truncate">{ev.location_or_url}</span>
-                        </div>
-                      </div>
-
-                      {/* Policy + Differentiator pills */}
-                      <div className="mt-4 flex flex-wrap gap-1.5">
-                        <span
-                          style={{
-                            backgroundColor: 'var(--hasp-surface-muted)',
-                            color: 'var(--hasp-text-muted)',
-                          }}
-                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                        >
-                          <CurrencyCircleDollar size={12} weight="duotone" />
-                          {POLICY_LABELS[ev.forfeit_policy] ?? ev.forfeit_policy}
-                        </span>
-                        {ev.waiver_min_shows ? (
-                          <span
-                            style={{
-                              backgroundColor: 'var(--hasp-released-soft)',
-                              color: 'var(--hasp-released)',
-                            }}
-                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                          >
-                            <CheckCircle size={12} weight="duotone" />
-                            Trusted waiver ({ev.waiver_min_shows}+)
-                          </span>
-                        ) : null}
-                        {ev.experiment_enabled && (
-                          <span
-                            style={{
-                              backgroundColor: 'var(--hasp-locked-soft)',
-                              color: 'var(--hasp-locked)',
-                            }}
-                            className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                          >
-                            A/B Study
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Capacity bar */}
-                      <div className="mt-4 pt-3 border-t" style={{ borderColor: 'var(--hasp-border)' }}>
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="inline-flex items-center gap-1 font-medium">
-                            <UsersThree size={13} weight="duotone" />
-                            {registered}/{ev.capacity} committed
-                          </span>
-                          <span
-                            className="font-mono font-semibold"
-                            style={{
-                              color: spotsLeft === 0 ? 'var(--hasp-locked)' : 'var(--hasp-released)',
-                            }}
-                          >
-                            {spotsLeft === 0
-                              ? `${ev.waitlisted_count} waitlisted`
-                              : `${spotsLeft} seats open`}
-                          </span>
-                        </div>
-                        <div
-                          style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-                          className="mt-1.5 h-1.5 overflow-hidden rounded-full"
-                        >
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: `${pctFilled}%` }}
-                            transition={{ duration: 0.65, ease: 'easeOut' }}
-                            className="h-full rounded-full hasp-spectrum-bar"
-                          />
-                        </div>
-
-                        <Link
-                          href={`/events/${ev.slug}`}
-                          style={{
-                            backgroundColor: 'var(--hasp-primary)',
-                            color: 'var(--hasp-primary-text)',
-                          }}
-                          className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-opacity hover:opacity-90"
-                        >
-                          <LockSimple size={14} weight="duotone" />
-                          {spotsLeft === 0 ? 'Join Waitlist' : 'Reserve Spot'}
-                          <ArrowRight size={14} weight="duotone" />
-                        </Link>
-                      </div>
-                    </div>
-                  </MotionSurface>
-                </StaggerItem>
-              );
             })}
-          </StaggerContainer>
-        )}
+        </div>
       </section>
     </main>
   );

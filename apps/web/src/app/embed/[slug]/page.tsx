@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { CalendarBlank, LockSimple, MapPin, ShieldCheck, UsersThree } from '@phosphor-icons/react';
-import { apiFetch, formatAssetAmount, formatDateRange, saveAttendeeIdentifier } from '@/lib/api';
+import { apiFetch, formatAssetAmount, formatDateRange } from '@/lib/api';
 import { HaspMarkA } from '@/components/HaspMarkA';
 
 interface EmbedEventDetail {

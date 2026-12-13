@@ -8,7 +8,6 @@ type HaspMarkProps = {
   state?: 'locked' | 'released';
   size?: number;
   monochrome?: boolean;
-  framed?: boolean;
   className?: string;
 };
 
@@ -20,12 +19,11 @@ export function HaspMarkA({
   state = 'locked',
   size = 40,
   monochrome = false,
-  framed = false,
   className = '',
 }: HaspMarkProps) {
   const isReleased = state === 'released';
   const { mode } = useTheme();
-  const useDarkPalette = mode === 'dark' || framed;
+  const useDarkPalette = mode === 'dark';
   const { mark } = tokens.brand;
 
   const stemFill = monochrome
@@ -46,14 +44,14 @@ export function HaspMarkA({
 
   const svg = (
     <svg
-      width={framed ? Math.round(size * 0.62) : size}
-      height={Math.round((framed ? size * 0.62 : size) * 1.12)}
+      width={size}
+      height={Math.round(size * 1.12)}
       viewBox="0 0 100 112"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label={`Hasp logo — ${state}`}
-      className={framed ? '' : className}
+      className={className}
     >
       {/* Left anchor stem */}
       <rect
@@ -95,14 +93,5 @@ export function HaspMarkA({
     </svg>
   );
 
-  if (!framed) return svg;
-
-  return (
-    <span
-      style={{ width: size, height: size }}
-      className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-[#252A38] bg-[#11131A] shadow-sm ${className}`}
-    >
-      {svg}
-    </span>
-  );
+  return svg;
 }

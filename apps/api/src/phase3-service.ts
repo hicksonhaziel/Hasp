@@ -87,7 +87,8 @@ export async function getAttendeeDashboard(pool: DbPool, identifier: string) {
 
   const [historyRes, relRes, prefsRes] = await Promise.all([
     pool.query(
-      `SELECT c.id AS commitment_id, c.state, c.release_latency_ms, c.created_at, c.event_starts_at, c.event_ends_at,
+      `SELECT c.id AS commitment_id, c.state, c.checkin_id, r.status AS registration_status,
+              e.status AS event_status, e.mode AS event_mode, c.release_latency_ms, c.created_at, c.event_starts_at, c.event_ends_at,
               r.attendee_name, r.attendee_email, r.telegram_handle, r.deposit_waived, r.waiver_reason, r.experiment_arm,
               e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset, e.location_or_url
        FROM commitments c

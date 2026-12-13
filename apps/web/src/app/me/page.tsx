@@ -1,434 +1,139 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-  ArrowRight,
-  Bell,
-  CheckCircle,
-  EyeSlash,
-  MagnifyingGlass,
-  PaperPlaneTilt,
-  ShieldCheck,
-  Sparkle,
-  Ticket,
-  Trophy,
-  WarningCircle,
-} from '@phosphor-icons/react';
-import {
-  apiFetch,
-  formatAssetAmount,
-  formatDateRange,
-  getSavedAttendeeIdentifier,
-  saveAttendeeIdentifier,
-  shortHash,
-} from '@/lib/api';
-import { HaspAvatar } from '@/components/HaspAvatar';
-import { FadeInView, MotionSurface, StaggerContainer, StaggerItem, StatusPill } from '@/components/MotionPrimitives';
+import { useEffect, useState } from 'react';
+import { ArrowRight, ArrowUpRight } from '@phosphor-icons/react';
+import { apiFetch, formatDateRange } from '@/lib/api';
+import { ticketStage, ticketHeadings, type Ticket, type TicketData } from '@/lib/ticket';
+import { TicketArt } from '@/components/TicketArt';
 
-interface AttendeeDashboard {
-  identifier: string;
-  subjectHash: string;
-  reliability: {
-    band: 'hidden' | 'new' | 'building' | 'reliable' | 'trusted';
-    scorePct: number | null;
-    showsCount: number;
-    noshowsCount: number;
-    optedOut: boolean;
-  };
-  preferences: {
-    subject_key: string;
-    email_enabled: boolean;
-    telegram_enabled: boolean;
-    reminders_enabled: boolean;
-    digest_enabled: boolean;
-    reliability_opted_out: boolean;
-  };
-  commitments: Array<{
-    commitment_id: string;
-    state: string;
-    release_latency_ms: number | null;
-    created_at: string;
-    event_starts_at: string;
-    event_ends_at: string;
-    attendee_name: string;
-    attendee_email: string | null;
-    telegram_handle: string | null;
-    deposit_waived: boolean;
-    waiver_reason: string | null;
-    experiment_arm: string | null;
-    event_slug: string;
-    event_title: string;
-    deposit_amount_shannons: string;
-    asset: string;
-    location_or_url: string;
-  }>;
+const settings = [
+  ['email_enabled','emailEnabled','Email updates'],
+  ['telegram_enabled','telegramEnabled','Telegram updates'],
+  ['reminders_enabled','remindersEnabled','Event reminders'],
+  ['digest_enabled','digestEnabled','Event summaries'],
+  ['reliability_opted_out','reliabilityOptedOut','Exclude me from attendance scoring'],
+] as const;
+type Entry = Pick<Ticket, 'state'|'checkin_id'|'registration_status'|'event_status'|'event_mode'|
+  'deposit_waived'|'experiment_arm'|'event_starts_at'|'event_title'|'attendee_name'> & {commitment_id:string};
+type Account = {
+  commitments:Entry[];
+  preferences:Record<typeof settings[number][0],boolean>;
+  reliability:{optedOut:boolean; showsCount:number; noshowsCount:number; band:string};
+};
+const finished = (row:Entry) => ['closed','collected','expired','returned','attended'].includes(ticketStage(row));
+
+async function readDemoTickets() {
+  const keys = Object.keys(localStorage).filter(key=>/^hasp-demo:[\da-f-]{36}$/i.test(key));
+  const results = await Promise.allSettled(keys.map(async key=>{
+    const id = key.slice('hasp-demo:'.length);
+    const {commitment:c} = await apiFetch<TicketData>('/api/commitments/'+id);
+    if (!c.localDemo || c.event_slug!==localStorage.getItem(key)) return;
+    return {...c,commitment_id:id};
+  }));
+  const rows = results.flatMap(r=>r.status==='fulfilled' && r.value ? [r.value]:[]);
+  return {rows,missing:results.some(r=>r.status==='rejected')};
 }
 
-const BAND_CONFIG: Record<string, { label: string; desc: string; bg: string; fg: string }> = {
-  trusted: {
-    label: 'Trusted Regular',
-    desc: 'Eligible for automatic deposit waivers where hosts enable loyalty rules.',
-    bg: 'var(--hasp-released-soft)',
-    fg: 'var(--hasp-released)',
-  },
-  reliable: {
-    label: 'Reliable',
-    desc: 'Strong show-up track record — close to unlocking automatic deposit waivers.',
-    bg: 'var(--hasp-locked-soft)',
-    fg: 'var(--hasp-locked)',
-  },
-  building: {
-    label: 'Building Record',
-    desc: 'Show up on time with a check-in to build your attendance band.',
-    bg: 'var(--hasp-surface-muted)',
-    fg: 'var(--hasp-text)',
-  },
-  new: {
-    label: 'New Passport',
-    desc: 'No settled events yet for this email or handle.',
-    bg: 'var(--hasp-surface-muted)',
-    fg: 'var(--hasp-text-muted)',
-  },
-  hidden: {
-    label: 'Privacy Opt-Out Active',
-    desc: 'Your attendance history is not scored or used for organiser reliability bands.',
-    bg: 'var(--hasp-forfeited-soft)',
-    fg: 'var(--hasp-forfeited)',
-  },
-};
-
-export default function AttendeePassportPage() {
-
-  const [dashboard, setDashboard] = useState<AttendeeDashboard | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [savingPref, setSavingPref] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLoading(true);
-    apiFetch<AttendeeDashboard>('/api/attendees/dashboard')
-      .then(setDashboard)
-      .catch(() => setError('Sign in with your RSVP email to see your tickets.'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  async function togglePreference(
-    field:
-      | 'emailEnabled'
-      | 'telegramEnabled'
-      | 'remindersEnabled'
-      | 'digestEnabled'
-      | 'reliabilityOptedOut',
-    nextVal: boolean,
-  ) {
-    if (!dashboard) return;
-    setSavingPref(field);
-    setError(null);
-    try {
-      const updated = await apiFetch<AttendeeDashboard>('/api/attendees/preferences', {
-        method: 'PUT',
-        body: JSON.stringify({
-
-          emailEnabled: field === 'emailEnabled' ? nextVal : dashboard.preferences.email_enabled,
-          telegramEnabled:
-            field === 'telegramEnabled' ? nextVal : dashboard.preferences.telegram_enabled,
-          remindersEnabled:
-            field === 'remindersEnabled' ? nextVal : dashboard.preferences.reminders_enabled,
-          digestEnabled: field === 'digestEnabled' ? nextVal : dashboard.preferences.digest_enabled,
-          reliabilityOptedOut:
-            field === 'reliabilityOptedOut'
-              ? nextVal
-              : dashboard.preferences.reliability_opted_out,
-        }),
-      });
-      setDashboard(updated);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSavingPref(null);
+export default function MyTickets() {
+  const [account,setAccount] = useState<Account>();
+  const [local,setLocal] = useState<Entry[]>([]);
+  const [demo,setDemo] = useState(false);
+  const [loading,setLoading] = useState(true);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  useEffect(()=>{
+    let active=true;
+    async function load() {
+      const session = await apiFetch<{authenticated:boolean;localDemo:boolean}>('/api/auth/session');
+      if(!active) return;
+      setDemo(session.localDemo);
+      if(session.localDemo) {
+        const {rows,missing} = await readDemoTickets();
+        if(!active) return;
+        setLocal(rows);
+        if(missing) setError('Some demo tickets couldn’t be opened.');
+      }
+      if(session.authenticated) {
+        const profile = await apiFetch<Account>('/api/attendees/dashboard');
+        if(active) setAccount(profile);
+      }
     }
+    load().catch(()=>{if(active) setError('We couldn’t load all your tickets.')})
+      .finally(()=>{if(active) setLoading(false)});
+    return ()=>{active=false};
+  },[]);
+  async function change(key:typeof settings[number][0]){
+    if(!account || busy) return;
+    setBusy(true);setError('');
+    try {
+      const prefs = account.preferences;
+      const body = Object.fromEntries(settings.map(([field,name])=>[name,field===key?!prefs[field]:prefs[field]]));
+      setAccount(await apiFetch<Account>('/api/attendees/preferences',{method:'PUT',body:JSON.stringify(body)}));
+    } catch {setError('We couldn’t save that preference. Try again.')}
+    finally {setBusy(false)}
   }
-
-  const bandMeta = dashboard ? BAND_CONFIG[dashboard.reliability.band] ?? BAND_CONFIG.new : null;
-
-  return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <FadeInView>
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <div
-              style={{ color: 'var(--hasp-locked)' }}
-              className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider"
-            >
-              <Ticket size={15} weight="duotone" />
-              Attendee Passport & Privacy Controls
+  async function logout(){
+    try {
+      await apiFetch('/api/auth/logout',{method:'POST',body:'{}'});
+      window.location.reload();
+    } catch {setError('Sign out failed. Try again.')}
+  }
+  const rows=[...new Map([...(account?.commitments??[]),...local].map(row=>[row.commitment_id,row])).values()];
+  const next=rows.filter(row=>!finished(row)).sort((a,b)=>Date.parse(a.event_starts_at)-Date.parse(b.event_starts_at));
+  const past=rows.filter(finished).sort((a,b)=>Date.parse(b.event_starts_at)-Date.parse(a.event_starts_at));
+  function group(label:string,items:Entry[]){
+    if(!items.length) return null;
+    return <section className="mt-9">
+      <h2 className="font-display text-2xl mb-4">{label}</h2>
+      {items.map(row=>{
+        const id=row.commitment_id;
+        const stage=ticketStage(row);
+        const saved=local.some(item=>item.commitment_id===id);
+        return <div key={id} className="mb-4">
+          <Link href={'/commitments/'+id} className="pocket-ticket" data-stage={stage}>
+            <div>
+              <p className="font-mono text-xs">{formatDateRange(row.event_starts_at)}</p>
+              <h3>{row.event_title}</h3>
+              <p>{row.attendee_name} · {stage==='attended'?'Checked in':ticketHeadings[stage]}</p>
             </div>
-            <h1 className="mt-1 font-display text-3xl tracking-tight sm:text-4xl">
-              My Tickets & Reliability
-            </h1>
-            <p className="mt-1 text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-              View your active reservations, unlock automatic loyalty waivers, and control notification channels.
-            </p>
-          </div>
-
-
+            <span><ArrowUpRight weight="duotone" size={28}/></span>
+          </Link>
+          {saved && finished(row) && <button className="pass-link" onClick={()=>{
+            try {
+              localStorage.removeItem('hasp-demo:'+id);
+              setLocal(list=>list.filter(t=>t.commitment_id!==id));
+            } catch {setError('This browser couldn’t remove your ticket.')}
+          }}>Forget demo on this device</button>}
         </div>
-      </FadeInView>
-
-      {error && (
-        <div
-          style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }}
-          className="mt-5 flex items-center gap-2 rounded-2xl p-3.5 text-xs font-medium"
-        >
-          <WarningCircle size={16} weight="duotone" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {!dashboard ? (
-        <MotionSurface className="mt-8 p-8 text-center">
-          <div className="mx-auto flex w-fit flex-col items-center">
-            <HaspAvatar role="attendee" size={64} />
-            <h2 className="mt-4 font-display text-2xl">{loading ? 'Loading your tickets…' : 'Your tickets are private'}</h2>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <Link className="rounded-2xl border px-4 py-3" href="/organiser/login?returnTo=me">Sign in with email</Link>
-              <Link
-                href="/"
-                style={{
-                  borderColor: 'var(--hasp-border)',
-                  backgroundColor: 'var(--hasp-surface-muted)',
-                }}
-                className="inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-semibold"
-              >
-                Browse Open Events
-              </Link>
-            </div>
-          </div>
-        </MotionSurface>
-      ) : (
-        <div className="mt-8 grid gap-6 lg:grid-cols-12">
-          {/* Left Column: Reliability Passport + Preferences */}
-          <div className="space-y-6 lg:col-span-5">
-            <MotionSurface className="p-6">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3.5">
-                  <HaspAvatar role="attendee" size={56} alt={dashboard.identifier} />
-                  <div>
-                    <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                      HASHED PASSPORT
-                    </div>
-                    <div className="font-display text-xl break-all">{dashboard.identifier}</div>
-                    <div className="mt-0.5 font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                      id: {shortHash(dashboard.subjectHash, 10, 8)}
-                    </div>
-                  </div>
-                </div>
-                <Trophy size={24} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-              </div>
-
-              {bandMeta && (
-                <div
-                  style={{ backgroundColor: bandMeta.bg, color: bandMeta.fg }}
-                  className="mt-5 rounded-2xl p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-display text-lg">{bandMeta.label}</span>
-                    {dashboard.reliability.scorePct !== null && (
-                      <span className="font-mono text-lg font-bold">
-                        {dashboard.reliability.scorePct}% show rate
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed opacity-90">{bandMeta.desc}</p>
-                </div>
-              )}
-
-              <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-                <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-3">
-                  <div className="text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                    Show-ups
-                  </div>
-                  <div className="mt-0.5 font-mono text-lg font-bold" style={{ color: 'var(--hasp-released)' }}>
-                    {dashboard.reliability.showsCount}
-                  </div>
-                </div>
-                <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-3">
-                  <div className="text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                    No-shows
-                  </div>
-                  <div className="mt-0.5 font-mono text-lg font-bold">
-                    {dashboard.reliability.noshowsCount}
-                  </div>
-                </div>
-                <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-3">
-                  <div className="text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                    Tickets
-                  </div>
-                  <div className="mt-0.5 font-mono text-lg font-bold">
-                    {dashboard.commitments.length}
-                  </div>
-                </div>
-              </div>
-            </MotionSurface>
-
-            {/* Preferences Card */}
-            <MotionSurface className="p-6">
-              <div className="flex items-center gap-2 font-display text-lg">
-                <Bell size={19} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                Notification & Privacy Controls
-              </div>
-              <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                Changes persist immediately per attendee identifier.
-              </p>
-
-              <div className="mt-4 space-y-3">
-                {[
-                  {
-                    field: 'emailEnabled' as const,
-                    label: 'Email confirmations & release receipts',
-                    val: dashboard.preferences.email_enabled,
-                  },
-                  {
-                    field: 'telegramEnabled' as const,
-                    label: 'Telegram bot notifications & quick lock alerts',
-                    val: dashboard.preferences.telegram_enabled,
-                  },
-                  {
-                    field: 'remindersEnabled' as const,
-                    label: 'T-24h / T-3h lock & check-in reminders',
-                    val: dashboard.preferences.reminders_enabled,
-                  },
-                  {
-                    field: 'digestEnabled' as const,
-                    label: 'Post-event summaries & series updates',
-                    val: dashboard.preferences.digest_enabled,
-                  },
-                ].map((item) => (
-                  <label
-                    key={item.field}
-                    style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-                    className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs font-medium"
-                  >
-                    <span>{item.label}</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(item.val)}
-                      disabled={savingPref !== null}
-                      onChange={(e) => togglePreference(item.field, e.target.checked)}
-                      className="h-4 w-4 accent-[#6D48C5]"
-                    />
-                  </label>
-                ))}
-
-                <label
-                  style={{
-                    backgroundColor: dashboard.preferences.reliability_opted_out
-                      ? 'var(--hasp-locked-soft)'
-                      : 'var(--hasp-surface-muted)',
-                    borderColor: dashboard.preferences.reliability_opted_out
-                      ? 'var(--hasp-locked)'
-                      : 'transparent',
-                  }}
-                  className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-semibold"
-                >
-                  <span className="flex items-center gap-2">
-                    <EyeSlash size={16} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                    Opt out of reliability scoring (hide attendance band)
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(dashboard.preferences.reliability_opted_out)}
-                    disabled={savingPref !== null}
-                    onChange={(e) => togglePreference('reliabilityOptedOut', e.target.checked)}
-                    className="h-4 w-4 accent-[#6D48C5]"
-                  />
-                </label>
-              </div>
-            </MotionSurface>
-          </div>
-
-          {/* Right Column: Ticket History */}
-          <div className="lg:col-span-7">
-            <MotionSurface className="p-6">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-xl">Commitment History</h2>
-                <Link
-                  href="/"
-                  style={{ color: 'var(--hasp-locked)' }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
-                >
-                  Browse events <ArrowRight size={13} weight="duotone" />
-                </Link>
-              </div>
-
-              {dashboard.commitments.length === 0 ? (
-                <div className="py-10 text-center text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-                  No commitments found for <span className="font-semibold">{dashboard.identifier}</span> yet.
-                </div>
-              ) : (
-                <StaggerContainer className="mt-4 space-y-3">
-                  {dashboard.commitments.map((c) => (
-                    <StaggerItem key={c.commitment_id}>
-                      <Link
-                        href={`/commitments/${c.commitment_id}`}
-                        style={{
-                          backgroundColor: 'var(--hasp-surface-muted)',
-                          borderColor: 'var(--hasp-border)',
-                        }}
-                        className="block rounded-2xl border p-4 transition-transform hover:-translate-y-0.5"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <div className="font-display text-lg leading-snug">{c.event_title}</div>
-                            <div className="mt-0.5 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                              {formatDateRange(c.event_starts_at, c.event_ends_at)} · {c.location_or_url}
-                            </div>
-                          </div>
-                          <StatusPill state={c.state} />
-                        </div>
-
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono font-semibold" style={{ color: 'var(--hasp-locked)' }}>
-                              {formatAssetAmount(c.deposit_amount_shannons, c.asset)}
-                            </span>
-                            {c.deposit_waived && (
-                              <span
-                                style={{
-                                  backgroundColor: 'var(--hasp-released-soft)',
-                                  color: 'var(--hasp-released)',
-                                }}
-                                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold"
-                              >
-                                <CheckCircle size={12} weight="duotone" /> Deposit Waived
-                              </span>
-                            )}
-                            {c.experiment_arm === 'reminder_only' && (
-                              <span className="rounded-full bg-white/60 px-2.5 py-0.5 font-medium dark:bg-black/25">
-                                Control Arm (No Lock)
-                              </span>
-                            )}
-                            {c.release_latency_ms !== null && (
-                              <span className="font-mono" style={{ color: 'var(--hasp-released)' }}>
-                                Released in {c.release_latency_ms} ms
-                              </span>
-                            )}
-                          </div>
-
-                          <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--hasp-locked)' }}>
-                            Open ticket <ArrowRight size={13} weight="duotone" />
-                          </span>
-                        </div>
-                      </Link>
-                    </StaggerItem>
-                  ))}
-                </StaggerContainer>
-              )}
-            </MotionSurface>
-          </div>
-        </div>
-      )}
-    </main>
-  );
+      })}
+    </section>
+  }
+  const signedOut=!demo && !account;
+  return <main className="ticket-book">
+    <header className="flex items-center justify-between gap-3">
+      <div><h1 className="pass-title">My tickets</h1>
+        {demo && <p>Demo tickets stay in this browser.</p>}
+      </div>
+      <div className="w-1/3 max-w-44"><TicketArt mood={past.length&&!next.length?'celebrate':'invite'}/></div>
+    </header>
+    {error && <p role="alert" className="pass-error">{error} <button className="underline" onClick={()=>location.reload()}>Retry</button></p>}
+    {loading ? <div className="pass-loading" role="status" aria-label="Finding tickets"/> : <>
+      {group('Your plans',next)}
+      {group('Receipts & past reservations',past)}
+      {!rows.length && !error && <p className="mt-8">{signedOut?'Use the email you reserved with to see your tickets and receipts.':'Your first reservation will appear here.'}</p>}
+      <Link className="pass-primary mt-5" href={signedOut?'/organiser/login?returnTo=me':'/#events'}>
+        {signedOut?'Sign in to see tickets':'Browse events'} <ArrowRight weight="duotone"/>
+      </Link>
+      {account && <div className="pass-action">
+        <details><summary>Notifications & privacy</summary>
+          {!account.reliability.optedOut && <p className="pass-muted">Attendance · {account.reliability.band} · {account.reliability.showsCount} attended · {account.reliability.noshowsCount} missed</p>}
+          {settings.map(([key,,label])=><label key={key} className="preference">{label}
+            <input type="checkbox" checked={account.preferences[key]} disabled={busy} onChange={()=>change(key)}/>
+          </label>)}
+        </details>
+        <button className="pass-link" onClick={logout}>Sign out</button>
+      </div>}
+    </>}
+  </main>;
 }

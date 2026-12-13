@@ -100,10 +100,10 @@ export function AppShell({
           <div className="flex items-center gap-2">
             <Link
               href="/me"
-              title="Your Attendee Passport"
-              className="hidden items-center gap-2 rounded-full pr-1 sm:inline-flex"
+              title="My tickets"
+              className="inline-flex items-center gap-2 rounded-full pr-1"
             >
-              <HaspAvatar role="attendee" size={32} alt="Attendee passport avatar" />
+              <HaspAvatar role="attendee" size={32} alt="My tickets" />
             </Link>
 
             <button

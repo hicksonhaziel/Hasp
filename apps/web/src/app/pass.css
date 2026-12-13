@@ -98,3 +98,32 @@
 .pass-result b{font:600 18px var(--font-mono);margin-left:auto}
 .pass-history{padding:8px 0;font-size:14px}
 .pass-history time{font:500 12px var(--font-mono)}
+
+.ticket-book{max-width:726px;margin:clamp(24px,6vw,72px) auto;padding:0 20px 60px}
+.pocket-ticket{display:grid;grid-template-columns:1fr 17%;border-radius:18px;background:#c9d5ff;overflow:hidden;transition:transform .28s ease}
+.pocket-ticket[data-stage=attended]{background:#d7b2ff}
+.pocket-ticket:is([data-stage=returned],[data-stage=closed],[data-stage=expired]){background:#e6ecfa}
+.pocket-ticket>div{padding:clamp(18px,4vw,32px);overflow-wrap:anywhere;min-width:0}
+.pocket-ticket h3,.listing h3{font:400 clamp(23px,3vw,31px)/1.12 var(--font-display);letter-spacing:-.035em;margin:8px 0}
+.pocket-ticket>span{position:relative;display:grid;place-items:center;border-left:2px dashed #171a2160}
+.pocket-ticket>span:before,.pocket-ticket>span:after{content:"";position:absolute;left:-13px;top:-12px;width:24px;height:24px;background:white;border-radius:50%}
+.pocket-ticket>span:after{top:auto;bottom:-12px}
+.pass-action label.preference{display:flex;align-items:center;justify-content:space-between;padding:12px 0}
+.preference input{accent-color:#171a21;width:20px;height:20px}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+ .pocket-ticket:hover{transform:translateY(-3px) rotate(-.7deg)}
+}
+.listing{display:grid;grid-template-columns:148px 1fr auto auto;align-items:center;gap:30px;padding:26px 0;border-bottom:1px solid #c9d5ff;overflow-wrap:anywhere}
+.listing-art{background:#c9d5ff;border-radius:16px;padding:6px;transition:transform .3s}
+.listing:nth-child(even) .listing-art{background:#d7b2ff}
+.listing-art .pass-art,.pass-action .pass-art{margin:auto}
+.listing-seat{text-align:right;font-weight:600}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+ .listing:hover .listing-art{transform:rotate(-4deg) scale(1.04)}
+}
+@media(max-width:760px){
+ .listing{grid-template-columns:1fr 86px;gap:14px}
+ .listing-art{grid-column:2;grid-row:1;align-self:start}
+ .listing-seat{text-align:left}
+ .listing>svg{justify-self:end}
+}
