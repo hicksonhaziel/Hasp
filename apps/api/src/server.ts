@@ -1,3 +1,4 @@
+import { imageLimit, picture, storeArtwork } from './artwork.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
@@ -386,6 +387,36 @@ export async function buildServer(deps: ServerDeps): Promise<{
     return auth;
   });
 
+  app.get('/api/artwork/:digest',async(req,reply)=>{
+    const {digest}=req.params as {digest:string};
+    if(!/^[a-f0-9]{64}$/.test(digest))return reply.code(404).send();
+    const result=await deps.pool.query(
+      `SELECT webp FROM public_artwork WHERE digest=$1 AND
+       (EXISTS(SELECT 1 FROM events WHERE cover_image_url=$2) OR
+        EXISTS(SELECT 1 FROM organisations WHERE logo_url=$2))`,[digest,'/api/artwork/'+digest]);
+    if(!result.rowCount)return reply.code(404).send();
+    return reply.header('Cross-Origin-Resource-Policy','cross-origin').type('image/webp').send(result.rows[0].webp);
+  });
+
+  app.get('/api/profile',async(req,reply)=>{
+    const user=await resolveSessionFromHeader({pool:deps.pool,config:deps.config,headerToken:req.headers['x-hasp-session'] as string|undefined});
+    if(!user)return reply.code(401).send({error:'Sign in to edit your profile.'});
+    const row=(await deps.pool.query('SELECT profile_photo FROM users WHERE id=$1',[user.id])).rows[0];
+    return {displayName:user.displayName,photo:row.profile_photo?'data:image/webp;base64,'+row.profile_photo.toString('base64'):null};
+  });
+  app.put('/api/profile',imageLimit,async(req,reply)=>{
+    const user=await resolveSessionFromHeader({pool:deps.pool,config:deps.config,headerToken:req.headers['x-hasp-session'] as string|undefined});
+    if(!user)return reply.code(401).send({error:'Sign in to edit your profile.'});
+    if(!enforceRateLimit(req,reply,'profile',30))return;
+    const body=z.object({displayName:z.string().trim().min(1).max(80),photo:z.string().nullable().optional()}).safeParse(req.body);
+    if(!body.success)return reply.code(400).send({error:'Enter a name of up to 80 characters.'});
+    const photo=await picture(body.data.photo,'photo');
+    await deps.pool.query(`UPDATE users SET display_name=$2,
+      profile_photo=CASE WHEN $3 THEN $4 ELSE profile_photo END, updated_at=NOW() WHERE id=$1`,
+      [user.id,body.data.displayName,photo!==undefined,photo??null]);
+    return {saved:true};
+  });
+
   app.get('/api/auth/session', async (req) => {
     const headerToken =
       (req.headers['x-hasp-session'] as string | undefined) ?? req.headers.authorization;
@@ -447,7 +478,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
     return { events: res.rows.map(({ online_checkin_code, ...event }) => event) };
   });
 
-  app.post('/api/events', async (req, reply) => {
+  app.post('/api/events', imageLimit, async (req, reply) => {
     const access = await requireFinancialOrganiserAccess(req, reply);
     if (!access) return;
 
@@ -485,6 +516,9 @@ export async function buildServer(deps: ServerDeps): Promise<{
       return reply.status(400).send({ error: validation.errors.join(' ') });
     }
 
+    const flyer=(req.body as {flyer?:string}).flyer;
+    if(flyer&&!enforceRateLimit(req,reply,'artwork',30))return;
+    const artwork=await picture(flyer,'flyer');
     // Scope publish retries to the same account, even on a second API process.
     const hash = createHash('sha256').update(access.userId + ':' + (body.requestId ?? randomUUID())).digest('hex');
     const eventId = [hash.slice(0,8), hash.slice(8,12), '8'+hash.slice(13,16), 'a'+hash.slice(17,20), hash.slice(20,32)].join('-');
@@ -556,6 +590,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       if (deps.config.enableSandbox && deps.config.enableSandboxAuth && (req.body as { demo?: boolean }).demo === true) {
         await client.query('UPDATE events SET is_demo=TRUE WHERE id=$1', [eventId]);
       }
+      if(artwork)await client.query('UPDATE events SET cover_image_url=$2 WHERE id=$1',[eventId,await storeArtwork(client,artwork)]);
       const created = await client.query('SELECT * FROM events WHERE id = $1', [eventId]);
       await client.query('COMMIT');
       return reply.status(201).send({event:created.rows[0],warnings:validation.warnings});
@@ -567,10 +602,21 @@ export async function buildServer(deps: ServerDeps): Promise<{
     }
   });
 
+  app.patch('/api/events/:slug/flyer',imageLimit,async(req,reply)=>{
+    if(!enforceRateLimit(req,reply,'artwork',30))return;
+    const {slug}=req.params as {slug:string};
+    const flyer=await picture((req.body as {flyer?:unknown})?.flyer,'flyer');
+    if(flyer===undefined)return reply.code(400).send({error:'Choose a flyer or remove the current one.'});
+    const url=await storeArtwork(deps.pool,flyer);
+    const changed=await deps.pool.query('UPDATE events SET cover_image_url=$2,updated_at=NOW() WHERE slug=$1 RETURNING id',[slug,url]);
+    if(!changed.rowCount)return reply.code(404).send({error:'Event unavailable.'});
+    return {cover_image_url:url};
+  });
+
   app.get('/api/events/:slug', async (req, reply) => {
     const { slug } = req.params as { slug: string };
     const evRes = await deps.pool.query(
-      `SELECT e.*, o.name AS organisation_name
+      `SELECT e.*, o.name AS organisation_name, o.logo_url AS organisation_logo, o.description AS organisation_description
        FROM events e
        JOIN organisations o ON o.id = e.organisation_id
        WHERE e.slug = $1`,
@@ -1012,7 +1058,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       `SELECT c.*, r.attendee_name, r.attendee_email, r.telegram_handle, r.status AS registration_status,
               r.waitlist_position, r.claim_expires_at, r.checkin_secret_nonce, r.event_id,
               r.experiment_arm, r.deposit_waived, r.waiver_reason, r.credit_applied_shannons,
-              o.name AS organisation_name, e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
+              o.name AS organisation_name, e.cover_image_url, o.logo_url AS organisation_logo, e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
               e.starts_at AS event_starts_at, e.ends_at AS event_ends_at, e.location_or_url,
               e.status AS event_status, e.grace_minutes, e.cancel_cutoff_hours, e.credit_toward_bill,
               e.is_demo, e.mode AS event_mode, e.forfeit_policy, e.online_checkin_code
@@ -1458,7 +1504,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
     return { organisations: res.rows };
   });
 
-  app.patch('/api/organisations/:id/branding', async (req, reply) => {
+  app.patch('/api/organisations/:id/branding', imageLimit, async (req, reply) => {
     const access = await requireFinancialOrganiserAccess(req, reply);
     if (!access) return;
     const { id } = req.params as { id: string };
@@ -1466,22 +1512,25 @@ export async function buildServer(deps: ServerDeps): Promise<{
       name?: string;
       accentColor?: string;
       logoUrl?: string;
+      logo?: string|null;
       description?: string;
       websiteUrl?: string;
       payoutDestination?: string;
     };
+    if(!enforceRateLimit(req,reply,'artwork',30))return;
+    const logo=await storeArtwork(deps.pool,await picture(body.logo,'logo'));
     const res = await deps.pool.query(
       `UPDATE organisations
        SET name = COALESCE($2, name),
            accent_color = COALESCE($3, accent_color),
-           logo_url = COALESCE($4, logo_url),
+           logo_url = CASE WHEN $8 THEN $4 ELSE logo_url END,
            description = COALESCE($5, description),
            website_url = COALESCE($6, website_url),
            payout_destination = COALESCE($7, payout_destination),
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
-      [id, body.name ?? null, body.accentColor ?? null, body.logoUrl ?? null, body.description ?? null, body.websiteUrl ?? null, body.payoutDestination ?? null],
+      [id, body.name ?? null, body.accentColor ?? null, logo===undefined?body.logoUrl??null:logo, body.description ?? null, body.websiteUrl ?? null, body.payoutDestination ?? null,logo!==undefined||body.logoUrl!==undefined],
     );
     if (!res.rows[0]) return reply.status(404).send({ error: 'Organisation not found' });
     return { organisation: res.rows[0] };

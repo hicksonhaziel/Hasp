@@ -474,8 +474,8 @@ export async function cloneOrRecurEvent(params: {
      (id, organisation_id, slug, title, description, event_type, location_or_url, timezone, starts_at, ends_at,
       capacity, mode, deposit_amount_shannons, asset, lock_window_hours, grace_minutes, cancel_cutoff_hours,
       forfeit_policy, forfeit_split_json, donation_destination, waiver_min_shows, experiment_enabled,
-      is_template, template_name, recurrence_rule, parent_event_id, shard_channel_count, credit_toward_bill, is_demo)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)`,
+      is_template, template_name, recurrence_rule, parent_event_id, shard_channel_count, credit_toward_bill, is_demo, cover_image_url)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)`,
     [
       newId,
       src.organisation_id,
@@ -506,6 +506,7 @@ export async function cloneOrRecurEvent(params: {
       src.shard_channel_count ?? 1,
       Boolean(src.credit_toward_bill),
       Boolean(src.is_demo),
+      src.cover_image_url,
     ],
   );
 

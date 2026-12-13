@@ -6,12 +6,12 @@ import { buildServer } from '../src/server.js';
 // pre-handler and does not exercise the database-backed access decisions.
 const access = {
   public: [
-    'GET /health','GET /api/events','GET /api/events/{slug}','GET /api/events/{slug}/calendar.ics',
+    'GET /health','GET /api/artwork/{digest}','GET /api/events','GET /api/events/{slug}','GET /api/events/{slug}/calendar.ics',
     'GET /api/status','GET /api/telegram/status',
   ],
   signIn: ['POST /api/auth/code','POST /api/auth/code/verify','GET /api/auth/session','POST /api/auth/logout'],
   development: ['GET /openapi.json','POST /api/auth/magic-link','POST /api/auth/verify','POST /api/auth/sandbox-login'],
-  account: ['GET /api/attendees/dashboard','PUT /api/attendees/preferences','GET /api/organisations','POST /api/events'],
+  account: ['GET /api/profile','PUT /api/profile','GET /api/attendees/dashboard','PUT /api/attendees/preferences','GET /api/organisations','POST /api/events'],
   guestOrLocalDemo: [
     'POST /api/events/{slug}/rsvp','GET /api/commitments/{id}',
     ...['lock-invoice','sync','cancel-early','drop-seat','attestation','online-signal'].map(action=>'POST /api/commitments/{id}/'+action),
@@ -21,6 +21,7 @@ const access = {
   doorPass: ['GET /api/staff/resolve'],
   doorOrManager: ['GET /api/events/{slug}/venue-qr','POST /api/events/{slug}/checkin-batch'],
   organisationManager: [
+    'PATCH /api/events/{slug}/flyer',
     'GET /api/organiser/payouts','POST /api/organiser/payouts','PATCH /api/organisations/{id}/branding',
     'GET /api/organisations/{id}/members','POST /api/organisations/{id}/members',
     ...['forgive','forfeit','apply-credit'].map(action=>'POST /api/commitments/{id}/'+action),
