@@ -99,3 +99,7 @@ The live room retained its prior counts during a Chrome connection loss, display
 ## December 14 · D15-02 real-node reliability
 
 Run `node tests/e2e/repeat-payments.mjs` after building the workspace with the local HUSD route funded. This creates a fresh PostgreSQL schema and sends testnet payments. Three consecutive runs completed. Each run released one hold after check-in and settled one no-show after grace. Reconciliation checked two, four and then six commitments with no drift and no unresolved holds. The measured cancellation acknowledgements were 5, 4 and 6 ms. These are local node responses, not wallet restoration times or a production service guarantee. Keep raw traces local.
+
+### D15-02 · Active holds and restore
+
+`HASP_RESTORE_CHECK=true node tests/e2e/api-recovery.mjs` starts an isolated API child, locks three HUSD testnet deposits and terminates just that process. All three remained locked on restart. Three simultaneous check-ins returned cancelled invoices, with three arrivals and zero drift. The optional Docker PostgreSQL check uses pg_dump and restores only the synthetic schema under a new name. Events, registrations, commitments, invoices, check-ins and audit rows matched. This tests API restart and a local snapshot. It does not establish node crash recovery, offsite recovery or a larger capacity.
