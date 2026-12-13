@@ -44,3 +44,7 @@ Apply migration 007 before serving profile or artwork requests. The local accoun
 - The local demo rehearsal covered draft recovery, published flyer changes and an existing ticket. Public page widths checked were 320, 360, 390, 768 and 1280 CSS pixels. Physical camera testing remains open.
 
 Removing a public image clears its reference. Unreferenced artwork still occupies database storage. Account for shared references from duplicated events before purging unused images.
+
+### D13-03c · Team screen
+
+Open the dashboard and select Team. The signed-in member has a “you” label. Owners can edit another person's role with the pencil beside their name. Check the selected email before saving. Admins see the roster and organisation settings. Role changes do not send invitations. The local owner view and role descriptions were checked in Chrome at 320, 390, 768 and 1280 CSS pixels.

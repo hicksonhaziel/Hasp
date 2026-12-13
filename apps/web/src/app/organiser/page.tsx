@@ -4,7 +4,7 @@ import {artworkUrl} from '@/lib/artwork';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import {ArrowRight,Plus,SignOut,QrCode,FileText,DownloadSimple,CalendarPlus,ArrowUpRight,UsersThree,Wallet,CalendarBlank} from '@phosphor-icons/react';
+import {PencilSimple,ArrowRight,Plus,SignOut,QrCode,FileText,DownloadSimple,CalendarPlus,ArrowUpRight,UsersThree,Wallet,CalendarBlank} from '@phosphor-icons/react';
 import {HostArt} from '@/components/HostArt';
 import {
   API_BASE,
@@ -67,6 +67,8 @@ interface OrgRow {
   payout_destination: string | null;
 }
 
+const roleName = {owner:'Owner', admin:'Administrator', checkin_staff:'Door staff'};
+
 interface OrgMember {
   id: string;
   role: 'owner' | 'admin' | 'checkin_staff';
@@ -87,6 +89,7 @@ export default function OrganiserDashboardPage() {
   const [brandColor, setBrandColor] = useState('#9EB3F7');
   const [brandDesc, setBrandDesc] = useState('');
   const [memberEmail, setMemberEmail] = useState('');
+  const [editingMember,setEditingMember]=useState(false);
   const [memberRole, setMemberRole] = useState<'admin' | 'checkin_staff' | 'owner'>('checkin_staff');
   const [eventQuery, setEventQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -122,7 +125,7 @@ export default function OrganiserDashboardPage() {
     return ()=>{active=false};
   },[org,view,refresh]);
   function changeTeam(id:string){
-    select(id);setMembers([]);setPayouts(null);setMemberEmail('');setMemberRole('checkin_staff');setDestInvoice('');setEventQuery('');setError(null);setMsg(null);
+    select(id);setEditingMember(false);setMembers([]);setPayouts(null);setMemberEmail('');setMemberRole('checkin_staff');setDestInvoice('');setEventQuery('');setError(null);setMsg(null);
     window.history.replaceState(null,'','/organiser?org='+id);
   }
   async function handleLogout(){
@@ -202,6 +205,9 @@ export default function OrganiserDashboardPage() {
     e.preventDefault();
     const orgId = org?.id;
     if (!orgId || !memberEmail.trim()) return;
+    if(memberEmail.trim().toLowerCase()===user?.email.toLowerCase()){
+      setError('Ask another owner to change your access.');return;
+    }
     setBusy('invite');
     setError(null);
     try {
@@ -209,7 +215,9 @@ export default function OrganiserDashboardPage() {
         method: 'POST',
         body: JSON.stringify({ email: memberEmail.trim(), role: memberRole }),
       });
-      setMsg(`Added ${memberEmail.trim()} as ${memberRole}.`);
+      setMsg(`Saved access for ${memberEmail.trim()} · ${roleName[memberRole]}`);
+      setEditingMember(false);
+      setMemberRole('checkin_staff');
       setMemberEmail('');
       await loadAll();
     } catch (err) {
@@ -289,15 +297,31 @@ export default function OrganiserDashboardPage() {
       </>:!org?<p>Create your first event to set up your organisation.</p>:view==='Team'?
         <div className="host-panels"><div className="host-stack">
           <h2>People at {org.name}</h2>
-          {members.map(m=><div key={m.id} className="host-row host-space border-b pb-3"><div><strong>{m.display_name}</strong><p className="hint">{m.email}</p></div><span>{m.role==='checkin_staff'?'Door staff':m.role}</span></div>)}
-          <form className="host-stack" onSubmit={handleInviteMember}>
-            <label>Member email<input required type="email" value={memberEmail} onChange={e=>setMemberEmail(e.target.value)}/></label>
-            <label>Access<select value={memberRole} onChange={e=>setMemberRole(e.target.value as OrgMember['role'])}>
+          <div className="team-list">{members.map(m=>{
+            const self=m.email===user.email;
+            return <div key={m.id} className="team-person">
+              <div><strong>{m.display_name}{self?' (you)':''}</strong><p className="hint">{m.email}</p></div>
+              <span>{roleName[m.role]}</span>
+              {org.role==='owner'&&!self&&<button className="bare" aria-label={'Edit access for '+m.email} disabled={!!busy} onClick={()=>{
+                setEditingMember(true);setMemberEmail(m.email);setMemberRole(m.role);setError(null);setMsg(null);
+                document.getElementById('team-access')?.focus();
+              }}><PencilSimple weight="duotone"/></button>}
+            </div>
+          })}</div>
+          {org.role==='owner'?<form className="host-stack" onSubmit={handleInviteMember}>
+            <h3>{editingMember?'Change access':'Add a teammate'}</h3>
+            <label>Member email<input required type="email" readOnly={editingMember} disabled={!!busy} value={memberEmail} onChange={e=>setMemberEmail(e.target.value)}/></label>
+            <label>Access<select id="team-access" disabled={!!busy} value={memberRole} onChange={e=>setMemberRole(e.target.value as OrgMember['role'])}>
               <option value="checkin_staff">Door staff</option><option value="admin">Administrator</option><option value="owner">Owner</option>
             </select></label>
-            <p className="hint">{memberRole==='checkin_staff'?'For door scans, share a staff link from the live room.':'This person can manage events, people and payouts.'} Saving access doesn’t send an email.</p>
-            <button className="ink" disabled={!!busy}>Save team access</button>
-          </form>
+            <p className="hint" aria-live="polite">{memberRole==='checkin_staff'?'Can check guests in. Share a scanner link from the live room.':memberRole==='admin'?'Can manage events, branding and payouts, and view the team.':'Can manage events, payouts and everyone else’s access, including yours.'} Saving access doesn’t send an email.</p>
+            <div className="host-row">
+              <button className="ink" disabled={!!busy}>{busy==='invite'?'Saving…':'Save team access'}</button>
+              {editingMember&&<button type="button" className="line" disabled={!!busy} onClick={()=>{
+                setEditingMember(false);setMemberEmail('');setMemberRole('checkin_staff');setError(null);
+              }}>Cancel</button>}
+            </div>
+          </form>:<p className="hint">You can manage events, branding and payouts. Ask an owner to change team access.</p>}
           <Link className="bare" href="/organiser/staff">Open staff scanner <ArrowRight weight="duotone"/></Link>
         </div>
         <form className="host-stack settings-sheet" onSubmit={handleSaveBranding}>

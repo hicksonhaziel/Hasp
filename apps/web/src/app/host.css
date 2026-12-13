@@ -303,3 +303,8 @@
  .live-room .room-heading>.host-row{display:grid;width:100%;grid-template-columns:1fr 1fr}
  .room-heading .ink{grid-column:1/-1}
 }
+
+.team-person{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:14px 0;border-bottom:1px solid #C9D5FF}
+.team-person>div{flex:1 1 145px;min-width:0;overflow-wrap:anywhere}
+.team-person>span{font-size:13px;font-weight:600;background:#D4EAFF;color:#11131A;padding:5px 10px;border-radius:18px}
+.team-person .bare{min-height:44px;min-width:44px}
