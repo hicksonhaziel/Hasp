@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
@@ -53,8 +53,10 @@ import {
 import { handleTelegramWebhookUpdate, recordAndDispatchOpsAlert } from './telegram-bot.js';
 
 const CreateEventSchema = z.object({
-  organisationName: z.string().min(1).max(120).default('Hasp Community'),
-  title: z.string().min(1).max(160),
+  organisationId: z.string().uuid().optional(),
+  requestId: z.string().uuid().optional(),
+  organisationName: z.string().trim().min(1).max(120).default('Hasp Community'),
+  title: z.string().trim().min(1).max(160),
   description: z.string().max(2000).default(''),
   eventType: z
     .enum(['in_person', 'online', 'cohort', 'meetup', 'workshop', 'appointment', 'series'])
@@ -335,11 +337,11 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
   app.post('/api/auth/code/verify', async (req, reply) => {
     if (!enforceRateLimit(req, reply, 'verify-code', 30, 600_000)) return;
-    const parsed = MagicLinkSchema.extend({ code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
+    const parsed = MagicLinkSchema.extend({ displayName:z.string().trim().min(1).max(80).optional(), code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Enter the six digits from your email' });
     try {
       const { sessionToken, user } = await verifyMagicLinkToken({
-        pool: deps.pool, config: deps.config, rawToken: parsed.data.code, email: parsed.data.email.trim().toLowerCase(),
+        pool: deps.pool, config: deps.config, rawToken: parsed.data.code, displayName:parsed.data.displayName, email: parsed.data.email.trim().toLowerCase(),
       });
       reply.header('Set-Cookie', `hasp_session=${sessionToken}; ${cookieFlags}; Max-Age=604800`);
       return { user };
@@ -392,7 +394,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       config: deps.config,
       headerToken,
     });
-    return { authenticated: Boolean(user), user, localDemo: deps.config.enableSandboxAuth && deps.config.enableSandbox };
+    return { authenticated: Boolean(user), user, emailConfigured: Boolean(mailer), localDemo: deps.config.enableSandboxAuth && deps.config.enableSandbox };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
@@ -483,58 +485,86 @@ export async function buildServer(deps: ServerDeps): Promise<{
       return reply.status(400).send({ error: validation.errors.join(' ') });
     }
 
-    const orgId = randomUUID();
-    const orgSlug = `${body.organisationName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${orgId.slice(0, 6)}`;
-    await deps.pool.query(
-      `INSERT INTO organisations (id, slug, name, accent_color) VALUES ($1, $2, $3, '#9EB3F7')`,
-      [orgId, orgSlug, body.organisationName],
-    );
+    // Scope publish retries to the same account, even on a second API process.
+    const hash = createHash('sha256').update(access.userId + ':' + (body.requestId ?? randomUUID())).digest('hex');
+    const eventId = [hash.slice(0,8), hash.slice(8,12), '8'+hash.slice(13,16), 'a'+hash.slice(17,20), hash.slice(20,32)].join('-');
+    const client = await deps.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [eventId]);
+      const previous = await client.query('SELECT * FROM events WHERE id=$1',[eventId]);
+      const target = previous.rows[0]?.organisation_id ?? body.organisationId;
+      if (target) {
+        const manager = await client.query(
+          "SELECT 1 FROM memberships WHERE user_id=$1 AND organisation_id=$2 AND role IN ('owner','admin') FOR SHARE",
+          [access.userId,target]);
+        if (!manager.rowCount) {
+          await client.query('ROLLBACK');
+          return reply.code(403).send({error:'Choose an organisation you manage.'});
+        }
+      }
+      if (previous.rowCount) {
+        await client.query('COMMIT');
+        return {event:previous.rows[0],warnings:validation.warnings};
+      }
+      const orgId = body.organisationId ?? randomUUID();
+      if (!body.organisationId) {
+        const orgSlug = `${body.organisationName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${orgId.slice(0, 6)}`;
+        await client.query(
+          `INSERT INTO organisations (id, slug, name, accent_color) VALUES ($1, $2, $3, '#9EB3F7')`,
+          [orgId, orgSlug, body.organisationName],
+        );
 
-    await deps.pool.query("INSERT INTO memberships (id,organisation_id,user_id,role) VALUES ($1,$2,$3,'owner')", [randomUUID(),orgId,access.userId]);
-    const eventId = randomUUID();
-    const slug = `${body.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${eventId.slice(0, 6)}`;
+        await client.query("INSERT INTO memberships (id,organisation_id,user_id,role) VALUES ($1,$2,$3,'owner')", [randomUUID(),orgId,access.userId]);
 
-    await deps.pool.query(
-      `INSERT INTO events
-       (id, organisation_id, slug, title, description, event_type, location_or_url, timezone, starts_at, ends_at, capacity, mode, deposit_amount_shannons, asset, lock_window_hours, grace_minutes, cancel_cutoff_hours, forfeit_policy, forfeit_split_json, donation_destination, waiver_min_shows, recurrence_rule, shard_channel_count, credit_toward_bill, experiment_enabled)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19::jsonb, $20, $21, $22, $23, $24, $25)`,
-      [
-        eventId,
-        orgId,
-        slug,
-        body.title,
-        body.description,
-        body.eventType,
-        body.locationOrUrl,
-        body.timezone,
-        startsAt,
-        endsAt,
-        body.capacity,
-        body.mode,
-        depositShannons.toString(),
-        body.asset,
-        body.lockWindowHours,
-        body.graceMinutes,
-        body.cancelCutoffHours,
-        body.forfeitPolicy,
-        JSON.stringify(body.forfeitSplitJson ?? {}),
-        body.donationDestination ?? '',
-        body.waiverMinShows ?? null,
-        body.recurrenceRule,
-        body.shardChannelCount,
-        body.creditTowardBill,
-        body.experimentEnabled,
-      ],
-    );
+      }
+      const slug = `${body.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${eventId.slice(0, 6)}`;
 
-    if (deps.config.enableSandbox && deps.config.enableSandboxAuth && (req.body as { demo?: boolean }).demo === true) {
-      await deps.pool.query('UPDATE events SET is_demo=TRUE WHERE id=$1', [eventId]);
+      await client.query(
+        `INSERT INTO events
+         (id, organisation_id, slug, title, description, event_type, location_or_url, timezone, starts_at, ends_at, capacity, mode, deposit_amount_shannons, asset, lock_window_hours, grace_minutes, cancel_cutoff_hours, forfeit_policy, forfeit_split_json, donation_destination, waiver_min_shows, recurrence_rule, shard_channel_count, credit_toward_bill, experiment_enabled)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19::jsonb, $20, $21, $22, $23, $24, $25)`,
+        [
+          eventId,
+          orgId,
+          slug,
+          body.title,
+          body.description,
+          body.eventType,
+          body.locationOrUrl,
+          body.timezone,
+          startsAt,
+          endsAt,
+          body.capacity,
+          body.mode,
+          depositShannons.toString(),
+          body.asset,
+          body.lockWindowHours,
+          body.graceMinutes,
+          body.cancelCutoffHours,
+          body.forfeitPolicy,
+          JSON.stringify(body.forfeitSplitJson ?? {}),
+          body.donationDestination ?? '',
+          body.waiverMinShows ?? null,
+          body.recurrenceRule,
+          body.shardChannelCount,
+          body.creditTowardBill,
+          body.experimentEnabled,
+        ],
+      );
+
+      if (deps.config.enableSandbox && deps.config.enableSandboxAuth && (req.body as { demo?: boolean }).demo === true) {
+        await client.query('UPDATE events SET is_demo=TRUE WHERE id=$1', [eventId]);
+      }
+      const created = await client.query('SELECT * FROM events WHERE id = $1', [eventId]);
+      await client.query('COMMIT');
+      return reply.status(201).send({event:created.rows[0],warnings:validation.warnings});
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
-    const created = await deps.pool.query('SELECT * FROM events WHERE id = $1', [eventId]);
-    return reply.status(201).send({
-      event: created.rows[0],
-      warnings: validation.warnings,
-    });
   });
 
   app.get('/api/events/:slug', async (req, reply) => {
@@ -1422,7 +1452,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   app.get('/api/organisations', async (req, reply) => {
     const access = await requireFinancialOrganiserAccess(req, reply);
     if (!access) return;
-    const res = await deps.pool.query('SELECT o.* FROM organisations o JOIN memberships m ON m.organisation_id=o.id WHERE m.user_id=$1 ORDER BY o.created_at ASC', [access.userId]);
+    const res = await deps.pool.query("SELECT o.*, m.role FROM organisations o JOIN memberships m ON m.organisation_id=o.id WHERE m.user_id=$1 AND m.role IN ('owner','admin') ORDER BY o.created_at ASC", [access.userId]);
     return { organisations: res.rows };
   });
 

@@ -104,6 +104,7 @@ export async function verifyMagicLinkToken(params: {
   pool: DbPool;
   config: ApiConfig;
   rawToken: string;
+  displayName?: string;
   email?: string;
 }): Promise<{ sessionToken: string; user: AuthUser }> {
   const tokenHash = hashSecretToken(params.rawToken.trim(), params.config.authSessionSecret);
@@ -138,7 +139,7 @@ export async function verifyMagicLinkToken(params: {
 
     if (!userRow) {
       const uid = randomUUID();
-      const displayName = link.email.split('@')[0] || 'Organiser';
+      const displayName = params.displayName || link.email.split('@')[0] || 'Organiser';
       await client.query(
         'INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)',
         [uid, link.email, displayName],
@@ -147,7 +148,7 @@ export async function verifyMagicLinkToken(params: {
     }
 
     const memRes = await client.query<{ role: StaffRole; organisation_id: string }>(
-      'SELECT role, organisation_id FROM memberships WHERE user_id = $1 ORDER BY created_at ASC LIMIT 1',
+      "SELECT role, organisation_id FROM memberships WHERE user_id = $1 ORDER BY CASE WHEN role IN ('owner','admin') THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
       [userRow.id],
     );
     const role: StaffRole = memRes.rows[0]?.role ?? 'owner';

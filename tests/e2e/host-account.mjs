@@ -1,0 +1,85 @@
+import {createServer} from 'node:net';
+import {once} from 'node:events';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+const root = pathToFileURL(process.cwd() + '/');
+const {createPool} = await import(new URL('packages/db/dist/index.js',root));
+const {loadConfig} = await import(new URL('apps/api/dist/config.js',root));
+const {buildServer} = await import(new URL('apps/api/dist/server.js',root));
+const config=loadConfig();
+const pool=createPool(config.databaseUrl);
+const schema=(await pool.query('select current_schema() AS name')).rows[0].name;
+assert.match(schema,/^hasp_(test|dec13_review)/,'Use an isolated test schema');
+let code;
+const inbox=createServer(socket=>{
+ socket.setEncoding('utf8');
+ socket.write('220 localhost\r\n');
+ let buffer='', body=false;
+ socket.on('data', data=>{
+  buffer+=data;
+  while(buffer.includes('\r\n')){
+   const end=buffer.indexOf('\r\n'), line=buffer.slice(0,end);
+   buffer=buffer.slice(end+2);
+   if(body){
+    if(line==='.') {body=false; socket.write('250 OK\r\n')}
+    else if(line.startsWith('Enter '))code=line.match(/Enter (\d{6})/)?.[1];
+   }else if(line==='DATA'){body=true;socket.write('354 ready\r\n')}
+   else if(line==='QUIT')socket.end('221 done\r\n');
+   else socket.write('250 localhost\r\n');
+  }
+ });
+});
+inbox.listen(0,'127.0.0.1');
+await once(inbox,'listening');
+config.enableSandboxAuth=false;
+config.enableSandbox=false;
+config.devRoutes=false;
+config.smtpUrl='smtp://127.0.0.1:'+inbox.address().port;
+const {app}=await buildServer({pool,config});
+try{
+const email='local-signin-'+Date.now()+'@example.invalid';
+const send=await app.inject({method:'POST',url:'/api/auth/code',payload:{email}});
+assert.equal(send.statusCode,200);
+assert.ok(code);
+const result=await app.inject({method:'POST',url:'/api/auth/code/verify',payload:{email,code,displayName:'River'}});
+assert.equal(result.statusCode,200);
+assert.equal(result.json().user.displayName,'River');
+assert.ok(!result.json().sessionToken);
+assert.ok(result.headers['set-cookie'].includes('HttpOnly'));
+assert.equal((await pool.query("select payload->>'text' as body from notifications where recipient=$1 ORDER BY created_at DESC limit 1",[email])).rows[0].body,'[private]');
+console.log('Local SMTP, code verification, private cookie and stored email redaction passed.');
+const headers={cookie:result.headers['set-cookie'].split(';')[0]};
+async function call(path,payload,method=payload?'POST':'GET'){
+ const response=await app.inject({method,url:'/api/'+path,headers,payload});
+ assert.ok(response.statusCode>=200 && response.statusCode<300,path+' '+response.statusCode);
+ return response.json();
+}
+const publication={requestId:crypto.randomUUID(),title:'Account test',organisationName:'Local rehearsal',startsAtIso:new Date(Date.now()+4*3600000).toISOString(),endsAtIso:new Date(Date.now()+5*3600000).toISOString(),capacity:5,mode:'lock_at_rsvp',asset:'HUSD',depositCkb:'2'};
+const [{event},retry]=await Promise.all([call('events',publication),call('events',publication)]);
+assert.equal(event.id,retry.event.id);
+const next=await call('events',{...publication,requestId:crypto.randomUUID(),organisationId:event.organisation_id});
+assert.equal(next.event.organisation_id,event.organisation_id);
+assert.notEqual(next.event.id,event.id);
+const other=await call('events',{...publication,organisationName:'Other workshop',requestId:crypto.randomUUID()});
+assert.notEqual(other.event.organisation_id,event.organisation_id);
+const {organisations}=await call('organisations');
+assert.equal(organisations.length,2);
+for(const org of organisations){
+ assert.equal(org.role,'owner');
+ const {members}=await call('organisations/'+org.id+'/members');
+ assert.equal(members.length,1);
+ assert.equal(members[0].email,email);
+}
+console.log('Publish retry, organisation reuse and two independent host rosters passed.');
+const {commitment}=await call('events/'+event.slug+'/rsvp',{name:'Local guest',email});
+const ticket=await call('commitments/'+commitment.id);
+assert.equal(ticket.commitment.localDemo,false);
+assert.ok((await call('attendees/dashboard')).commitments.some(c=>c.commitment_id===commitment.id));
+assert.equal((await call('attendees/preferences',{digestEnabled:false},'PUT')).preferences.digest_enabled,false);
+await call('commitments/'+commitment.id+'/drop-seat',{});
+await call('auth/logout',{});
+assert.equal((await call('auth/session')).authenticated,false);
+console.log('Verified account RSVP, ticket retrieval, preferences, cancellation and logout passed.');
+} finally {
+ await app.close();await pool.end();inbox.close();
+}
