@@ -87,3 +87,9 @@ HASP_BROWSER_WINDOW=true node tests/e2e/local-production.mjs
 Ports 3141 and 4141 must be free. The script starts both production processes on loopback and restarts them with the same new database schema. The optional browser window pauses the script for inspection. Open http://localhost:3141 in a fresh browser, then visit /organiser. Press Enter in the terminal to close the rehearsal servers. The isolated database schema remains for inspection.
 
 Cold start and restart passed. Chrome at 360 CSS pixels showed an empty event directory, redirected the organiser dashboard to sign-in, displayed the disabled-email notice and offered no demo login. The development pages returned 404. This exercise used local HTTP. Public TLS, deployed cookies, protected infrastructure, external mail and recovery with payments in progress remain open.
+
+### D14-04b · QR to receipt
+
+After the local production check has stopped, use the same web build and ports. This separate test explicitly enables a loopback-only demo API, creates a fresh PostgreSQL schema and uses the real HUSD testnet route. It needs Chrome and a test runner providing Playwright 1.62.1 on the Node module path. From the repository root, run `node tests/e2e/door-browser.mjs`. Set HASP_WEB_BUILD_DIR to the built apps/web directory if it is elsewhere.
+
+Two local runs passed in Chrome. A guest reserved at 390 CSS pixels and locked 2 HUSD. The staff browser at 360 pixels received the rendered ticket as a virtual camera stream. The real QR decoder read the pass while offline. The count stayed at zero until reconnection and manual sync. The guest received a release receipt, one check-in was recorded and the event had no remaining hold. This covers browser behaviour and the real testnet release. Physical cameras, mobile browser permissions and wallet balance restoration need separate checks.

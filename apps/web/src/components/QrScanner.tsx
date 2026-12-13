@@ -11,7 +11,7 @@ interface QrScannerProps {
 }
 
 /**
- * Phone-first camera QR scanner (`P2-06`) using BarcodeDetector when available and jsQR canvas decoding fallback.
+ * Phone-first QR scanner (`P2-06`) using jsQR to decode local camera frames.
  */
 export function QrScanner({ onScan, buttonLabel = 'Scan with camera', disabled=false }: QrScannerProps) {
   const onResult = useRef(onScan);
