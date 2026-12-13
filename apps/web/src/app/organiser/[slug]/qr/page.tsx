@@ -15,6 +15,9 @@ export default function DoorQrKioskPage() {
   const { slug } = useParams<{ slug: string }>();
   const [title, setTitle] = useState(slug);
   const [qrData, setQrData] = useState<{ token: string; expiresAtMs: number; ttlSeconds: number } | null>(null);
+  const [demo, setDemo] = useState(false);
+  const [failed,setFailed] = useState(false);
+  const [copied,setCopied] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(60);
 
   const refreshQr = useCallback(async () => {
@@ -23,15 +26,17 @@ export default function DoorQrKioskPage() {
         apiFetch<{ event: { title: string } }>(`/api/events/${slug}`),
         apiFetch<{ token: string; expiresAtMs: number; ttlSeconds: number }>(`/api/events/${slug}/venue-qr`),
       ]);
+      setFailed(false);
       setTitle(ev.event.title);
       setQrData(qr);
       setSecondsLeft(Math.max(1, Math.round((qr.expiresAtMs - Date.now()) / 1000)));
     } catch {
-      setQrData(null); setSecondsLeft(0);
+      setFailed(true); setQrData(null); setSecondsLeft(0);
     }
   }, [slug]);
 
   useEffect(() => {
+    void apiFetch<{localDemo:boolean}>('/api/events/'+slug).then(event=>setDemo(event.localDemo)).catch(()=>setDemo(false));
     void refreshQr();
     const fetchTimer = setInterval(() => void refreshQr(), 10_000);
     const countdownTimer = setInterval(() => {
@@ -41,7 +46,7 @@ export default function DoorQrKioskPage() {
       clearInterval(fetchTimer);
       clearInterval(countdownTimer);
     };
-  }, [refreshQr]);
+  }, [refreshQr,slug]);
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-between px-6 py-8">
@@ -83,11 +88,18 @@ export default function DoorQrKioskPage() {
             <QRCodeSVG value={qrData.token} size={280} className="h-auto w-[min(65vw,280px)]" />
           ) : (
             <div className="flex h-[220px] w-[min(65vw,280px)] items-center justify-center font-mono text-xs text-[#4C5468]">
-              Waiting for a valid code. Check your staff access and connection.
+              {failed && demo ? <button className="pass-primary" onClick={async()=>{
+                try { await apiFetch('/api/auth/sandbox-login',{method:'POST',body:'{}'}); await refreshQr(); }
+                catch {setFailed(true);}
+              }}>Open as demo host</button> : failed ? 'Check your staff access and connection.' : 'Getting the venue code…'}
             </div>
           )}
         </div>
 
+        {demo && qrData && secondsLeft>0 && <button className="pass-link" onClick={async()=>{
+          try {await navigator.clipboard.writeText(qrData.token);setCopied(true);setTimeout(()=>setCopied(false),2000);}
+          catch {setCopied(false);}
+        }}>{copied?'Copied · paste into your ticket':'Copy demo venue code'}</button>}
         <div className="mt-5 flex items-center gap-3">
           <span
             style={{

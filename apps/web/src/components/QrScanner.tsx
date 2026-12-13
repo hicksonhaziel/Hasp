@@ -13,6 +13,8 @@ interface QrScannerProps {
  * Phone-first camera QR scanner (`P2-06`) using BarcodeDetector when available and jsQR canvas decoding fallback.
  */
 export function QrScanner({ onScan, buttonLabel = 'Scan with Camera' }: QrScannerProps) {
+  const onResult = useRef(onScan);
+  useEffect(()=>{onResult.current=onScan;},[onScan]);
   const [active, setActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -54,7 +56,7 @@ export function QrScanner({ onScan, buttonLabel = 'Scan with Camera' }: QrScanne
               const decoded = jsQR(imgData.data, imgData.width, imgData.height);
               if (decoded?.data) {
                 setActive(false);
-                onScan(decoded.data.trim());
+                onResult.current(decoded.data.trim());
                 return;
               }
             }
@@ -78,7 +80,7 @@ export function QrScanner({ onScan, buttonLabel = 'Scan with Camera' }: QrScanne
       if (timerId !== null) clearTimeout(timerId);
       if (stream) stream.getTracks().forEach((t) => t.stop());
     };
-  }, [active, onScan]);
+  }, [active]);
 
   return (
     <div className="space-y-2">
