@@ -12,6 +12,7 @@ import {
   WifiSlash,
 } from '@phosphor-icons/react';
 import { apiFetch, getSavedStaffToken, saveStaffToken } from '@/lib/api';
+import { remainingScans } from '@/lib/door';
 import { HaspMarkA } from '@/components/HaspMarkA';
 import { MotionSurface } from '@/components/MotionPrimitives';
 import { QrScanner } from '@/components/QrScanner';
@@ -28,15 +29,20 @@ function StaffScannerInner() {
   const [tokenInput, setTokenInput] = useState('');
   const [staffInfo, setStaffInfo] = useState<StaffSessionInfo | null>(null);
   const [passToken, setPassToken] = useState('');
+  const [syncing,setSyncing] = useState(false);
   const [queued, setQueued] = useState<Array<{ personalToken: string; queuedAt: string }>>([]);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const resolveStaffToken = useCallback(async (tok: string) => {
     try {
+      const info = await apiFetch<StaffSessionInfo>('/api/staff/resolve',{
+        headers:{'x-hasp-staff-token':tok},
+      });
       saveStaffToken(tok);
-      const info = await apiFetch<StaffSessionInfo>(`/api/staff/resolve?token=${encodeURIComponent(tok)}`);
+      setTokenInput('');
       setStaffInfo(info);
+      if (window.location.search) window.history.replaceState(null,'',window.location.pathname);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -46,7 +52,7 @@ function StaffScannerInner() {
   useEffect(() => {
     const queryTok = params.get('token') ?? getSavedStaffToken();
     if (queryTok) {
-      setTokenInput(queryTok);
+
       void resolveStaffToken(queryTok);
     }
   }, [params, resolveStaffToken]);
@@ -54,27 +60,27 @@ function StaffScannerInner() {
   async function processPersonalPass(raw: string) {
     const cleaned = raw.trim();
     if (!cleaned.startsWith('hasp1.')) {
-      setError('Invalid attendee QR code (must begin with hasp1.)');
+      setError('Ask the guest to show their ticket QR code.');
       return;
     }
     const cmtId = cleaned.split('.')[1];
     setError(null);
     setResultMsg(null);
     try {
-      const res = await apiFetch<{ releaseLatencyMs?: number }>(`/api/commitments/${cmtId}/checkin`, {
-        method: 'POST',
+      await apiFetch(`/api/commitments/${cmtId}/checkin`, {
+        method: 'POST', headers:{'x-hasp-staff-token':getSavedStaffToken() ?? ''},
         body: JSON.stringify({
           method: 'staff_scan',
           personalToken: cleaned,
           staffId: staffInfo?.label ?? 'door-staff',
         }),
       });
-      setResultMsg(`Checked in & deposit unlocked in ${res.releaseLatencyMs ?? '—'} ms!`);
+      setResultMsg('Checked in. Ask the guest to open their ticket for the receipt.');
       setPassToken('');
     } catch (err) {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setQueued((q) => [...q, { personalToken: cleaned, queuedAt: new Date().toISOString() }]);
-        setResultMsg('Offline mode: check-in cached safely for sync.');
+        setQueued(q=>q.some(scan=>scan.personalToken===cleaned)?q:[...q,{personalToken:cleaned,queuedAt:new Date().toISOString()}]);
+        setResultMsg('Offline. Keep this tab open to send the check-in when you reconnect.');
       } else {
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -82,16 +88,23 @@ function StaffScannerInner() {
   }
 
   async function syncOfflineQueue() {
-    if (!staffInfo || queued.length === 0) return;
+    if (!staffInfo || queued.length === 0 || syncing) return;
+    setSyncing(true);
+    setError(null);
+    setResultMsg(null);
     try {
-      const res = await apiFetch<{ processed: number }>(
+      const res = await apiFetch<{ results: {ok:boolean}[] }>(
         `/api/events/${staffInfo.eventSlug}/checkin-batch`,
-        { method: 'POST', body: JSON.stringify({ items: queued }) },
+        { method: 'POST', headers:{'x-hasp-staff-token':getSavedStaffToken() ?? ''}, body: JSON.stringify({ items: queued }) },
       );
-      setQueued([]);
-      setResultMsg(`Synced ${res.processed} queued passes!`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setQueued(current=>remainingScans(current,queued,res.results));
+      const failed = remainingScans(queued,queued,res.results).length;
+      if (failed) setError(failed+' still waiting. Check the tickets and try again.');
+      else setResultMsg('All saved check-ins confirmed.');
+    } catch {
+      setError('Couldn’t send check-ins. Keep this tab open and retry.');
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -134,10 +147,11 @@ function StaffScannerInner() {
       <main className="mx-auto max-w-lg space-y-5 px-4 py-6">
         {!staffInfo ? (
           <MotionSurface className="p-6">
-            <div className="font-display text-xl">Activate Door Scanner</div>
+            <div className="font-display text-xl">Check in guests</div>
             <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-              Open the staff link generated in your event workbench or paste the scoped staff token below.
+              Open the link from your host or paste your staff code here.
             </p>
+            {!staffInfo && error && <p role="alert" className="pass-error">{error}</p>}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -146,11 +160,11 @@ function StaffScannerInner() {
               className="mt-4 space-y-3"
             >
               <input
-                type="text"
+                type="password"
                 required
                 value={tokenInput}
                 onChange={(e) => setTokenInput(e.target.value)}
-                placeholder="Paste staff link token..."
+                placeholder="Staff code"
                 style={{
                   backgroundColor: 'var(--hasp-surface-muted)',
                   borderColor: 'var(--hasp-border)',
@@ -165,7 +179,7 @@ function StaffScannerInner() {
                 }}
                 className="w-full rounded-2xl px-4 py-2.5 text-xs font-semibold"
               >
-                Connect Door Session
+                Start check-in
               </button>
             </form>
           </MotionSurface>
@@ -180,7 +194,7 @@ function StaffScannerInner() {
                 style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
                 className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
               >
-                <ShieldCheck size={13} weight="duotone" /> Scoped Role
+                <ShieldCheck size={13} weight="duotone" /> Door staff
               </span>
             </div>
 
@@ -204,7 +218,7 @@ function StaffScannerInner() {
               </div>
             )}
 
-            <QrScanner onScan={(val) => void processPersonalPass(val)} buttonLabel="Open Door Camera Scanner" />
+            <QrScanner onScan={(val) => void processPersonalPass(val)} buttonLabel="Scan a ticket" />
 
             <form
               onSubmit={(e) => {
@@ -239,12 +253,12 @@ function StaffScannerInner() {
             {queued.length > 0 && (
               <button
                 type="button"
-                onClick={syncOfflineQueue}
+                onClick={syncOfflineQueue} disabled={syncing}
                 style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold"
               >
                 <WifiSlash size={15} weight="duotone" />
-                Sync {queued.length} Offline Scan(s)
+                {syncing?'Sending…':'Send saved check-ins ('+queued.length+')'}
               </button>
             )}
           </MotionSurface>

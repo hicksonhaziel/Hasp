@@ -4,10 +4,10 @@ import { writeFile } from 'node:fs/promises';
 
 const api = process.env.API_BASE ?? 'http://127.0.0.1:4000';
 const headers = {};
-async function request(path, body) {
+async function request(path, body, access = headers) {
   const response = await fetch(api + '/api/' + path, {
     method: body ? 'POST' : 'GET',
-    headers: body ? { ...headers, 'content-type': 'application/json' } : headers,
+    headers: body ? { ...access, 'content-type': 'application/json' } : access,
     body: body ? JSON.stringify(body) : undefined,
   });
   const result = await response.json();
@@ -43,9 +43,23 @@ assert.equal(before.checkedInReleasedCount, 0);
 assert.equal(before.promoted, 1);
 assert.equal(before.earlyCancellations, 1);
 assert.equal((await request(secondPath + '/sandbox-pay', {})).status, 'Received');
-const venue = await request(base + '/venue-qr');
-const checkin = await request(secondPath + '/checkin', { method: 'venue_qr', venueToken: venue.token });
-assert.equal(checkin.invoiceStatus, 'Cancelled');
+if (process.env.HASP_CHECKIN === 'staff') {
+  const { staffToken } = await request(base + '/staff-links', { label: 'Workshop door' });
+  const staff = { 'x-hasp-staff-token': staffToken };
+  const door = await request('staff/resolve', undefined, staff);
+  assert.equal(door.eventSlug, event.slug);
+  const { personalCheckinToken } = await request(secondPath);
+  const batch = await request(base + '/checkin-batch', {
+    items: [{ personalToken: personalCheckinToken }],
+  }, staff);
+  assert.equal(batch.results.length, 1);
+  assert.equal(batch.results[0].ok, true);
+  assert.equal(batch.results[0].invoiceStatus, 'Cancelled');
+} else {
+  const venue = await request(base + '/venue-qr');
+  const checkin = await request(secondPath + '/checkin', { method: 'venue_qr', venueToken: venue.token });
+  assert.equal(checkin.invoiceStatus, 'Cancelled');
+}
 const after = (await request(base + '/analytics')).analytics;
 assert.equal(after.recoveredAttendees, 1);
 assert.equal(after.checkedInReleasedCount, 1);

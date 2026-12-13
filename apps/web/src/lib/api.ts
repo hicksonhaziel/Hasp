@@ -3,18 +3,6 @@ export const API_BASE =
 
 const SESSION_KEY = 'hasp-organiser-session';
 const STAFF_KEY = 'hasp-staff-token';
-const ATTENDEE_KEY = 'hasp-attendee-identifier';
-
-export function getSavedSessionToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(SESSION_KEY);
-}
-
-export function saveSessionToken(token: string): void {
-  if (typeof window === 'undefined') return;
-  window.localStorage.setItem(SESSION_KEY, token);
-}
-
 export function clearSessionToken(): void {
   if (typeof window === 'undefined') return;
   window.localStorage.removeItem(SESSION_KEY);
@@ -22,25 +10,13 @@ export function clearSessionToken(): void {
 
 export function getSavedStaffToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(STAFF_KEY);
+  return window.sessionStorage.getItem(STAFF_KEY);
 }
 
 export function saveStaffToken(token: string): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(STAFF_KEY, token);
-}
-
-export function getSavedAttendeeIdentifier(): string {
-  if (typeof window === 'undefined') return '';
-  return window.localStorage.getItem(ATTENDEE_KEY) ?? '';
-}
-
-export function saveAttendeeIdentifier(identifier: string): void {
-  if (typeof window === 'undefined') return;
-  const cleaned = identifier.trim();
-  if (cleaned) {
-    window.localStorage.setItem(ATTENDEE_KEY, cleaned);
-  }
+  window.localStorage.removeItem(STAFF_KEY);
+  window.sessionStorage.setItem(STAFF_KEY, token);
 }
 
 export function formatShannonsAsCkb(shannons: string | number | bigint): string {
@@ -90,12 +66,8 @@ export function shortHash(hash: string | null | undefined, head = 8, tail = 6): 
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const session = getSavedSessionToken();
-  const staffToken = getSavedStaffToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(session ? { 'x-hasp-session': session } : {}),
-    ...(staffToken ? { 'x-hasp-staff-token': staffToken } : {}),
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
 
