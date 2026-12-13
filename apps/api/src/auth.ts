@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomInt, createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import type { ApiConfig } from './config.js';
 import { sendNotificationEmail, type MailTransporter } from './mailer.js';
@@ -82,10 +82,29 @@ export async function requestMagicLink(params: {
   return { sent: true };
 }
 
+function codeHash(id: string, code: string, secret: string) {
+  return createHmac('sha256', secret).update(id + ':' + code).digest('hex');
+}
+
+export async function sendEmailCode(pool: DbPool, config: ApiConfig, mailer: MailTransporter, email: string) {
+  if (!mailer) throw new Error('Email delivery is unavailable');
+  const id = randomUUID();
+  const code = randomInt(1_000_000).toString().padStart(6, '0');
+  await pool.query(
+    `INSERT INTO auth_magic_links (id,email,token_hash,expires_at,is_code)
+     VALUES ($1,$2,$3,NOW()+INTERVAL '10 minutes',TRUE)`, [id,email,codeHash(id, code, config.authSessionSecret)]);
+  const result = await sendNotificationEmail(pool, mailer, config, {
+    channel: 'email', template: 'sign_in_code', recipient: email,
+    subject: 'Your Hasp sign-in code', text: `Enter ${code} in Hasp. It expires in 10 minutes. Do not share it.`,
+  });
+  if (result.status !== 'SENT') throw new Error('Email delivery is unavailable');
+}
+
 export async function verifyMagicLinkToken(params: {
   pool: DbPool;
   config: ApiConfig;
   rawToken: string;
+  email?: string;
 }): Promise<{ sessionToken: string; user: AuthUser }> {
   const tokenHash = hashSecretToken(params.rawToken.trim(), params.config.authSessionSecret);
   const client = await params.pool.connect();
@@ -93,15 +112,20 @@ export async function verifyMagicLinkToken(params: {
   try {
     await client.query('BEGIN');
     const linkRes = await client.query<{
-      id: string;
-      email: string;
-      expires_at: Date;
-      used_at: Date | null;
-    }>('SELECT * FROM auth_magic_links WHERE token_hash = $1 FOR UPDATE', [tokenHash]);
+      id: string; email: string; expires_at: Date; used_at: Date | null; attempts: number; token_hash: string;
+    }>(params.email
+      ? 'SELECT * FROM auth_magic_links WHERE email=$1 AND is_code ORDER BY created_at DESC LIMIT 1 FOR UPDATE'
+      : 'SELECT * FROM auth_magic_links WHERE token_hash=$1 AND NOT is_code FOR UPDATE',
+      [params.email ?? tokenHash]);
     const link = linkRes.rows[0];
-    if (!link) throw new Error('Invalid magic link token');
-    if (link.used_at) throw new Error('Magic link token has already been used');
-    if (link.expires_at.getTime() < Date.now()) throw new Error('Magic link token expired');
+    if (!link || link.used_at || link.attempts >= 5 || link.expires_at.getTime() <= Date.now()) {
+      throw new Error('Invalid or expired sign-in');
+    }
+    if (params.email && link.token_hash !== codeHash(link.id, params.rawToken, params.config.authSessionSecret)) {
+      await client.query('UPDATE auth_magic_links SET attempts=attempts+1 WHERE id=$1', [link.id]);
+      await client.query('COMMIT');
+      throw new Error('Invalid or expired sign-in');
+    }
 
     await client.query('UPDATE auth_magic_links SET used_at = NOW() WHERE id = $1', [link.id]);
 

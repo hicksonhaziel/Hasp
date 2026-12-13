@@ -7,7 +7,7 @@ import { buildServer } from '../src/server.js';
 
 describe('@hasp/api', () => {
   it('generates and verifies 30s rotating venue QR and personal ticket tokens', () => {
-    const config = loadConfig();
+    const config = { ...loadConfig(), devRoutes: true, enableSandboxAuth: false };
     const service = new CommitmentService(
       null as never,
       null as never,
@@ -57,7 +57,7 @@ describe('@hasp/api', () => {
   });
 
   it('exposes Phase 2 OpenAPI routes and blocks checkin_staff tokens from financial actions', async () => {
-    const config = loadConfig();
+    const config = { ...loadConfig(), devRoutes: true, enableSandboxAuth: false };
     expect(config.enableRefundFallback).toBe(false);
 
     const { app } = await buildServer({
@@ -112,6 +112,15 @@ describe('@hasp/api', () => {
     });
     expect(staffPolicy.statusCode).toBe(403);
 
+    for (const url of ['/api/events/demo/attendees','/api/events/demo/analytics','/api/events/demo/venue-qr',
+      '/api/organisations','/api/attendees/dashboard','/api/organiser/payouts','/api/commitments/test']) {
+      expect((await app.inject({ url })).statusCode, url).toBe(401);
+    }
+    for (const url of ['/api/events/demo/checkin-batch','/api/events/demo/cancel','/api/commitments/test/checkin']) {
+      expect((await app.inject({ method: 'POST', url, payload: {} })).statusCode, url).toBe(401);
+    }
+    expect((await app.inject({ url: '/api/admin/overview' })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/magic-link', payload: {} })).statusCode).toBe(404);
     await app.close();
   });
 });

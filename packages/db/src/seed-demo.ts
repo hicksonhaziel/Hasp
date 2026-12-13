@@ -58,7 +58,7 @@ export async function seedDemoData(pool: pg.Pool, opts?: { resetDemoEvent?: bool
     ['telegram_bot', true, 'Telegram bot commands and proactive lock prompts (COM-02)'],
     ['kickback_policies', true, 'Kickback, donation, split, and credit-toward-bill policies (POL-02..05)'],
     ['reliability_waivers', true, 'Privacy-preserving attendee reliability tiers and trusted waivers (REL-01..03)'],
-    ['ckb_attestation', true, 'Layer-1 CKB testnet attendance attestation proofs (CHK-07 / REL-04)'],
+    ['ckb_attestation', true, 'Off-chain attendance record referencing a CKB tip (CHK-07 / REL-04)'],
     ['channel_sharding', true, 'Multi-channel hold sharding above 30 concurrent locks (ENG-11)'],
     ['rusd_deposits', true, 'Testnet RUSD UDT deposit configuration (ENG-16 / Spike S9; awaiting upstream RUSD faucet)'],
   ];
@@ -89,13 +89,13 @@ export async function seedDemoData(pool: pg.Pool, opts?: { resetDemoEvent?: bool
     await pool.query(
       `INSERT INTO events
        (id, organisation_id, slug, title, description, event_type, location_or_url, starts_at, ends_at, capacity, mode, deposit_amount_shannons, asset, lock_window_hours, grace_minutes, cancel_cutoff_hours)
-       VALUES ($1, $2, $3, $4, $5, 'in_person', $6, $7, $8, 50, 'confirm_to_lock', $9, 'CKB', 36, 30, 1)`,
+       VALUES ($1, $2, $3, $4, $5, 'in_person', $6, $7, $8, 50, 'confirm_to_lock', $9, 'HUSD', 36, 30, 1)`,
       [
         eventId,
         orgId,
         eventSlug,
         'Fiber Builders Demo Meetup',
-        'Refundable 2 CKB attendance deposit on Fiber testnet. RSVP free, lock before start, scan in to unlock.',
+        'Demo funds · 2 HUSD simulated testnet deposit. RSVP free, lock before start, scan in to unlock.',
         'Main Hall + Online Stream',
         startsAt,
         endsAt,
@@ -129,5 +129,6 @@ export async function seedDemoData(pool: pg.Pool, opts?: { resetDemoEvent?: bool
     );
   }
 
+  await pool.query("UPDATE events SET is_demo=TRUE WHERE id=$1", [eventId]);
   return { orgId, orgSlug, eventId, eventSlug, ownerUserId, ownerEmail };
 }

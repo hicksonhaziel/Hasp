@@ -203,6 +203,11 @@ export async function runReconciliation(
 
 export async function getEventAnalytics(pool: DbPool, eventId: string) {
   const rows = await pool.query<{
+    capacity: number;
+    attended: boolean;
+    cancelled: boolean;
+    promoted: boolean;
+    ever_locked: boolean;
     reg_status: string;
     state: CommitmentState;
     deposit_amount_shannons: string;
@@ -210,12 +215,16 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
     invoice_amount_raw: string | null;
     fiber_status: string | null;
   }>(
-    `SELECT r.status AS reg_status, c.state, e.deposit_amount_shannons, c.release_latency_ms,
+    `SELECT e.capacity, r.status AS reg_status, c.state, e.deposit_amount_shannons, c.release_latency_ms,
+            EXISTS (SELECT 1 FROM checkins ch WHERE ch.id=c.checkin_id AND ch.commitment_id=c.id) AS attended,
+            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action='CANCEL_EARLY') AS cancelled,
+            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action='PROMOTE_FROM_WAITLIST') AS promoted,
+            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.to_state='LOCKED') AS ever_locked,
             i.amount_raw AS invoice_amount_raw, i.fiber_status
      FROM commitments c
      JOIN registrations r ON r.id = c.registration_id
      JOIN events e ON e.id = r.event_id
-     LEFT JOIN invoices i ON i.commitment_id = c.id
+     LEFT JOIN invoices i ON i.commitment_id = c.id AND i.payment_hash = c.payment_hash
      WHERE e.id = $1`,
     [eventId],
   );
@@ -236,19 +245,16 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
   for (const row of rows.rows) {
     byState[row.state] = (byState[row.state] ?? 0) + 1;
     if (row.reg_status === 'WAITLISTED') waitlisted += 1;
-    if (row.reg_status === 'PROMOTED') promoted += 1;
-    if (row.reg_status === 'REGISTERED' || row.reg_status === 'PROMOTED') totalRegistered += 1;
-
+    if (row.promoted) promoted += 1;
+    if (row.reg_status !== 'WAITLISTED') totalRegistered += 1;
     const amt = BigInt(row.invoice_amount_raw ?? '0');
-    if (['LOCKED', 'CHECKED_IN', 'RELEASING', 'NO_SHOW', 'SETTLING'].includes(row.state)) {
-      lockedCount += 1;
-    }
     if (row.state === 'LOCKED') {
+      lockedCount += 1;
       lockedShannons += amt;
     }
-    if (row.state === 'CHECKED_IN' || row.state === 'RELEASING' || row.state === 'RELEASED') {
-      checkedInReleasedCount += 1;
-      if (row.state === 'RELEASED') releasedShannons += amt;
+    if (row.attended) checkedInReleasedCount += 1;
+    if (row.state === 'RELEASED' && row.fiber_status === 'Cancelled') {
+      releasedShannons += amt;
       if (row.release_latency_ms !== null) latencies.push(row.release_latency_ms);
     }
     if (row.state === 'FORFEITED' || row.state === 'PAID_OUT') {
@@ -258,13 +264,9 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
     }
   }
 
-  const completedLockCohort =
-    (byState['LOCKED'] ?? 0) + checkedInReleasedCount + forfeitCount + (byState['EXPIRED'] ?? 0);
-  const lockConversionPct =
-    totalRegistered > 0 ? Math.round((completedLockCohort / totalRegistered) * 100) : 0;
-  const showUpDenom = checkedInReleasedCount + forfeitCount + (byState['NO_SHOW'] ?? 0);
-  const showUpRatePct =
-    showUpDenom > 0 ? Math.round((checkedInReleasedCount / showUpDenom) * 100) : 0;
+  const completedLockCohort = rows.rows.filter(row => row.ever_locked).length;
+  const lockConversionPct = totalRegistered ? Math.round(100 * completedLockCohort / totalRegistered) : 0;
+  const showUpRatePct = totalRegistered ? Math.round(100 * checkedInReleasedCount / totalRegistered) : 0;
   const avgReleaseMs =
     latencies.length > 0
       ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
@@ -272,6 +274,12 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
 
   return {
     totalCommitments: rows.rows.length,
+    capacity: rows.rows[0]?.capacity ?? null,
+    completedLockCohort,
+    pendingSeats: rows.rows.filter(row => ['REGISTERED','PROMOTED'].includes(row.reg_status)
+      && ['REGISTERED','INVITED_TO_LOCK','LOCK_PENDING','LOCK_FAILED'].includes(row.state)).length,
+    earlyCancellations: rows.rows.filter(row => row.cancelled).length,
+    recoveredAttendees: rows.rows.filter(row => row.promoted && row.attended).length,
     totalRegistered,
     waitlisted,
     promoted,

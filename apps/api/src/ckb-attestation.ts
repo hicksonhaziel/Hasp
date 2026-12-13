@@ -58,13 +58,13 @@ export async function createOrGetCkbAttestation(params: {
      FROM commitments c
      JOIN registrations r ON r.id = c.registration_id
      JOIN events e ON e.id = r.event_id
-     LEFT JOIN checkins ch ON ch.commitment_id = c.id
+     LEFT JOIN checkins ch ON ch.commitment_id = c.id AND ch.id = c.checkin_id
      WHERE c.id = $1`,
     [params.commitmentId],
   );
   const info = rowRes.rows[0];
   if (!info) throw new Error('Commitment not found');
-  if (!['CHECKED_IN', 'RELEASING', 'RELEASED'].includes(info.state)) {
+  if (!info.checkin_id || !info.checked_in_at || !['CHECKED_IN', 'RELEASING', 'RELEASED'].includes(info.state)) {
     throw new Error('Attendance attestation requires a verified check-in first');
   }
 

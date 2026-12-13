@@ -13,8 +13,10 @@ import {
 import { ckbToShannons, type FiberClient, type HexString } from '@hasp/fiber-client';
 import { z } from 'zod';
 import {
+  hashSecretToken,
   createStaffCheckinLink,
   loginSandboxDemoOrganiser,
+  sendEmailCode,
   requestMagicLink,
   resolveSessionFromHeader,
   resolveStaffCheckinToken,
@@ -146,8 +148,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
   service: CommitmentService;
   rateLimiter: SlidingWindowRateLimiter;
 }> {
-  const app = Fastify({ logger: true });
-  await app.register(cors, { origin: true });
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
+  await app.register(cors, { credentials: true, origin: new URL(deps.config.publicWebUrl).origin });
   await app.register(swagger, {
     openapi: {
       openapi: '3.0.3',
@@ -192,7 +194,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   async function requireFinancialOrganiserAccess(
     req: FastifyRequest,
     reply: FastifyReply,
-  ): Promise<{ actorId: string } | null> {
+  ): Promise<{ actorId: string; userId: string } | null> {
     const staffTokenHeader = req.headers['x-hasp-staff-token'] as string | undefined;
     if (staffTokenHeader) {
       void reply.status(403).send({
@@ -217,16 +219,81 @@ export async function buildServer(deps: ServerDeps): Promise<{
         void reply.status(403).send({ error: 'Role checkin_staff lacks financial privileges' });
         return null;
       }
-      return { actorId: user.email };
+      return { actorId: user.email, userId: user.id };
     }
-
-    if (!deps.config.enableSandboxAuth) {
-      void reply.status(401).send({ error: 'Organiser authentication required' });
-      return null;
-    }
-
-    return { actorId: 'organiser-console' };
+    void reply.status(401).send({ error: 'Sign in to manage this event' });
+    return null;
   }
+
+  const actors = new WeakMap<FastifyRequest, string>();
+  app.addHook('preHandler', async (req, reply) => {
+    const path = req.routeOptions.url ?? '';
+    reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff');
+    if (req.headers.origin && req.headers.origin !== new URL(deps.config.publicWebUrl).origin && !['GET','HEAD','OPTIONS'].includes(req.method)) {
+      return reply.code(403).send({ error: 'Unexpected request origin' });
+    }
+    const cookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('hasp_session='));
+    if (cookie) req.headers['x-hasp-session'] = cookie.slice('hasp_session='.length);
+    if (['/api/auth/magic-link','/api/auth/verify'].includes(path) && !deps.config.enableSandboxAuth) return reply.code(404).send();
+    if (path === '/openapi.json' && !deps.config.devRoutes) return reply.code(404).send();
+    if (path.startsWith('/api/commitments/:id') &&
+        !['forgive','forfeit','apply-credit'].includes(path.split('/').at(-1) ?? '') &&
+        !(path.endsWith('/checkin') && ['staff_scan','manual_override'].includes((req.body as {method?:string})?.method ?? ''))) {
+      const user = await resolveSessionFromHeader({pool: deps.pool, config: deps.config, headerToken: req.headers['x-hasp-session'] as string | undefined});
+      if (!user && !deps.config.enableSandboxAuth) return reply.code(401).send({ error: 'Sign in with your RSVP email' });
+      const own = await deps.pool.query(
+        `SELECT 1 FROM commitments c JOIN registrations r ON r.id=c.registration_id
+         JOIN events e ON e.id=r.event_id WHERE c.id=$1 AND (LOWER(r.attendee_email)=$2 OR (e.is_demo AND $3))`,
+        [(req.params as {id:string}).id, user?.email.toLowerCase() ?? null, deps.config.enableSandboxAuth && deps.config.enableSandbox]);
+      if (!own.rowCount) return reply.code(403).send({ error: 'Use your RSVP account' });
+    }
+    if (path === '/api/telegram/webhook' && (!deps.config.webhookSecret ||
+        req.headers['x-telegram-bot-api-secret-token'] !== deps.config.webhookSecret)) {
+      return reply.code(403).send({ error: 'Webhook unavailable' });
+    }
+    if (path.startsWith('/api/admin/') || path === '/api/notifications/preview' || path === '/api/sandbox/reset') {
+      if (path === '/api/sandbox/reset' && !deps.config.enableSandbox) return reply.code(404).send();
+      if (!deps.config.adminKey || req.headers['x-hasp-admin-key'] !== deps.config.adminKey) {
+        return reply.code(403).send({ error: 'Administrator access required' });
+      }
+      return;
+    }
+    const params = req.params as { id?: string; slug?: string };
+    const method = (req.body as { method?: string } | undefined)?.method;
+    const staffCheckin = path === '/api/commitments/:id/checkin' && !['venue_qr','online_code'].includes(method ?? '');
+    const door = staffCheckin || ['/api/events/:slug/venue-qr','/api/events/:slug/checkin-batch'].includes(path);
+    const eventRoute = path.startsWith('/api/events/:slug/') && !path.endsWith('/rsvp') && !path.endsWith('/calendar.ics');
+    const commitmentRoute = staffCheckin || ['/api/commitments/:id/forgive','/api/commitments/:id/forfeit','/api/commitments/:id/apply-credit'].includes(path);
+    const orgRoute = path.startsWith('/api/organisations/:id/');
+    const payout = path === '/api/organiser/payouts';
+    if (!eventRoute && !commitmentRoute && !orgRoute && !payout) return;
+    const staffToken = req.headers['x-hasp-staff-token'] as string | undefined;
+    if (staffToken && !door) return reply.code(403).send({ error: 'Organiser access required' });
+    const user = staffToken ? null : await resolveSessionFromHeader({
+      pool: deps.pool, config: deps.config, headerToken: (req.headers['x-hasp-session'] as string | undefined) ?? req.headers.authorization,
+    });
+    if (!staffToken && !user) return reply.code(401).send({ error: 'Sign in first' });
+    const event = eventRoute ? (await deps.pool.query('SELECT id, organisation_id FROM events WHERE slug=$1', [params.slug])).rows[0]
+      : commitmentRoute ? (await deps.pool.query(
+        'SELECT e.id,e.organisation_id FROM events e JOIN registrations r ON r.event_id=e.id JOIN commitments c ON c.registration_id=r.id WHERE c.id=$1', [params.id])).rows[0]
+      : null;
+    if (staffToken) {
+      const staff = await resolveStaffCheckinToken({ pool: deps.pool, config: deps.config, staffToken });
+      if (!staff || staff.eventId !== event?.id) return reply.code(403).send({ error: 'Staff pass unavailable for this event' });
+      actors.set(req, staff.label);
+      return;
+    }
+    const payoutBody = req.body as { organisationId?: string; eventId?: string } | undefined;
+    const org = payout ? (req.method === 'GET' ? (req.query as { orgId?: string }).orgId : payoutBody?.organisationId)
+      : orgRoute ? params.id : event?.organisation_id;
+    if (!org || !user) return reply.code(403).send({ error: 'Select your organisation' });
+    const member = (await deps.pool.query('SELECT role FROM memberships WHERE user_id=$1 AND organisation_id=$2', [user.id,org])).rows[0];
+    if (!member || (!door && !['owner','admin'].includes(member.role))) return reply.code(403).send({ error: 'Access denied' });
+    if (payout && payoutBody?.eventId && !(await deps.pool.query('SELECT id FROM events WHERE id=$1 AND organisation_id=$2',[payoutBody.eventId,org])).rowCount) {
+      return reply.code(403).send({ error: 'Select an event in your organisation' });
+    }
+    actors.set(req, user.id);
+  });
 
   app.get('/openapi.json', async () => app.swagger());
 
@@ -247,6 +314,39 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   // --- P2-01: Magic link auth, session & scoped check-in staff role ---
+  const cookieFlags = 'Path=/; HttpOnly; SameSite=Lax' + (deps.config.publicWebUrl.startsWith('https:') ? '; Secure' : '');
+  app.post('/api/auth/code', async (req, reply) => {
+    const parsed = MagicLinkSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Enter a valid email' });
+    const email = parsed.data.email.trim().toLowerCase();
+    if (!enforceRateLimit(req, reply, 'send-code', 10, 3600_000)) return;
+    if (!rateLimiter.check('cooldown:' + email, 1, 30_000).allowed ||
+        !rateLimiter.check('send:' + email, 3, 600_000).allowed) {
+      return reply.code(429).send({ error: 'Please wait before requesting another code.' });
+    }
+    try {
+      await sendEmailCode(deps.pool, deps.config, mailer, email);
+      return { sent: true };
+    } catch {
+      return reply.code(503).send({ error: 'Email delivery is unavailable. Try again later.' });
+    }
+  });
+
+  app.post('/api/auth/code/verify', async (req, reply) => {
+    if (!enforceRateLimit(req, reply, 'verify-code', 30, 600_000)) return;
+    const parsed = MagicLinkSchema.extend({ code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Enter the six digits from your email' });
+    try {
+      const { sessionToken, user } = await verifyMagicLinkToken({
+        pool: deps.pool, config: deps.config, rawToken: parsed.data.code, email: parsed.data.email.trim().toLowerCase(),
+      });
+      reply.header('Set-Cookie', `hasp_session=${sessionToken}; ${cookieFlags}; Max-Age=604800`);
+      return { user };
+    } catch {
+      return reply.code(401).send({ error: 'Code incorrect or expired. Request another if needed.' });
+    }
+  });
+
   app.post('/api/auth/magic-link', async (req, reply) => {
     if (!enforceRateLimit(req, reply, 'magic-link', 10, 60_000)) return;
     const parsed = MagicLinkSchema.safeParse(req.body);
@@ -292,7 +392,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
     return { authenticated: Boolean(user), user };
   });
 
-  app.post('/api/auth/logout', async (req) => {
+  app.post('/api/auth/logout', async (req, reply) => {
+    reply.header('Set-Cookie', `hasp_session=; ${cookieFlags}; Max-Age=0`);
     const headerToken =
       (req.headers['x-hasp-session'] as string | undefined) ?? req.headers.authorization;
     if (headerToken) {
@@ -302,7 +403,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
         headerToken,
       });
       if (user) {
-        await deps.pool.query('DELETE FROM user_sessions WHERE user_id = $1', [user.id]);
+        await deps.pool.query('DELETE FROM user_sessions WHERE user_id = $1 AND token_hash = $2', [user.id, hashSecretToken(headerToken.replace(/^Bearer\s+/i, '').trim(), deps.config.authSessionSecret)]);
       }
     }
     return { loggedOut: true };
@@ -338,7 +439,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
        GROUP BY e.id, o.name, o.slug
        ORDER BY e.starts_at ASC`,
     );
-    return { events: res.rows };
+    return { events: res.rows.map(({ online_checkin_code, ...event }) => event) };
   });
 
   app.post('/api/events', async (req, reply) => {
@@ -386,6 +487,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       [orgId, orgSlug, body.organisationName],
     );
 
+    await deps.pool.query("INSERT INTO memberships (id,organisation_id,user_id,role) VALUES ($1,$2,$3,'owner')", [randomUUID(),orgId,access.userId]);
     const eventId = randomUUID();
     const slug = `${body.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${eventId.slice(0, 6)}`;
 
@@ -422,6 +524,9 @@ export async function buildServer(deps: ServerDeps): Promise<{
       ],
     );
 
+    if (deps.config.enableSandbox && deps.config.enableSandboxAuth && (req.body as { demo?: boolean }).demo === true) {
+      await deps.pool.query('UPDATE events SET is_demo=TRUE WHERE id=$1', [eventId]);
+    }
     const created = await deps.pool.query('SELECT * FROM events WHERE id = $1', [eventId]);
     return reply.status(201).send({
       event: created.rows[0],
@@ -448,6 +553,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
        FROM registrations WHERE event_id = $1`,
       [event.id],
     );
+    delete event.online_checkin_code;
     return { event, counts: countsRes.rows[0] };
   });
 
@@ -486,6 +592,15 @@ export async function buildServer(deps: ServerDeps): Promise<{
     if (!parsed.success) {
       return reply.status(400).send({ error: parsed.error.flatten() });
     }
+    const localDemo = deps.config.enableSandboxAuth && deps.config.enableSandbox &&
+      (await deps.pool.query('SELECT 1 FROM events WHERE slug=$1 AND is_demo', [slug])).rowCount;
+    if (!localDemo) {
+      const user = await resolveSessionFromHeader({pool: deps.pool, config: deps.config, headerToken: req.headers['x-hasp-session'] as string | undefined});
+      if (!user || user.email.toLowerCase() !== parsed.data.email?.toLowerCase()) {
+        return reply.code(401).send({ error: 'Sign in with your RSVP email before reserving a seat.' });
+      }
+      parsed.data.email = user.email;
+    }
     if (!parsed.data.email && !parsed.data.telegramHandle) {
       return reply.status(400).send({ error: 'Either email or telegramHandle is required' });
     }
@@ -509,6 +624,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
         mode: string;
         experiment_enabled: boolean;
         experiment_deposit_ratio: string;
+        organisation_id: string;
+        is_demo: boolean;
         waiver_min_shows: number | null;
       }>('SELECT * FROM events WHERE slug = $1 FOR UPDATE', [slug]);
       const ev = evRes.rows[0];
@@ -541,7 +658,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       const ident = parsed.data.email?.trim().toLowerCase() || parsed.data.telegramHandle?.trim().toLowerCase() || '';
       const expFlagEnabled = await isFeatureFlagEnabled(deps.pool, 'experiment_mode', true).catch(() => true);
       const experimentArm =
-        ev.experiment_enabled && expFlagEnabled
+        !isFull && ev.experiment_enabled && expFlagEnabled
           ? assignExperimentArm({
               seedKey: `${ev.id}:${ident}`,
               depositRatio: Number(ev.experiment_deposit_ratio ?? 0.5),
@@ -551,10 +668,18 @@ export async function buildServer(deps: ServerDeps): Promise<{
       let depositWaived = false;
       let waiverReason: string | null = null;
       const waiverEnabled = await isFeatureFlagEnabled(deps.pool, 'reliability_waivers', true).catch(() => true);
-      if (waiverEnabled && ev.waiver_min_shows && ident) {
+      if (waiverEnabled && ev.waiver_min_shows && parsed.data.email && !isFull) {
         const rel = await client.query<{ shows_count: number; noshows_count: number; opted_out: boolean }>(
-          'SELECT shows_count, noshows_count, opted_out FROM reliability WHERE subject_hash = $1',
-          [hashReliabilitySubject(ident)],
+          `SELECT COUNT(DISTINCT e.id) FILTER (WHERE ch.id IS NOT NULL)::int AS shows_count,
+                  COUNT(DISTINCT e.id) FILTER (WHERE c.state IN ('FORFEITED','PAID_OUT'))::int AS noshows_count,
+                  COALESCE((SELECT opted_out FROM reliability WHERE subject_hash=$1), FALSE) AS opted_out
+           FROM registrations r
+           JOIN events e ON e.id=r.event_id
+           JOIN commitments c ON c.registration_id=r.id
+           LEFT JOIN checkins ch ON ch.id=c.checkin_id AND ch.commitment_id=c.id
+           WHERE e.organisation_id=$2 AND e.is_demo=$3 AND e.id<>$4
+             AND LOWER(r.attendee_email)=$5 AND e.status <> 'cancelled'`,
+          [hashReliabilitySubject(ident),ev.organisation_id,ev.is_demo,ev.id,ident],
         );
         if (rel.rows[0]) {
           const check = isDepositWaivedForAttendee({
@@ -757,12 +882,14 @@ export async function buildServer(deps: ServerDeps): Promise<{
         continue;
       }
       try {
+        const linked = await deps.pool.query('SELECT 1 FROM commitments c JOIN registrations r ON r.id=c.registration_id WHERE c.id=$1 AND r.event_id=$2', [cmtId,evRes.rows[0].id]);
+        if (!linked.rowCount) throw new Error('Ticket does not belong to this event');
         const res = await service.checkInAndRelease({
           commitmentId: cmtId,
           method: item.method ?? (item.personalToken ? 'staff_scan' : 'manual_override'),
           personalToken: item.personalToken,
           overrideReason: item.overrideReason,
-          actor: { kind: 'staff', id: 'offline-sync' },
+          actor: { kind: 'staff', id: actors.get(req)! },
         });
         results.push({ ok: true, ...res });
       } catch (err) {
@@ -833,7 +960,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
               e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
               e.starts_at AS event_starts_at, e.ends_at AS event_ends_at, e.location_or_url,
               e.status AS event_status, e.grace_minutes, e.cancel_cutoff_hours, e.credit_toward_bill,
-              e.online_checkin_code
+              e.is_demo, e.mode AS event_mode, e.online_checkin_code
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
        JOIN events e ON e.id = r.event_id
@@ -864,17 +991,17 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
     const [invRes, auditRes, attRes] = await Promise.all([
       deps.pool.query(
-        'SELECT payment_hash, invoice_address, amount_raw, asset, fiber_status, final_expiry_at, channel_ref FROM invoices WHERE commitment_id = $1',
+        'SELECT payment_hash, invoice_address, amount_raw, asset, fiber_status, final_expiry_at FROM invoices WHERE commitment_id = $1 ORDER BY created_at DESC LIMIT 1',
         [id],
       ),
-      deps.pool.query('SELECT * FROM audit_log WHERE commitment_id = $1 ORDER BY occurred_at ASC', [
+      deps.pool.query('SELECT from_state,to_state,action,occurred_at FROM audit_log WHERE commitment_id = $1 ORDER BY occurred_at ASC', [
         id,
       ]),
-      deps.pool.query('SELECT * FROM ckb_attestations WHERE commitment_id = $1', [id]),
+      deps.pool.query('SELECT tip_block_number, tip_block_hash, attestation_digest, tx_hash, status FROM ckb_attestations WHERE commitment_id = $1', [id]),
     ]);
 
     return {
-      commitment: { ...safeCommitment, hasOnlineCode: Boolean(rawOnlineCode) },
+      commitment: { ...safeCommitment, demoPayment: deps.config.enableSandbox && row.is_demo === true, hasOnlineCode: Boolean(rawOnlineCode) },
       personalCheckinToken,
       invoice: invRes.rows[0] ?? null,
       auditLog: auditRes.rows,
@@ -910,6 +1037,10 @@ export async function buildServer(deps: ServerDeps): Promise<{
     if (!enforceRateLimit(req, reply, 'sandbox-pay', 20, 60_000)) return;
     const { id } = req.params as { id: string };
     try {
+      if (!deps.config.enableSandbox || !(await deps.pool.query(
+        'SELECT 1 FROM commitments c JOIN registrations r ON r.id=c.registration_id JOIN events e ON e.id=r.event_id WHERE c.id=$1 AND e.is_demo', [id])).rowCount) {
+        return reply.code(404).send({ error: 'Demo funds unavailable' });
+      }
       return await service.sandboxPayHoldInvoice(id);
     } catch (err) {
       return reply.status(400).send({ error: err instanceof Error ? err.message : String(err) });
@@ -933,7 +1064,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
         softSignals: parsed.data.softSignals,
         actor: {
           kind: parsed.data.method === 'venue_qr' || parsed.data.method === 'online_code' ? 'attendee' : 'staff',
-          id: parsed.data.staffId,
+          id: actors.get(req) ?? id,
         },
       });
     } catch (err) {
@@ -1110,12 +1241,11 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
   app.post('/api/admin/jobs/:id/retry', async (req) => {
     const { id } = req.params as { id: string };
-    await deps.pool.query(
-      `UPDATE jobs SET status = 'DONE', attempts = attempts + 1, last_error = NULL, updated_at = NOW() WHERE id = $1`,
+    const changed = await deps.pool.query(
+      `UPDATE jobs SET status = 'PENDING', last_error = NULL, run_at = NOW() WHERE id = $1 AND status = 'FAILED'`,
       [id],
     );
-    await service.runSchedulerTick();
-    return { retried: true };
+    return { queued: changed.rowCount === 1 };
   });
 
   app.post('/api/sandbox/reset', async (_req, reply) => {
@@ -1136,8 +1266,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       }
 
       const seed = await seedDemoData(deps.pool, { resetDemoEvent: true });
-      const auth = await loginSandboxDemoOrganiser({ pool: deps.pool, config: deps.config });
-      return { reset: true, seed, demoSession: auth };
+      return { reset: true, seed };
     } catch (err) {
       return reply.status(500).send({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -1266,8 +1395,10 @@ export async function buildServer(deps: ServerDeps): Promise<{
     });
   });
 
-  app.get('/api/organisations', async () => {
-    const res = await deps.pool.query('SELECT * FROM organisations ORDER BY created_at ASC');
+  app.get('/api/organisations', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    const res = await deps.pool.query('SELECT o.* FROM organisations o JOIN memberships m ON m.organisation_id=o.id WHERE m.user_id=$1 ORDER BY o.created_at ASC', [access.userId]);
     return { organisations: res.rows };
   });
 
@@ -1341,14 +1472,14 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.get('/api/attendees/dashboard', async (req, reply) => {
-    const { identifier } = req.query as { identifier?: string };
-    if (!identifier?.trim()) {
-      return reply.status(400).send({ error: 'identifier query param is required' });
-    }
-    return getAttendeeDashboard(deps.pool, identifier);
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
+    return getAttendeeDashboard(deps.pool, access.actorId);
   });
 
   app.put('/api/attendees/preferences', async (req, reply) => {
+    const access = await requireFinancialOrganiserAccess(req, reply);
+    if (!access) return;
     const body = req.body as {
       identifier?: string;
       emailEnabled?: boolean;
@@ -1357,11 +1488,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
       digestEnabled?: boolean;
       reliabilityOptedOut?: boolean;
     };
-    if (!body?.identifier?.trim()) {
-      return reply.status(400).send({ error: 'identifier is required' });
-    }
     return updateAttendeePreferences(deps.pool, {
-      identifier: body.identifier,
+      identifier: access.actorId,
       emailEnabled: body.emailEnabled,
       telegramEnabled: body.telegramEnabled,
       remindersEnabled: body.remindersEnabled,

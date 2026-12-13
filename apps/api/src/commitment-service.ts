@@ -1200,6 +1200,8 @@ export class CommitmentService {
       attendee_name: string;
       attendee_email: string | null;
       claim_expires_at: Date | null;
+      asset: string;
+      no_deposit: boolean;
       event_title: string;
       event_description: string;
       location_or_url: string;
@@ -1211,7 +1213,8 @@ export class CommitmentService {
     }>(
       `SELECT r.id AS registration_id, r.attendee_name, r.attendee_email, r.claim_expires_at,
               e.title AS event_title, e.description AS event_description, e.location_or_url,
-              e.starts_at, e.ends_at, e.deposit_amount_shannons, e.slug, c.invoice_expires_at
+              e.starts_at, e.ends_at, e.deposit_amount_shannons, e.slug, c.invoice_expires_at, e.asset,
+              (r.deposit_waived OR COALESCE(r.experiment_arm,'deposit')='reminder_only' OR e.mode='baseline_off' OR e.deposit_amount_shannons=0) AS no_deposit
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
        JOIN events e ON e.id = r.event_id
@@ -1240,27 +1243,32 @@ export class CommitmentService {
       rsvp_confirmation: `Spot reserved: ${row.event_title}`,
       waitlist_joined: `Waitlist confirmation: ${row.event_title}`,
       waitlist_promoted: `Spot opened! Confirm within 2h: ${row.event_title}`,
-      lock_reminder_24h: `24h reminder — Lock ${ckb} CKB for ${row.event_title}`,
+      lock_reminder_24h: `24h reminder — Lock ${ckb} ${row.asset} for ${row.event_title}`,
       lock_reminder_3h: `Final reminder (3h left) — Lock seat for ${row.event_title}`,
       lock_reminder_manual: `Confirm your seat for ${row.event_title}`,
-      lock_receipt: `Deposit locked (${ckb} CKB): ${row.event_title}`,
-      release_receipt: `Deposit returned (${ckb} CKB): ${row.event_title}`,
+      lock_receipt: `Deposit locked (${ckb} ${row.asset}): ${row.event_title}`,
+      release_receipt: `Release update (${ckb} ${row.asset}): ${row.event_title}`,
       forfeit_notice: `No-show forfeit settled: ${row.event_title}`,
-      event_cancelled: `Event cancelled & deposits released: ${row.event_title}`,
+      event_cancelled: `Event cancelled: ${row.event_title}`,
     };
 
     const texts: Record<typeof template, string> = {
       rsvp_confirmation: `Hi ${row.attendee_name}, your seat for ${row.event_title} is reserved. Manage or confirm your seat: ${ticketUrl}`,
       waitlist_joined: `Hi ${row.attendee_name}, ${row.event_title} is currently full. You're on the waitlist — we'll notify you right away if a seat opens: ${ticketUrl}`,
-      waitlist_promoted: `Hi ${row.attendee_name}, a seat opened for ${row.event_title}! Confirm your ${ckb} CKB refundable deposit before ${row.claim_expires_at?.toISOString() ?? 'window closes'}: ${ticketUrl}`,
-      lock_reminder_24h: `Hi ${row.attendee_name}, ${row.event_title} starts in ~24 hours. Lock your ${ckb} CKB refundable deposit to keep your spot: ${ticketUrl}`,
-      lock_reminder_3h: `Hi ${row.attendee_name}, ${row.event_title} starts in ~3 hours. Confirm your ${ckb} CKB refundable deposit now: ${ticketUrl}`,
+      waitlist_promoted: `Hi ${row.attendee_name}, a seat opened for ${row.event_title}! Confirm your ${ckb} ${row.asset} refundable deposit before ${row.claim_expires_at?.toISOString() ?? 'window closes'}: ${ticketUrl}`,
+      lock_reminder_24h: `Hi ${row.attendee_name}, ${row.event_title} starts in ~24 hours. Lock your ${ckb} ${row.asset} refundable deposit to keep your spot: ${ticketUrl}`,
+      lock_reminder_3h: `Hi ${row.attendee_name}, ${row.event_title} starts in ~3 hours. Confirm your ${ckb} ${row.asset} refundable deposit now: ${ticketUrl}`,
       lock_reminder_manual: `Hi ${row.attendee_name}, reminder from the organiser: confirm your seat for ${row.event_title}: ${ticketUrl}`,
-      lock_receipt: `Hi ${row.attendee_name}, your ${ckb} CKB deposit is locked in your Fiber channel. If anything goes wrong, it returns automatically around ${row.invoice_expires_at?.toISOString() ?? 'event expiry'}. Ticket: ${ticketUrl}`,
-      release_receipt: `Hi ${row.attendee_name}, latch open! Your ${ckb} CKB deposit for ${row.event_title} returned in ${extra?.releaseLatencyMs ?? 0} ms with zero fee.`,
-      forfeit_notice: `Hi ${row.attendee_name}, check-in grace ended for ${row.event_title} without check-in, so your ${ckb} CKB deposit was settled per event policy.`,
-      event_cancelled: `Hi ${row.attendee_name}, ${row.event_title} was cancelled by the organiser. Any locked ${ckb} CKB deposit was cancelled and returned with zero fee.`,
+      lock_receipt: `Hi ${row.attendee_name}, your ${ckb} ${row.asset} deposit is locked on Fiber testnet. Check your ticket for the cancellation deadline and status. ${ticketUrl}`,
+      release_receipt: `Hi ${row.attendee_name}, Hasp processed your deposit release for ${row.event_title}. Check the paying wallet for balance availability. ${ticketUrl}`,
+      forfeit_notice: `Hi ${row.attendee_name}, check-in grace ended for ${row.event_title} without check-in, so your ${ckb} ${row.asset} deposit was settled per event policy.`,
+      event_cancelled: `Hi ${row.attendee_name}, ${row.event_title} was cancelled by the organiser. See your ticket for the current deposit status. ${ticketUrl}`,
     };
+
+    if (row.no_deposit && (template.startsWith('lock_reminder') || template === 'waitlist_promoted' || template === 'release_receipt')) {
+      subjects[template] = `Your ticket for ${row.event_title}`;
+      texts[template] = `Hi ${row.attendee_name}, no deposit is needed for ${row.event_title}. View your ticket here. ${ticketUrl}`;
+    }
 
     return sendNotificationEmail(this.pool, this.mailer, this.config, {
       registrationId: row.registration_id,

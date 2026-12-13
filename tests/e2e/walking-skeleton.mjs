@@ -3,10 +3,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 const API_BASE = process.env.API_BASE ?? 'http://127.0.0.1:4000';
 
+const auth = {};
 async function req(path, method = 'GET', body) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...auth, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json();
@@ -25,9 +26,15 @@ console.log('Health OK:', health.data.nodes);
 const openapi = await req('/openapi.json');
 assert(openapi.status === 200 && openapi.data.openapi === '3.0.3', 'OpenAPI doc check failed');
 
+const login = await req('/api/auth/sandbox-login', 'POST', {});
+assert(login.data.sessionToken, 'Start an isolated local demo server for this scenario');
+auth['x-hasp-session'] = login.data.sessionToken;
+
 // 1. Scenario A: lock -> check-in (venue_qr) -> release
 const now = Date.now();
 const evA = await req('/api/events', 'POST', {
+  demo: true,
+  asset: process.env.HASP_SCENARIO_ASSET ?? 'CKB',
   organisationName: 'E2E Test Org',
   title: 'E2E Release Test Event',
   startsAtIso: new Date(now + 2 * 3600_000).toISOString(),
@@ -75,6 +82,8 @@ console.log(`Scenario A (lock -> release) PASSED in ${Date.now() - tStart}ms (lo
 // 2. Scenario B: lock -> event & grace end -> no-show forfeit (settle_invoice)
 const evBStart = Date.now();
 const evB = await req('/api/events', 'POST', {
+  demo: true,
+  asset: process.env.HASP_SCENARIO_ASSET ?? 'CKB',
   organisationName: 'E2E Test Org',
   title: 'E2E Forfeit Test Event',
   startsAtIso: new Date(evBStart - 60_000).toISOString(),
@@ -130,5 +139,5 @@ const summary = {
 
 const outDir = resolve(process.cwd(), 'evidence/raw');
 await mkdir(outDir, { recursive: true });
-await writeFile(resolve(outDir, 'e2e-walking-skeleton.json'), JSON.stringify(summary, null, 2));
+await writeFile(resolve(outDir, process.env.HASP_SCENARIO_FILE ?? 'e2e-walking-skeleton.json'), JSON.stringify(summary, null, 2));
 console.log('Saved E2E evidence summary:', summary);

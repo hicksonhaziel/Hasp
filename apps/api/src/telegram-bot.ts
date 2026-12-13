@@ -162,7 +162,7 @@ export async function handleTelegramWebhookUpdate(params: {
         `SELECT slug, title FROM events WHERE status = 'published' AND is_template = FALSE ORDER BY starts_at ASC LIMIT 3`,
       );
       const list = upcoming.rows.map((e) => `• ${e.title} -> /rsvp ${e.slug}`).join('\n');
-      replyText = `Welcome to Hasp, ${firstName}! Lock your spot with Fiber hold invoices and get 100% back with zero fee on check-in.\n\nCommands:\n/rsvp <slug> — reserve spot\n/lock — get deposit invoice\n/status — check ticket status\n\nUpcoming:\n${list || 'No open events right now.'}`;
+      replyText = `Welcome to Hasp, ${firstName}! Confirm your seat on Fiber testnet and check in to release the hold.\n\nCommands:\n/rsvp <slug> — reserve spot\n/lock — get deposit invoice\n/status — check ticket status\n\nUpcoming:\n${list || 'No open events right now.'}`;
     }
   } else if (cmd === '/rsvp') {
     const slug = args[0]?.trim() || 'fiber-demo-meetup';

@@ -108,7 +108,7 @@ export async function sendNotificationEmail(
       status,
       JSON.stringify({
         subject: params.subject,
-        text: params.text,
+        text: ['magic_link_login', 'sign_in_code'].includes(params.template) ? '[private]' : params.text,
         hasIcs: Boolean(params.icsContent),
         error: errorMsg ?? null,
         ...(params.payload ?? {}),

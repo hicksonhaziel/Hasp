@@ -20,6 +20,10 @@ export interface ApiConfig {
   safetyMarginMs: number;
   enableRefundFallback: boolean;
   enableSandboxAuth: boolean;
+  enableSandbox: boolean;
+  devRoutes: boolean;
+  adminKey?: string;
+  webhookSecret?: string;
   publicWebUrl: string;
   smtpUrl?: string;
   smtpFrom: string;
@@ -101,7 +105,11 @@ export function loadConfig(): ApiConfig {
     provenMaxHoldDeltaMs: 7 * 24 * 3600 * 1000,
     safetyMarginMs: 5 * 60 * 1000,
     enableRefundFallback: process.env.ENABLE_REFUND_FALLBACK === 'true',
-    enableSandboxAuth: process.env.ENABLE_SANDBOX_AUTH !== 'false',
+    enableSandboxAuth: process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEV_ROUTES === 'true' && process.env.ENABLE_SANDBOX_AUTH === 'true',
+    enableSandbox: process.env.ENABLE_SANDBOX === 'true',
+    devRoutes: process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEV_ROUTES === 'true',
+    adminKey: process.env.ADMIN_API_KEY?.trim() || undefined,
+    webhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || undefined,
     publicWebUrl: process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000',
     smtpUrl: process.env.SMTP_URL?.trim() || undefined,
     smtpFrom: process.env.SMTP_FROM ?? 'Hasp Events <no-reply@hasp.local>',

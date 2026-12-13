@@ -1,3 +1,4 @@
+import { compareAttendance, type Assignment } from './attendance.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import {
@@ -92,7 +93,7 @@ export async function getAttendeeDashboard(pool: DbPool, identifier: string) {
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
        JOIN events e ON e.id = r.event_id
-       WHERE LOWER(COALESCE(r.attendee_email,'')) = $1 OR LOWER(COALESCE(r.telegram_handle,'')) = $1
+       WHERE LOWER(COALESCE(r.attendee_email,'')) = $1
        ORDER BY c.created_at DESC
        LIMIT 50`,
       [normalized],
@@ -178,41 +179,18 @@ export async function updateAttendeePreferences(
  * Compare A/B experiment arms (`deposit` vs `reminder_only`) for an event (`ORG-16` / `ORG-15`).
  */
 export async function getExperimentComparison(pool: DbPool, eventId: string) {
-  const rows = await pool.query<{ arm: 'deposit' | 'reminder_only'; state: string; release_latency_ms: number | null }>(
-    `SELECT COALESCE(r.experiment_arm, ex.arm) AS arm, c.state, c.release_latency_ms
-     FROM commitments c
-     JOIN registrations r ON r.id = c.registration_id
-     LEFT JOIN experiments ex ON ex.registration_id = r.id
-     WHERE r.event_id = $1 AND (r.experiment_arm IS NOT NULL OR ex.arm IS NOT NULL)`,
+  const rows = await pool.query<Assignment>(
+    `SELECT COALESCE(r.experiment_arm, ex.arm) AS arm,
+            EXISTS (SELECT 1 FROM checkins ch WHERE ch.id=c.checkin_id AND ch.commitment_id=c.id) AS attended,
+            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.to_state='LOCKED') AS locked,
+            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action='CANCEL_EARLY') AS cancelled,
+            c.state IN ('NO_SHOW','SETTLING','FORFEITED','PAID_OUT') AS missed
+     FROM commitments c JOIN registrations r ON r.id=c.registration_id
+     LEFT JOIN experiments ex ON ex.registration_id=r.id
+     WHERE r.event_id=$1 AND COALESCE(r.experiment_arm, ex.arm) IS NOT NULL`,
     [eventId],
   );
-
-  const summarize = (arm: 'deposit' | 'reminder_only') => {
-    const subset = rows.rows.filter((r) => r.arm === arm);
-    const total = subset.length;
-    const lockedOrDone = subset.filter((r) =>
-      ['LOCKED', 'CHECKED_IN', 'RELEASING', 'RELEASED', 'NO_SHOW', 'SETTLING', 'FORFEITED', 'PAID_OUT'].includes(r.state),
-    ).length;
-    const showed = subset.filter((r) => ['CHECKED_IN', 'RELEASING', 'RELEASED'].includes(r.state)).length;
-    const noShow = subset.filter((r) => ['NO_SHOW', 'SETTLING', 'FORFEITED', 'PAID_OUT'].includes(r.state)).length;
-    const showDenom = arm === 'deposit' ? showed + noShow || total : total;
-    return {
-      arm,
-      total,
-      lockedCount: lockedOrDone,
-      showedCount: showed,
-      noShowCount: noShow,
-      showUpRatePct: showDenom > 0 ? Math.round((showed / showDenom) * 100) : 0,
-    };
-  };
-
-  const deposit = summarize('deposit');
-  const reminderOnly = summarize('reminder_only');
-  return {
-    deposit,
-    reminderOnly,
-    upliftPctPoints: deposit.showUpRatePct - reminderOnly.showUpRatePct,
-  };
+  return compareAttendance(rows.rows);
 }
 
 /**
@@ -495,8 +473,8 @@ export async function cloneOrRecurEvent(params: {
      (id, organisation_id, slug, title, description, event_type, location_or_url, timezone, starts_at, ends_at,
       capacity, mode, deposit_amount_shannons, asset, lock_window_hours, grace_minutes, cancel_cutoff_hours,
       forfeit_policy, forfeit_split_json, donation_destination, waiver_min_shows, experiment_enabled,
-      is_template, template_name, recurrence_rule, parent_event_id, shard_channel_count, credit_toward_bill)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
+      is_template, template_name, recurrence_rule, parent_event_id, shard_channel_count, credit_toward_bill, is_demo)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)`,
     [
       newId,
       src.organisation_id,
@@ -526,6 +504,7 @@ export async function cloneOrRecurEvent(params: {
       src.id,
       src.shard_channel_count ?? 1,
       Boolean(src.credit_toward_bill),
+      Boolean(src.is_demo),
     ],
   );
 
@@ -557,7 +536,11 @@ export async function exportEventAttendeesCsv(pool: DbPool, eventId: string): Pr
     [eventId],
   );
 
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const esc = (v: unknown) => {
+    const value = String(v ?? '');
+    const safe = /^\s*[=+@-]/.test(value) ? "'" + value : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const header = 'Name,Email,Telegram,RegistrationStatus,CommitmentState,ExperimentArm,DepositWaived,ReleaseLatencyMs,PaymentHash';
   const lines = rows.rows.map((r) =>
     [
