@@ -31,7 +31,7 @@ async function fetchLiveCkbTipHeader(rpcUrl: string): Promise<CkbTipHeader | nul
 }
 
 /**
- * Create or return an idempotent CKB Layer-1 attendance attestation record anchored to real CKB Pudge testnet tip block (`CHK-07` / `REL-04`).
+ * Save an off-chain attendance digest, referencing a CKB testnet tip when available (`CHK-07` / `REL-04`).
  */
 export async function createOrGetCkbAttestation(params: {
   pool: DbPool;
@@ -83,7 +83,7 @@ export async function createOrGetCkbAttestation(params: {
   await params.pool.query(
     `INSERT INTO ckb_attestations
      (id, commitment_id, checkin_id, chain, tip_block_number, tip_block_hash, attestation_digest, tx_hash, status, payload)
-     VALUES ($1, $2, $3, 'ckt', $4, $5, $6, NULL, 'ANCHORED_TIP', $7::jsonb)
+     VALUES ($1, $2, $3, 'ckt', $4, $5, $6, NULL, $8, $7::jsonb)
      ON CONFLICT (commitment_id) DO NOTHING`,
     [
       id,
@@ -95,8 +95,8 @@ export async function createOrGetCkbAttestation(params: {
       JSON.stringify({
         ...built.payload,
         outputDataHex: built.outputDataHex,
-        ckbRpcUrl: params.config.ckbTestnetRpcUrl,
       }),
+      tip ? 'ANCHORED_TIP' : 'OFFCHAIN_ONLY',
     ],
   );
 

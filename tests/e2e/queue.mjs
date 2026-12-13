@@ -86,6 +86,14 @@ try {
   assert.equal(freeCounts.confirmedReplacements,1);
   assert.equal(freeCounts.recoveredAttendees,0);
   assert.equal((await call(waiting)).invoice,null);
+  // An unavailable CKB tip must not block admission or create a false block reference.
+  config.ckbTestnetRpcUrl='http://127.0.0.1:0';
+  const {token}=await call(base+'/venue-qr');
+  await call(waiting+'/checkin',{method:'venue_qr',venueToken:token});
+  const {attestation}=await call(waiting);
+  assert.equal(attestation.status,'OFFCHAIN_ONLY');
+  assert.equal(attestation.tip_block_number,null);
+  assert.equal(attestation.tx_hash,null);
   console.log('Free replacement confirmed without a payment or an invented arrival.');
 } finally {
   await app.close();

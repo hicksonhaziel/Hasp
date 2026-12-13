@@ -103,3 +103,7 @@ Run `node tests/e2e/repeat-payments.mjs` after building the workspace with the l
 ### D15-02 · Active holds and restore
 
 `HASP_RESTORE_CHECK=true node tests/e2e/api-recovery.mjs` starts an isolated API child, locks three HUSD testnet deposits and terminates just that process. All three remained locked on restart. Three simultaneous check-ins returned cancelled invoices, with three arrivals and zero drift. The optional Docker PostgreSQL check uses pg_dump and restores only the synthetic schema under a new name. Events, registrations, commitments, invoices, check-ins and audit rows matched. This tests API restart and a local snapshot. It does not establish node crash recovery, offsite recovery or a larger capacity.
+
+### D15-02 · Missing block reference
+
+Migration 008 labels attendance digests without a tip as OFFCHAIN_ONLY, including earlier records lacking either field. The queue scenario exercised an unavailable CKB endpoint and confirmed that the guest still checked in, without a block number or transaction. A tip reference does not publish attendance on-chain.
