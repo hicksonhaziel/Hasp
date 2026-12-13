@@ -33,7 +33,8 @@ export default function SignIn(){
       }
       clearSessionToken();
       const to=new URLSearchParams(location.search).get('returnTo');
-      location.assign(to==='me'?'/me':to==='new'?'/organiser/new':'/organiser');
+      const room=new URLSearchParams(location.search).get('room');
+      location.assign(room&&/^[a-z0-9-]+$/.test(room)?'/organiser/'+room:to==='me'?'/me':to==='new'?'/organiser/new':'/organiser');
     } catch(err){setError(err instanceof Error?err.message:'Try again.');setBusy(false)}
     finally{if(!sent&&!demo)setBusy(false)}
   }

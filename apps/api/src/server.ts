@@ -838,7 +838,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const { slug } = req.params as { slug: string };
     const { q, state } = req.query as { q?: string; state?: string };
     const evRes = await deps.pool.query(
-      'SELECT id, organisation_id, title, status, grace_minutes, starts_at, ends_at FROM events WHERE slug = $1',
+      'SELECT id, organisation_id, title, status, grace_minutes, starts_at, ends_at, online_checkin_code FROM events WHERE slug = $1',
       [slug],
     );
     const ev = evRes.rows[0];
@@ -861,6 +861,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
       `SELECT r.id AS registration_id, r.attendee_name, r.attendee_email, r.telegram_handle,
               r.status AS registration_status, r.waitlist_position, r.claim_expires_at,
               c.id AS commitment_id, c.state AS commitment_state, c.payment_hash,
+              r.deposit_waived, r.experiment_arm,
+              EXISTS (SELECT 1 FROM checkins ch WHERE ch.id=c.checkin_id AND ch.commitment_id=c.id) AS attended,
               c.grace_ends_at, c.invoice_expires_at, c.release_latency_ms, c.updated_at
        FROM registrations r
        JOIN commitments c ON c.registration_id = r.id
