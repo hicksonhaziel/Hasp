@@ -8,7 +8,7 @@ async function req(path, method = 'GET', body) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: { ...auth, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? body.status : undefined,
   });
   const data = await res.json();
   return { status: res.status, data };
@@ -20,8 +20,8 @@ function assert(cond, msg) {
 
 const tStart = Date.now();
 const health = await req('/health');
-assert(health.status === 200 && health.data.ok, `API health check failed: ${JSON.stringify(health)}`);
-console.log('Health OK:', health.data.nodes);
+assert(health.status === 200 && health.data.ok, `API health check failed: ${health.status}`);
+console.log("Testnet nodes ready");
 
 const openapi = await req('/openapi.json');
 assert(openapi.status === 200 && openapi.data.openapi === '3.0.3', 'OpenAPI doc check failed');
@@ -45,21 +45,21 @@ const evA = await req('/api/events', 'POST', {
   lockWindowHours: 36,
   graceMinutes: 30,
 });
-assert(evA.status === 201, `Create event A failed: ${JSON.stringify(evA)}`);
+assert(evA.status === 201, `Create event A failed: ${evA.status}`);
 const slugA = evA.data.event.slug;
 
 const rsvpA = await req(`/api/events/${slugA}/rsvp`, 'POST', {
   name: 'Alice Testnet',
   email: 'alice@example.com',
 });
-assert(rsvpA.status === 201, `RSVP A failed: ${JSON.stringify(rsvpA)}`);
+assert(rsvpA.status === 201, `RSVP A failed: ${rsvpA.status}`);
 const cmtA = rsvpA.data.commitment.id;
 assert(rsvpA.data.commitment.state === 'INVITED_TO_LOCK', `Expected INVITED_TO_LOCK, got ${rsvpA.data.commitment.state}`);
 
 const tPayA = performance.now();
 const payA = await req(`/api/commitments/${cmtA}/sandbox-pay`, 'POST', {});
 const payAMs = Math.round(performance.now() - tPayA);
-assert(payA.status === 200 && payA.data.status === 'Received', `Sandbox pay A failed: ${JSON.stringify(payA)}`);
+assert(payA.status === 200 && payA.data.status === 'Received', `Sandbox pay A failed: ${payA.status}`);
 
 // Verify pre-grace forfeit is blocked by @hasp/engine guard
 const earlyForfeit = await req(`/api/commitments/${cmtA}/forfeit`, 'POST', {});
@@ -72,7 +72,7 @@ const checkinA = await req(`/api/commitments/${cmtA}/checkin`, 'POST', {
   method: 'venue_qr',
   venueToken: venueQr.data.token,
 });
-assert(checkinA.status === 200 && checkinA.data.invoiceStatus === 'Cancelled', `Checkin A failed: ${JSON.stringify(checkinA)}`);
+assert(checkinA.status === 200 && checkinA.data.invoiceStatus === 'Cancelled', `Checkin A failed: ${checkinA.status}`);
 assert(checkinA.data.releaseLatencyMs < 3000, `Release latency exceeded 3s: ${checkinA.data.releaseLatencyMs}`);
 
 const finalA = await req(`/api/commitments/${cmtA}`);
@@ -87,13 +87,13 @@ const evB = await req('/api/events', 'POST', {
   organisationName: 'E2E Test Org',
   title: 'E2E Forfeit Test Event',
   startsAtIso: new Date(evBStart - 60_000).toISOString(),
-  endsAtIso: new Date(evBStart + 3500).toISOString(),
+  endsAtIso: new Date(evBStart + 12000).toISOString(),
   capacity: 10,
   mode: 'lock_at_rsvp',
   depositCkb: '2',
   graceMinutes: 0,
 });
-assert(evB.status === 201, `Create event B failed: ${JSON.stringify(evB)}`);
+assert(evB.status === 201, `Create event B failed: ${evB.status}`);
 const slugB = evB.data.event.slug;
 
 const rsvpB = await req(`/api/events/${slugB}/rsvp`, 'POST', {
@@ -103,10 +103,10 @@ const rsvpB = await req(`/api/events/${slugB}/rsvp`, 'POST', {
 const cmtB = rsvpB.data.commitment.id;
 
 const payB = await req(`/api/commitments/${cmtB}/sandbox-pay`, 'POST', {});
-assert(payB.status === 200 && payB.data.status === 'Received', `Sandbox pay B failed: ${JSON.stringify(payB)}`);
+assert(payB.status === 200 && payB.data.status === 'Received', `Sandbox pay B failed: ${payB.status}`);
 
 // Wait until event end + grace (0m) has elapsed so MARK_NO_SHOW / BEGIN_SETTLE guards pass naturally
-const waitMs = Math.max(0, evBStart + 4000 - Date.now());
+const waitMs = Math.max(0, evBStart + 12500 - Date.now());
 if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
 
 const tForfeit = performance.now();
@@ -114,7 +114,7 @@ const forfeitB = await req(`/api/commitments/${cmtB}/forfeit`, 'POST', {
   reason: 'Did not check in before grace end',
 });
 const forfeitMs = Math.round(performance.now() - tForfeit);
-assert(forfeitB.status === 200 && forfeitB.data.invoiceStatus === 'Paid', `Forfeit B failed: ${JSON.stringify(forfeitB)}`);
+assert(forfeitB.status === 200 && forfeitB.data.invoiceStatus === 'Paid', `Forfeit B failed: ${forfeitB.status}`);
 
 const finalB = await req(`/api/commitments/${cmtB}`);
 assert(finalB.data.commitment.state === 'FORFEITED', `Expected FORFEITED, got ${finalB.data.commitment.state}`);
@@ -140,4 +140,4 @@ const summary = {
 const outDir = resolve(process.cwd(), 'evidence/raw');
 await mkdir(outDir, { recursive: true });
 await writeFile(resolve(outDir, process.env.HASP_SCENARIO_FILE ?? 'e2e-walking-skeleton.json'), JSON.stringify(summary, null, 2));
-console.log('Saved E2E evidence summary:', summary);
+console.log("Saved E2E evidence summary.");

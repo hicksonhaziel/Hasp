@@ -95,3 +95,7 @@ After the local production check has stopped, use the same web build and ports. 
 Two local runs passed in Chrome. A guest reserved at 390 CSS pixels and locked 2 HUSD. The staff browser at 360 pixels received the rendered ticket as a virtual camera stream. The real QR decoder read the pass while offline. The count stayed at zero until reconnection and manual sync. The guest received a release receipt, one check-in was recorded and the event had no remaining hold. This covers browser behaviour and the real testnet release. Physical cameras, mobile browser permissions and wallet balance restoration need separate checks.
 
 The live room retained its prior counts during a Chrome connection loss, displayed the stale-data warning and cleared it after reconnection. Results fit at 320 CSS pixels. The queue test also covered a free workshop. Its replacement went straight to a confirmed reservation with no invoice or claim deadline and zero check-ins.
+
+## December 14 · D15-02 real-node reliability
+
+Run `node tests/e2e/repeat-payments.mjs` after building the workspace with the local HUSD route funded. This creates a fresh PostgreSQL schema and sends testnet payments. Three consecutive runs completed. Each run released one hold after check-in and settled one no-show after grace. Reconciliation checked two, four and then six commitments with no drift and no unresolved holds. The measured cancellation acknowledgements were 5, 4 and 6 ms. These are local node responses, not wallet restoration times or a production service guarantee. Keep raw traces local.
