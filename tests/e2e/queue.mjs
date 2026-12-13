@@ -28,7 +28,7 @@ try {
   const {event}=await call('events',{demo:true,title:'A full workshop',organisationName:'Queue rehearsal',
     startsAtIso:new Date(Date.now()+4*3600000).toISOString(),endsAtIso:new Date(Date.now()+5*3600000).toISOString(),
     capacity:2,mode:'lock_at_rsvp',asset:'HUSD',depositCkb:'2'});
-  const base='events/'+event.slug;
+  let base='events/'+event.slug;
   const seat=async name=>'commitments/'+(await call(base+'/rsvp',{name,email:name+'@example.invalid'})).commitment.id;
   const ticket=async path=>(await call(path)).commitment;
   const drop=path=>call(path+'/drop-seat',{});
@@ -70,6 +70,23 @@ try {
   assert.equal((await pool.query("SELECT 1 FROM registrations WHERE status <> 'CANCELLED'")).rowCount,0);
   assert.equal((await pool.query("SELECT 1 FROM commitments WHERE state <> 'LOCK_TIMEOUT'")).rowCount,0);
   console.log('Whole event cancellation and retry closed the queue without new offers.');
+
+  const free=(await call('events',{demo:true,title:'Open workshop',organisationId:event.organisation_id,
+    startsAtIso:new Date(Date.now()+4*3600000).toISOString(),endsAtIso:new Date(Date.now()+5*3600000).toISOString(),
+    capacity:1,mode:'baseline_off',asset:'HUSD',depositCkb:'0'})).event;
+  base='events/'+free.slug;
+  const original=await seat('Sam');
+  const waiting=await seat('Lara');
+  await drop(original);
+  const replacement=await ticket(waiting);
+  assert.equal(replacement.state,'REGISTERED');
+  assert.equal(replacement.claim_expires_at,null);
+  const freeCounts=(await call(base+'/analytics')).analytics;
+  assert.equal(freeCounts.promoted,1);
+  assert.equal(freeCounts.confirmedReplacements,1);
+  assert.equal(freeCounts.recoveredAttendees,0);
+  assert.equal((await call(waiting)).invoice,null);
+  console.log('Free replacement confirmed without a payment or an invented arrival.');
 } finally {
   await app.close();
   await pool.end();
