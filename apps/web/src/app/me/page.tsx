@@ -99,42 +99,19 @@ const BAND_CONFIG: Record<string, { label: string; desc: string; bg: string; fg:
 };
 
 export default function AttendeePassportPage() {
-  const [identifierInput, setIdentifierInput] = useState('');
+
   const [dashboard, setDashboard] = useState<AttendeeDashboard | null>(null);
   const [loading, setLoading] = useState(false);
   const [savingPref, setSavingPref] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchDashboard = useCallback(async (ident: string) => {
-    const cleaned = ident.trim();
-    if (!cleaned) return;
-    setLoading(true);
-    setError(null);
-    try {
-      saveAttendeeIdentifier(cleaned);
-      const data = await apiFetch<AttendeeDashboard>(
-        `/api/attendees/dashboard?identifier=${encodeURIComponent(cleaned)}`,
-      );
-      setDashboard(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    const saved = getSavedAttendeeIdentifier();
-    if (saved) {
-      setIdentifierInput(saved);
-      void fetchDashboard(saved);
-    }
-  }, [fetchDashboard]);
-
-  async function handleLookup(e: React.FormEvent) {
-    e.preventDefault();
-    await fetchDashboard(identifierInput);
-  }
+    setLoading(true);
+    apiFetch<AttendeeDashboard>('/api/attendees/dashboard')
+      .then(setDashboard)
+      .catch(() => setError('Sign in with your RSVP email to see your tickets.'))
+      .finally(() => setLoading(false));
+  }, []);
 
   async function togglePreference(
     field:
@@ -152,7 +129,7 @@ export default function AttendeePassportPage() {
       const updated = await apiFetch<AttendeeDashboard>('/api/attendees/preferences', {
         method: 'PUT',
         body: JSON.stringify({
-          identifier: dashboard.identifier,
+
           emailEnabled: field === 'emailEnabled' ? nextVal : dashboard.preferences.email_enabled,
           telegramEnabled:
             field === 'telegramEnabled' ? nextVal : dashboard.preferences.telegram_enabled,
@@ -195,37 +172,7 @@ export default function AttendeePassportPage() {
             </p>
           </div>
 
-          <form onSubmit={handleLookup} className="flex w-full max-w-md gap-2">
-            <div className="relative flex-1">
-              <MagnifyingGlass
-                size={16}
-                weight="duotone"
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 opacity-60"
-              />
-              <input
-                type="text"
-                value={identifierInput}
-                onChange={(e) => setIdentifierInput(e.target.value)}
-                placeholder="Email or @telegram handle"
-                style={{
-                  backgroundColor: 'var(--hasp-surface)',
-                  borderColor: 'var(--hasp-border)',
-                }}
-                className="w-full rounded-2xl border py-2.5 pl-9 pr-3 text-sm outline-none focus:ring-2"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading || !identifierInput.trim()}
-              style={{
-                backgroundColor: 'var(--hasp-primary)',
-                color: 'var(--hasp-primary-text)',
-              }}
-              className="rounded-2xl px-4 py-2.5 text-xs font-semibold disabled:opacity-50"
-            >
-              {loading ? 'Loading...' : 'Load Passport'}
-            </button>
-          </form>
+
         </div>
       </FadeInView>
 
@@ -243,27 +190,9 @@ export default function AttendeePassportPage() {
         <MotionSurface className="mt-8 p-8 text-center">
           <div className="mx-auto flex w-fit flex-col items-center">
             <HaspAvatar role="attendee" size={64} />
-            <h2 className="mt-4 font-display text-2xl">Enter your RSVP email or Telegram handle</h2>
-            <p className="mt-2 max-w-md text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-              Hasp hashes your identifier locally via salted SHA-256 to compute your attendance tier without exposing raw history across hosts.
-            </p>
+            <h2 className="mt-4 font-display text-2xl">{loading ? 'Loading your tickets…' : 'Your tickets are private'}</h2>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const sample = 'judge@hasp.demo';
-                  setIdentifierInput(sample);
-                  void fetchDashboard(sample);
-                }}
-                style={{
-                  backgroundColor: 'var(--hasp-locked-soft)',
-                  color: 'var(--hasp-locked)',
-                }}
-                className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold"
-              >
-                <Sparkle size={14} weight="duotone" />
-                Inspect sample passport (judge@hasp.demo)
-              </button>
+              <Link className="rounded-2xl border px-4 py-3" href="/organiser/login?returnTo=me">Sign in with email</Link>
               <Link
                 href="/"
                 style={{

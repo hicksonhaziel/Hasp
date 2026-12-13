@@ -20,6 +20,9 @@ interface ReportPayload {
   };
   analytics: {
     totalRegistered: number;
+    recoveredAttendees: number;
+    promoted: number;
+    earlyCancellations: number;
     checkedInReleasedCount: number;
     forfeitCount: number;
     showUpRatePct: number;
@@ -128,14 +131,17 @@ export default function EventSettlementReportPage() {
             </div>
           </div>
           <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-4">
-            <div style={{ color: 'var(--hasp-text-muted)' }}>Avg Release Speed</div>
+            <div style={{ color: 'var(--hasp-text-muted)' }}>Mean cancellation RPC</div>
             <div className="mt-1 font-mono text-base font-bold">
               {analytics.avgReleaseMs !== null ? `${analytics.avgReleaseMs} ms` : '—'}
             </div>
           </div>
         </div>
 
-        <h2 className="mt-8 font-display text-xl">Commitment Outcome Summary</h2>
+        <p className="mt-6">{analytics.recoveredAttendees} guests checked in after a waitlist offer.
+          {' '}{analytics.promoted} offers · {analytics.earlyCancellations} early cancellations.
+          Attendance includes all registered guests in the denominator, including early cancellations.</p>
+        <h2 className="mt-8 font-display text-xl">Commitment outcomes</h2>
         <div className="mt-3 divide-y rounded-2xl border text-xs" style={{ borderColor: 'var(--hasp-border)' }}>
           {attendees.map((a, idx) => (
             <div key={idx} className="flex items-center justify-between px-4 py-2.5">

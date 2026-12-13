@@ -1,38 +1,22 @@
-# Hasp — Market Validation, Differentiation & Go-To-Market (`5.2`)
+# Who would pay for a recovered seat?
 
-## 1. Problem & Verified Opportunity
-Free RSVPs across developer meetups, study cohorts, online workshops, and clinic/consulting bookings routinely experience high attrition because registering costs nothing at signup time. Existing fiat deposit platforms struggle globally due to:
-- **Card settlement friction & chargeback exposure:** Refunds trigger gateway fees or irreversible dispute losses on micro-deposits ($2–$15 equivalent).
-- **Custodial escrow stigma & overhead:** Pooled smart contracts or centralized ticket wallets force hosts to custody funds, pay L1 gas per RSVP/refund, and manage manual refund batches.
-- **Zero cryptographic fail-safe:** If an organiser disappears or software crashes, attendees cannot reclaim escrowed deposits automatically.
+Start with hosts of recurring, free developer workshops where laptops, coaches, food or seats are limited and there is a queue. A good prospect can describe a recent full registration list, spare capacity on the day and someone who could have attended with enough notice.
 
-## 2. How Hasp Is Different (Channel-Native Commitment Locks)
-Hasp solves attendance accountability using **Nervos Fiber Network HTLC Hold Invoices**:
-1. **No escrow pool, ever:** Funds stay inside the attendee's own payment channel locked under a payment hash.
-2. **Instant zero-fee refunds (`cancel_invoice`):** Checking in (door QR, personal pass QR, staff scanner, online workshop code) or cancelling before cutoff releases 100% of the hold immediately (`~5–15 ms` RPC cancel on local/testnet `fnn`, recorded across Phase 2 & 3 E2E runs).
-3. **Protocol-level hard expiry fail-safe:** Unsettled holds expire automatically back to the attendee channel if Hasp goes offline.
-4. **Honest baseline measurement (`ORG-16`):** Built-in 50/50 A/B experiment compares `deposit` vs `reminder_only` cohorts side by side rather than exaggerating deposit lift without controls.
-5. **Flexible no-show settlement policies (`POL-01..05`):**
-   - Organiser compensation (`organiser`)
-   - Attendee Kickback sharing across guests who showed up (`kickback`)
-   - Community Grant / Donation Pool routing (`donation`)
-   - Deterministic percentage splits across all three (`split`)
-   - Appointment deposit-as-bill credit (`creditTowardBill`)
+The [Kisumu CKB workshop report](https://talk.nervos.org/t/ckb-builders-workshop-in-kisumu-37-people-showed-up-ready-to-learn-and-build/11012) recorded 70 RSVPs and 37 attendees. This is one example of a turnout gap. Reasons, costs and unmet demand are unknown. Ask the organiser before treating this as a suitable pilot.
 
-## 3. Initial Beachhead & GTM Phases
-### Stage 1 — Web3 & Nervos Ecosystem Meetups / Hacker Houses (Month 1–2)
-- **Target:** Community organizers already enthusiastic about Fiber / CKB (weekly study groups, regional hackathons, coworking passes).
-- **Hook:** Zero gas fees, instant check-in release demo at door, built-in 50/50 A/B uplift field report (`/organiser/[slug]/report`).
-- **Channel:** Telegram community bots (`/start <slug>` -> `/rsvp` -> `/lock`) + iframe RSVP embeds (`/embed/[slug]`) on Luma/Notion/GitHub pages.
+## Existing alternatives
+| Alternative | What a host can already do | Question for Hasp |
+|---|---|---|
+| [Luma](https://help.luma.com/p/waitlist) | Manage a waitlist | Does a time-limited commitment improve handoffs enough to justify another step? |
+| [Ticket Fairy Freefund](https://www.ticketfairy.com/features/ticket-types-and-pricing/free-and-online-events) | Return a ticket deposit after check-in | Will a wallet-ready community prefer cancelling a pending payment to processing a refund? |
+| [Nearvent](https://www.nearvent.site/docs) | Use USDC stakes and redistribute missed deposits | Do participants value an individual release at check-in and host-selected policies? |
+| [Stripe](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method) | Authorise and capture later where supported | Which audiences already have usable Fiber liquidity and prefer it to a card hold? |
 
-### Stage 2 — Online Builder Cohorts & Accountable Study Clubs (Month 3–4)
-- **Target:** Technical bootcamps, OSS contributor sprints, mock interview clubs.
-- **Hook:** Online workshop secret code + heartbeat check-in (`CHK-08`), Loyalty Passport waivers (`REL-02`) reward trusted regulars with $0 deposits after `N` verified shows.
+Compare [ParticiPay](https://partici-pay.com/) and [ShowOrSow](https://showorsow.vercel.app/) during interviews. Treat vendor descriptions as product claims. Avoid universal fee comparisons. Wallet access, funding, liquidity, privacy and recovery are real adoption costs.
 
-### Stage 3 — Stablecoin-Native Global Meetups & Clinics (HUSD Simulated Testnet xUDT Active / USDI Mainnet Ready)
-- **Live Testnet Validation:** After the Fiber team confirmed the legacy testnet `RUSD` faucet was discontinued, Hasp minted an 8-decimal Pudge testnet **xUDT simulated stablecoin (`HUSD`)** following `docs.nervos.org/docs/dapp/create-token`, whitelisted it across Hub/Organiser/Attendee nodes, and verified bidirectional UDT hold locks and split payouts live alongside CKB. Mainnet USDI/stablecoin support plugs into the same `getUdtScriptForAsset` adapter (`packages/engine/src/udt.ts`).
+## Acquisition and business model
+- **First 30 days.** Interview CKB and campus hosts. Ask to observe their last event workflow. Offer a small opt-in rehearsal, followed by a second event if the host sees value. Record refusals.
+- **By day 60.** Test repeat use through existing community links, Telegram announcements and embedded event cards. Measure invitation to RSVP, RSVP to lock, time to replace a cancellation, actual attendance, support load and repeat hosting.
+- **By day 90.** Ask hosts to choose between a free occasional event, paid recurring automation and an organisation plan with staff and reports. Test willingness to pay against the cost of a missed seat. Track infrastructure, liquidity, delivery and support costs per event. No published prices or revenue claims until validated.
 
-## 4. Honest Claims Policy
-Per `AGENTS.md` Rule 9, Hasp never cites unverified production uplift statistics or simulated settlement latency:
-- Literature reference (Cochrane 7 RCTs `67.8% -> 78.6%`) is cited strictly as *reminder baseline context*.
-- Testnet timings (`release_latency_ms`, `settle_invoice`, CKB tip block headers) come directly from `evidence/raw/*.json` and live `fnn` / `testnet.ckbapp.dev` responses.
+Keep revenue independent of no-show penalties. A host values a filled room. A guest values a predictable release and fair exceptions. If deposits drive away more people than waitlist recovery brings in, trial reminder-only confirmation and ask why.

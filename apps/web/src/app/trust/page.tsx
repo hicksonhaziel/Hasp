@@ -28,23 +28,23 @@ export default function TrustAndTermsPage() {
         {[
           {
             icon: LockSimple,
-            title: 'Your deposit never sits in a pool',
-            body: 'When you lock a commitment, your Fiber node places an unresolved HTLC hold inside your channel for the exact event deposit. Neither Hasp nor the organiser can touch settled funds unless an explicit forfeit occurs after the grace window.',
+            title: 'Who controls the payment?',
+            body: 'Your Fiber wallet locks the deposit. In demo mode Hasp controls the funded test node. Hasp resolves the hold under the published event policy.',
           },
           {
             icon: LockSimpleOpen,
-            title: 'Cancel Hold = Zero-Fee Instant Return',
-            body: 'Checking in (via venue QR, personal pass, door staff scan, or online code) or cancelling before the host cutoff cancels the pending hold invoice immediately with zero routing fee.',
+            title: 'When you arrive',
+            body: 'Check in or cancel before the cutoff and Hasp requests cancellation. A missed check-in after grace may lead to settlement. Contact your host if a scan fails.',
           },
           {
             icon: ClockCountdown,
-            title: 'Hard Expiry Auto-Fail-Safe',
-            body: 'Every hold invoice carries a hard cryptographic expiry bound. If the Hasp server ever disappears or the event host fails to settle within expiry, the Fiber protocol returns 100% of funds automatically.',
+            title: 'If service stops',
+            body: 'Your balance may remain locked past the invoice deadline. Network timeouts can take days. Check your paying wallet and contact the host before trying again.',
           },
           {
             icon: Wallet,
-            title: 'Privacy-Preserving Loyalty Passport',
-            body: 'Attendance counters are keyed by salted SHA-256 hash rather than leaking attendee identities across unrelated organisations. Guests can opt out of scoring anytime on My Tickets.',
+            title: 'Test funds only',
+            body: 'HUSD is a simulated stablecoin on CKB testnet. It cannot be redeemed for dollars. The demo never requires real funds.',
           },
         ].map((item) => {
           const Icon = item.icon;

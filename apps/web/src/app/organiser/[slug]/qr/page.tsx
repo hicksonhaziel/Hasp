@@ -27,15 +27,15 @@ export default function DoorQrKioskPage() {
       setQrData(qr);
       setSecondsLeft(Math.max(1, Math.round((qr.expiresAtMs - Date.now()) / 1000)));
     } catch {
-      // retry next tick
+      setQrData(null); setSecondsLeft(0);
     }
   }, [slug]);
 
   useEffect(() => {
     void refreshQr();
-    const fetchTimer = setInterval(() => void refreshQr(), 45_000);
+    const fetchTimer = setInterval(() => void refreshQr(), 10_000);
     const countdownTimer = setInterval(() => {
-      setSecondsLeft((s) => (s <= 1 ? 45 : s - 1));
+      setSecondsLeft((s) => Math.max(0, s - 1));
     }, 1000);
     return () => {
       clearInterval(fetchTimer);
@@ -69,7 +69,7 @@ export default function DoorQrKioskPage() {
 
         <h1 className="mt-4 font-display text-3xl leading-tight sm:text-4xl">{title}</h1>
         <p className="mt-2 text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-          Open your Hasp ticket and scan this code to unlock 100% of your Fiber deposit instantly.
+          Open your Hasp ticket and scan this code to check in and request release of your deposit.
         </p>
 
         <div
@@ -79,11 +79,11 @@ export default function DoorQrKioskPage() {
           }}
           className="mt-7 rounded-[2rem] border-2 p-7 shadow-xl"
         >
-          {qrData ? (
-            <QRCodeSVG value={qrData.token} size={280} />
+          {qrData && secondsLeft > 0 ? (
+            <QRCodeSVG value={qrData.token} size={280} className="h-auto w-[min(65vw,280px)]" />
           ) : (
-            <div className="flex h-[280px] w-[280px] items-center justify-center font-mono text-xs text-[#4C5468]">
-              Generating signed door QR...
+            <div className="flex h-[220px] w-[min(65vw,280px)] items-center justify-center font-mono text-xs text-[#4C5468]">
+              Waiting for a valid code. Check your staff access and connection.
             </div>
           )}
         </div>
@@ -96,7 +96,7 @@ export default function DoorQrKioskPage() {
             }}
             className="rounded-full px-4 py-1.5 font-mono text-xs font-semibold"
           >
-            Rotates automatically in {secondsLeft}s
+            {qrData ? `Code valid for ${secondsLeft}s` : 'Refreshing…'}
           </span>
         </div>
       </div>

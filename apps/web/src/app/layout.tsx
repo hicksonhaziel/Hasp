@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Hasp — Lock your spot. Get it back when you show up.',
     description:
-      'Deposits stay in your Fiber channel and return instantly when you check in with zero fee.',
+      'Confirm your workshop seat, check in or pass it on to someone waiting.',
     images: [{ url: '/brand/hasp-og-1200x630.png', width: 1200, height: 630 }],
   },
 };

@@ -101,18 +101,19 @@ export default function OrganiserDashboardPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [sess, evs, pay, orgRes] = await Promise.all([
+      const [sess, evs, orgRes] = await Promise.all([
         apiFetch<{ authenticated: boolean; user: typeof user }>('/api/auth/session'),
         apiFetch<{ events: EventItem[] }>('/api/events'),
-        apiFetch<PayoutSummary>('/api/organiser/payouts'),
+
         apiFetch<{ organisations: OrgRow[] }>('/api/organisations').catch(() => ({ organisations: [] })),
       ]);
       setUser(sess.authenticated ? sess.user : null);
-      setEvents(evs.events);
-      setPayouts(pay);
+      setEvents(evs.events.filter(event => orgRes.organisations.some(org => org.id === event.organisation_id)));
+      setPayouts(null);
       setOrgs(orgRes.organisations);
       const primaryOrg = orgRes.organisations[0];
       if (primaryOrg) {
+        setPayouts(await apiFetch<PayoutSummary>('/api/organiser/payouts?orgId=' + primaryOrg.id));
         setBrandName(primaryOrg.name);
         setBrandColor(primaryOrg.accent_color || '#9EB3F7');
         setBrandDesc(primaryOrg.description || '');
@@ -130,27 +131,10 @@ export default function OrganiserDashboardPage() {
     void loadAll();
   }, [loadAll]);
 
-  async function handleQuickSandboxLogin() {
-    setBusy('login');
-    setError(null);
-    try {
-      const res = await apiFetch<{ sessionToken: string }>('/api/auth/sandbox-login', {
-        method: 'POST',
-        body: '{}',
-      });
-      saveSessionToken(res.sessionToken);
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function handleLogout() {
     await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined);
     clearSessionToken();
-    setUser(null);
+    setUser(null); setOrgs([]); setEvents([]); setMembers([]); setPayouts(null);
   }
 
   async function handlePayout(sandboxPayout: boolean) {
@@ -161,7 +145,7 @@ export default function OrganiserDashboardPage() {
       const res = await apiFetch<{ paymentHash: string; amountRaw: string }>('/api/organiser/payouts', {
         method: 'POST',
         body: JSON.stringify(
-          sandboxPayout ? { sandboxPayout: true } : { destinationInvoice: destInvoice.trim() },
+          { organisationId: orgs[0]?.id, ...(sandboxPayout ? { sandboxPayout: true } : { destinationInvoice: destInvoice.trim() }) },
         ),
       });
       setMsg(`Paid out ${formatAssetAmount(res.amountRaw, 'CKB')} via Fiber (${shortHash(res.paymentHash)}).`);
@@ -297,19 +281,6 @@ export default function OrganiserDashboardPage() {
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={handleQuickSandboxLogin}
-                  style={{
-                    backgroundColor: 'var(--hasp-locked-soft)',
-                    color: 'var(--hasp-locked)',
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-semibold"
-                >
-                  <Sparkle size={14} weight="duotone" />
-                  1-Click Sandbox Sign-In
-                </button>
                 <Link
                   href="/organiser/login"
                   style={{
@@ -318,7 +289,7 @@ export default function OrganiserDashboardPage() {
                   }}
                   className="inline-flex items-center gap-1.5 rounded-2xl border px-4 py-2.5 text-xs font-semibold"
                 >
-                  Magic Link Login
+                  Sign in with email
                 </Link>
               </div>
             )}

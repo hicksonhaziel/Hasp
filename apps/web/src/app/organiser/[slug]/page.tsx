@@ -40,6 +40,8 @@ import { HaspAvatar } from '@/components/HaspAvatar';
 import { FadeInView, MotionSurface, StatusPill } from '@/components/MotionPrimitives';
 import { QrScanner } from '@/components/QrScanner';
 
+import { RoomBoard, type RoomCounts } from '@/components/RoomBoard';
+
 interface AttendeeRow {
   registration_id: string;
   attendee_name: string;
@@ -54,6 +56,7 @@ interface AttendeeRow {
 }
 
 interface EventMeta {
+  capacity: number;
   id: string;
   slug: string;
   title: string;
@@ -70,7 +73,8 @@ interface EventMeta {
 }
 
 interface AnalyticsPayload {
-  analytics: {
+  analytics: RoomCounts & {
+    completedLockCohort: number;
     totalCommitments: number;
     totalRegistered: number;
     waitlisted: number;
@@ -86,9 +90,9 @@ interface AnalyticsPayload {
     forfeitedShannons: string;
   };
   experimentComparison?: {
-    deposit: { total: number; showedCount: number; noShowCount: number; showUpRatePct: number };
-    reminderOnly: { total: number; showedCount: number; noShowCount: number; showUpRatePct: number };
-    upliftPctPoints: number;
+    deposit: { total: number; showedCount: number; noShowCount: number; showUpRatePct: number | null };
+    reminderOnly: { total: number; showedCount: number; noShowCount: number; showUpRatePct: number | null };
+    upliftPctPoints: number | null;
   };
 }
 
@@ -102,6 +106,7 @@ export default function OrganiserEventWorkbenchPage() {
   const [tab, setTab] = useState<'attendees' | 'checkin' | 'resolution' | 'analytics'>('attendees');
   const [eventMeta, setEventMeta] = useState<EventMeta | null>(null);
   const [attendees, setAttendees] = useState<AttendeeRow[]>([]);
+  const [updated, setUpdated] = useState('');
   const [analyticsData, setAnalyticsData] = useState<AnalyticsPayload | null>(null);
   const [venueQr, setVenueQr] = useState<{ token: string; expiresAtMs: number } | null>(null);
   const [search, setSearch] = useState('');
@@ -138,6 +143,7 @@ export default function OrganiserEventWorkbenchPage() {
       setAttendees(attRes.attendees);
       setVenueQr(qrRes);
       setAnalyticsData(anaRes);
+      setUpdated(new Date().toLocaleTimeString());
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -512,7 +518,7 @@ export default function OrganiserEventWorkbenchPage() {
           </button>
         </div>
 
-        {/* KPI Bar */}
+        {analytics && eventMeta && <RoomBoard capacity={eventMeta.capacity} room={analytics} updated={updated} />}
         {analytics && (
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <MotionSurface className="p-4">
@@ -526,13 +532,13 @@ export default function OrganiserEventWorkbenchPage() {
             </MotionSurface>
             <MotionSurface className="p-4">
               <div className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                Checked-In / Released
+                Checked in
               </div>
               <div className="mt-1 font-display text-2xl" style={{ color: 'var(--hasp-released)' }}>
                 {analytics.checkedInReleasedCount}
               </div>
               <div className="font-mono text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                {analytics.showUpRatePct}% show rate · {analytics.avgReleaseMs ?? '—'} ms
+                {analytics.showUpRatePct}% attendance · cancel RPC {analytics.avgReleaseMs ?? '—'} ms
               </div>
             </MotionSurface>
             <MotionSurface className="p-4">
@@ -995,7 +1001,7 @@ export default function OrganiserEventWorkbenchPage() {
                     { label: 'Total Registered', count: analytics.totalRegistered, pct: 100 },
                     {
                       label: 'Locked / Settled Cohort',
-                      count: analytics.currentlyLocked + analytics.checkedInReleasedCount + analytics.forfeitCount,
+                      count: analytics.completedLockCohort,
                       pct: analytics.lockConversionPct,
                     },
                     {
@@ -1033,21 +1039,22 @@ export default function OrganiserEventWorkbenchPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <div style={{ backgroundColor: 'var(--hasp-locked-soft)' }} className="rounded-2xl p-4">
                       <div className="font-semibold">Deposit Arm (Treatment)</div>
-                      <div className="mt-1 font-display text-2xl">{exp.deposit.showUpRatePct}%</div>
+                      <div className="mt-1 font-display text-2xl">{exp.deposit.showUpRatePct === null ? 'No assignments' : exp.deposit.showUpRatePct + '%'}</div>
                       <div style={{ color: 'var(--hasp-text-muted)' }}>
                         {exp.deposit.showedCount}/{exp.deposit.total} showed
                       </div>
                     </div>
                     <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-4">
                       <div className="font-semibold">Reminder-Only Control</div>
-                      <div className="mt-1 font-display text-2xl">{exp.reminderOnly.showUpRatePct}%</div>
+                      <div className="mt-1 font-display text-2xl">{exp.reminderOnly.showUpRatePct === null ? 'No assignments' : exp.reminderOnly.showUpRatePct + '%'}</div>
                       <div style={{ color: 'var(--hasp-text-muted)' }}>
                         {exp.reminderOnly.showedCount}/{exp.reminderOnly.total} showed
                       </div>
                     </div>
                   </div>
                   <div style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }} className="rounded-2xl p-3 font-mono font-semibold">
-                    Observed Uplift: {exp.upliftPctPoints >= 0 ? `+${exp.upliftPctPoints}` : exp.upliftPctPoints} percentage points
+                    {exp.upliftPctPoints === null ? 'Waiting for assignments in both groups.' :
+                      `Observed difference of ${exp.upliftPctPoints} percentage points. Includes everyone assigned.`}
                   </div>
                 </div>
               ) : (

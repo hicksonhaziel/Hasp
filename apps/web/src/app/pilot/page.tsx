@@ -29,22 +29,22 @@ export default function PilotKitPage() {
           {
             icon: CalendarCheck,
             step: '1. Configure Fair Policies',
-            body: 'Keep deposits friendly (e.g. 2 CKB or equivalent) with a 2-hour early cancellation window and generous 30-minute door grace window. Consider "Attendee Kickback" so showed attendees share no-show pools.',
+            body: 'Publish the amount, cancellation cutoff and grace period. Explain who receives a missed deposit. HUSD is a simulated testnet asset.',
           },
           {
             icon: UsersThree,
             step: '2. Turn On 50/50 A/B Measurement',
-            body: 'Flip "Enable 50/50 A/B Study" when publishing your meetup so Hasp randomly assigns half of registrants to reminder-only control and measures true show-up uplift automatically.',
+            body: 'If participants agree, compare all assigned guests in each group. Record who leaves before locking. Small testnet groups can reveal friction, but cannot prove a financial effect.',
           },
           {
             icon: QrCode,
             step: '3. Put Door QR on TV or Laptop',
-            body: 'Open the Door Check-in QR screen from your event dashboard on a tablet or display. Guests scan the rotating code from their mobile pass and unlock their deposit instantly — or use Door Staff Scanner offline.',
+            body: 'Open the venue code on a staff device. Have a host available to help anyone who cannot scan it.',
           },
           {
             icon: CheckCircle,
             step: '4. Export CSV & Field Report',
-            body: 'Click "Print Field Report" or "Export CSV" right from your organiser workbench to publish verifiable show-up uplift and Fiber settlement latencies after the event.',
+            body: 'Count verified check-ins, early cancellations and guests who came from the waitlist. Keep exports private and share only aggregate results.',
           },
         ].map((item) => {
           const Icon = item.icon;

@@ -98,3 +98,36 @@ body {
     color: #171a21 !important;
   }
 }
+
+.room-board, .ticket-stub {
+  margin-top: 1.25rem;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border: 1px solid var(--hasp-border);
+  border-radius: 1.5rem;
+  background: linear-gradient(115deg, var(--hasp-surface), var(--hasp-surface-muted));
+}
+.room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(1.55rem,1fr));
+  gap: .65rem;
+  margin-block: 1.25rem;
+}
+.room-grid svg { width: 1.5rem; }
+[data-seat="Here"] { color: var(--hasp-released); }
+[data-seat="Here"] rect { fill: var(--hasp-released-soft); }
+[data-seat="Locked"] { color: var(--hasp-locked); }
+[data-seat="Locked"] rect { fill: var(--hasp-locked-soft); }
+[data-seat="Pending"] rect { fill: var(--hasp-accent-blue); }
+.room-grid [data-seat="Unallocated"] { stroke-dasharray: 3 4; color: var(--hasp-text-muted); }
+.room-counts { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin-top: 1rem; }
+.room-counts dt { font-size: .8125rem; }
+.room-counts dd { font: 600 1.25rem var(--font-mono); }
+.ticket-stub { position: relative; border-top: 2px dashed var(--hasp-accent-periwinkle); }
+.ticket-stub summary { cursor: pointer; padding: .875rem 0; }
+.ticket-stub strong { font: 1.5rem var(--font-display); }
+.ticket-stub code { overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--hasp-locked); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-stub, .room-grid svg { animation: hasp-arrive .28s ease-out both; }
+  @keyframes hasp-arrive { from { opacity: 0; transform: translateY(4px); } }
+}

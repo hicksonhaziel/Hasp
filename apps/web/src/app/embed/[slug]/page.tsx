@@ -31,9 +31,6 @@ interface EmbedEventDetail {
 export default function EmbedWidgetPage() {
   const { slug } = useParams<{ slug: string }>();
   const [detail, setDetail] = useState<EmbedEventDetail | null>(null);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,32 +38,6 @@ export default function EmbedWidgetPage() {
       .then(setDetail)
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   }, [slug]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    setError(null);
-    try {
-      if (email.trim()) saveAttendeeIdentifier(email.trim());
-      const res = await apiFetch<{ commitment: { id: string } }>(`/api/events/${slug}/rsvp`, {
-        method: 'POST',
-        body: JSON.stringify({
-          name,
-          ...(email.trim() ? { email: email.trim() } : {}),
-        }),
-      });
-      const targetUrl = `${window.location.origin}/commitments/${res.commitment.id}`;
-      if (window.top && window.top !== window) {
-        window.top.location.href = targetUrl;
-      } else {
-        window.location.assign(targetUrl);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   if (!detail) {
     return (
@@ -137,50 +108,17 @@ export default function EmbedWidgetPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-4 space-y-2.5">
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Your name"
-              style={{
-                backgroundColor: 'var(--hasp-surface-muted)',
-                borderColor: 'var(--hasp-border)',
-              }}
-              className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
-            />
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email (optional, for reminders)"
-              style={{
-                backgroundColor: 'var(--hasp-surface-muted)',
-                borderColor: 'var(--hasp-border)',
-              }}
-              className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
-            />
-            <button
-              type="submit"
-              disabled={submitting || event.status === 'cancelled'}
-              style={{
-                backgroundColor: 'var(--hasp-primary)',
-                color: 'var(--hasp-primary-text)',
-              }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold disabled:opacity-50"
-            >
-              <LockSimple size={14} weight="duotone" />
-              {submitting ? 'Reserving...' : spotsLeft === 0 ? 'Join Waitlist' : `Reserve (${depositLabel})`}
-            </button>
-          </form>
+          <a className="mt-4 block rounded-xl bg-[var(--hasp-primary)] p-3 text-center text-white"
+            href={`/events/${slug}`} target="_blank" rel="noopener noreferrer">
+            {spotsLeft === 0 ? 'Join the waitlist' : 'View policy and RSVP'}
+          </a>
 
           <div
             style={{ color: 'var(--hasp-text-muted)' }}
             className="mt-4 flex items-center justify-center gap-1.5 text-[11px]"
           >
             <ShieldCheck size={13} weight="duotone" style={{ color: 'var(--hasp-released)' }} />
-            <span>Channel-native hold · Returns with 0 fee when you check in</span>
+            <span>Fiber testnet · Confirm your email on Hasp</span>
           </div>
         </div>
       </div>

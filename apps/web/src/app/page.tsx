@@ -110,8 +110,8 @@ export default function HomePage() {
             style={{ color: 'var(--hasp-text-muted)' }}
             className="mt-6 max-w-xl text-base leading-relaxed sm:text-lg"
           >
-            Refundable commitment deposits for meetups, cohorts, online sessions, and bookings.
-            Your deposit stays under your own key — and releases the moment you check in.
+            Keep free workshops full. Confirm a seat with a refundable deposit.
+            Check in to release it, or cancel early so someone on the waitlist can join.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -151,7 +151,7 @@ export default function HomePage() {
                 Built for community hosts &amp; attendees
               </div>
               <div>
-                Zero fee to lock or release · Instant door QR verification
+                Fiber testnet · Check in with a QR code
               </div>
             </div>
           </div>

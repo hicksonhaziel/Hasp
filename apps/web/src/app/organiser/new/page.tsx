@@ -29,7 +29,7 @@ export default function CreateEventPage() {
   const [startsAt, setStartsAt] = useState(in36Hours);
   const [endsAt, setEndsAt] = useState(in38Hours);
   const [capacity, setCapacity] = useState(30);
-  const [asset, setAsset] = useState<'CKB' | 'HUSD' | 'RUSD'>('CKB');
+  const [asset, setAsset] = useState<'CKB' | 'HUSD' | 'RUSD'>('HUSD');
   const [depositCkb, setDepositCkb] = useState('2');
   const [mode, setMode] = useState<'confirm_to_lock' | 'lock_at_rsvp' | 'per_session'>('confirm_to_lock');
   const [lockWindowHours, setLockWindowHours] = useState(48);
@@ -279,9 +279,9 @@ export default function CreateEventPage() {
                     }}
                     className="mt-1.5 w-full rounded-2xl border px-3 py-2.5 font-mono text-sm"
                   >
-                    <option value="CKB">CKB</option>
-                    <option value="HUSD">HUSD (Testnet Stablecoin)</option>
-                    <option value="RUSD">RUSD (Legacy UDT)</option>
+                    <option value="CKB" disabled>CKB · route unavailable</option>
+                    <option value="HUSD">HUSD (simulated testnet asset)</option>
+
                   </select>
                 </div>
 
@@ -338,7 +338,7 @@ export default function CreateEventPage() {
                   style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
                   className="mt-3 rounded-2xl p-3 text-xs font-medium"
                 >
-                  HUSD is Hasp&apos;s simulated Pudge testnet stablecoin xUDT (8 decimals, minted via Nervos xUDT) with live bidirectional Fiber channels for hold locks and split payouts.
+                  HUSD is a simulated stablecoin on CKB testnet. It has no real dollar value.
                 </div>
               )}
               {asset === 'RUSD' && (

@@ -1,23 +1,20 @@
-# Hasp Pilot Kit & Experiment Protocol (`P2-19`)
+# Workshop pilot | Host worksheet
+Status on December 13 · Local testnet rehearsal completed. No community outcomes recorded.
 
-## 1. Study Design (Honest Baseline)
-Because peer-reviewed trials (Cochrane 7 RCTs: `67.8% -> 78.6%`) demonstrate that reminders alone raise attendance, Hasp evaluates refundable commitments using an optional 50/50 split (`experiment_enabled` on `/organiser/new`):
-- **Control arm (`reminder_only`):** Receives identical RSVP confirmation, `.ics` calendar invite, `T-24h`, and `T-3h` reminders, with `0 CKB` lock required.
-- **Treatment arm (`deposit`):** Receives identical reminders plus a `2 CKB` (testnet) confirm-to-lock prompt 24–36h prior to start, refunded immediately upon check-in.
+## Ask before scheduling
+1. Walk me through the last time registration filled up. How many places were available, reserved and used?
+2. When did you learn about cancellations? Who was waiting and how quickly could they travel?
+3. What did the gap cost you, if anything? What have you tried already?
+4. How many guests could pay from a Fiber wallet today? Who would need another way in?
+5. Would you use this at the next event? Which part would be worth paying for?
 
-## 2. Pre-Registered Hypotheses
-- **H1:** Deposit arm lowers no-show rate by at least `40%` relative to reminder-only control.
-- **H2:** At least `95%` of check-in releases via `cancel_invoice` complete in under `3s` with `0 fee`.
-- **H3:** At least `60%` of invited attendees confirm their deposit lock before the event starts.
-- **H4:** Returning-wallet lock completes in `< 10s`; cold-start onboarding documented honestly (`S10`: ~70–90s channel confirmation).
-- **H5:** Zero funds-at-risk incidents and `100%` reconciliation match (`POST /api/admin/reconcile`).
+## Invitation draft for a consented test
+> We’re testing a new way to confirm workshop seats. The test uses HUSD, a simulated asset on Fiber testnet with no cash value. You can decline and ask the host for another way to attend. We’ll measure where setup is difficult and whether seats pass to people on the waitlist. Please review the event terms, privacy period and host contact before joining.
 
-## 3. Invitation Copy Template
-> **Reserve your spot for [Event Title]**
->
-> Free RSVPs often see half the room stay empty—so seats run out while food goes unused. We're piloting **Hasp** on Nervos Fiber Testnet:
-> 1. Reserve free with your name & email (no wallet needed yet).
-> 2. Before the session, lock a refundable **2 CKB testnet** deposit inside your own channel (1-click Sandbox or built-in WASM wallet available).
-> 3. Scan the 30-second door QR when you join and watch your deposit return immediately with **zero fee**.
->
-> *Participant Consent:* All tokens are Pudge Testnet tokens with no real monetary value (native `CKB` or Hasp&apos;s `HUSD` Pudge testnet xUDT simulated stablecoin; the external `RUSD` testnet faucet is discontinued upstream). Anonymous show-up metrics and release timings will be reported honestly in `/organiser/[slug]/report` and the public Hasp Field Report.
+Fill in the host, date, capacity, contact, deletion date, fallback, policy and participant consent. Confirm [release gates](HARDENING_STATUS.md) before accepting personal details. Never send the invitation automatically.
+
+## Observe and record
+- Record the protocol before opening registration. Separate demo, independent wallet and reminder-only journeys. Exclude waitlist-only signups from initial assignment. Track replacements separately.
+- Observe setup and a real cancellation, promotion, acceptance, check-in and release. Record failed attempts and assistance. Exercise no-show resolution separately on a test account.
+- Report group size, check-ins divided by all assigned, abandonment, early cancellations, offers, replacements who attended, first and repeat setup, balance restoration evidence and unresolved holds. Label the observation window and limitations.
+- Report verified outcomes, host comments with permission, proposed changes and the next appointment. Never publish personal exports or interpret testnet participation as willingness to risk real money.

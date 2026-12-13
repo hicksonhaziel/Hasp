@@ -71,6 +71,9 @@ export default function EventRsvpPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [telegramHandle, setTelegramHandle] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const [verified, setVerified] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
@@ -84,6 +87,9 @@ export default function EventRsvpPage() {
     } else if (saved.startsWith('@')) {
       setTelegramHandle(saved);
     }
+    apiFetch<{ user?: {email: string} }>('/api/auth/session').then(({user}) => {
+      if (user) { setEmail(user.email); setVerified(user.email); }
+    }).catch(() => undefined);
     Promise.all([
       apiFetch<EventDetail>(`/api/events/${slug}`),
       apiFetch<{ configured: boolean; username: string | null }>('/api/telegram/status').catch(() => null),
@@ -101,6 +107,14 @@ export default function EventRsvpPage() {
     setError(null);
     try {
       const cleanedEmail = email.trim();
+      if (verified !== cleanedEmail) {
+        await apiFetch(sent ? '/api/auth/code/verify' : '/api/auth/code', {
+          method: 'POST', body: JSON.stringify({ email: cleanedEmail, code }),
+        });
+        if (!sent) return setSent(true);
+        setVerified(cleanedEmail);
+        setSent(false);
+      }
       const cleanedTg = telegramHandle.trim();
       if (cleanedEmail) saveAttendeeIdentifier(cleanedEmail);
       else if (cleanedTg) saveAttendeeIdentifier(cleanedTg.startsWith('@') ? cleanedTg : `@${cleanedTg}`);
@@ -224,10 +238,10 @@ export default function EventRsvpPage() {
               <div className="absolute inset-x-6 bottom-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-white/95 px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#171A21]">
-                    {event.event_type}
+                    {event.event_type.replaceAll('_', ' ')}
                   </span>
                   <span className="rounded-full bg-[#11131A]/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#D4EAFF] backdrop-blur">
-                    {event.asset} Hold · {event.mode.replace(/_/g, ' ')}
+                    {event.asset} · {event.mode === 'lock_at_rsvp' ? 'Confirm now' : 'Reserve first'}
                   </span>
                   {isCancelled && (
                     <span className="rounded-full bg-red-600 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
@@ -281,7 +295,7 @@ export default function EventRsvpPage() {
                     Where
                   </div>
                   <div className="mt-1 break-words" style={{ color: 'var(--hasp-text-muted)' }}>
-                    {event.location_or_url}
+                    {event.location_or_url || 'Venue to be announced'}
                   </div>
                 </div>
 
@@ -302,14 +316,14 @@ export default function EventRsvpPage() {
           <MotionSurface className="p-6">
             <div className="flex items-center gap-2 font-display text-lg">
               <ShieldCheck size={20} weight="duotone" style={{ color: 'var(--hasp-released)' }} />
-              What happens to your {depositLabel} hold
+              Your {depositLabel} deposit · {event.asset === 'HUSD' ? 'Simulated testnet asset' : 'Testnet'}
             </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2 text-xs leading-relaxed">
               <div style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }} className="rounded-2xl p-4">
-                <div className="font-semibold">100% Returned on Show-Up or Early Cancel</div>
+                <div className="font-semibold">Check in or cancel early</div>
                 <p className="mt-1 opacity-90">
-                  Check in within {event.grace_minutes} min of start (or cancel {event.cancel_cutoff_hours}h before) to cancel the Fiber hold invoice automatically with zero fee.
+                  Check in by {new Date(new Date(event.ends_at).getTime() + event.grace_minutes * 60000).toLocaleString()} or cancel at least {event.cancel_cutoff_hours}h before the start. Hasp will request release of the deposit.
                 </p>
               </div>
               <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-4">
@@ -454,11 +468,11 @@ export default function EventRsvpPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold">Email (for reminders & Loyalty Passport)</label>
+                <label className="block text-xs font-semibold">Email for your ticket</label>
                 <input
-                  type="email"
+                  type="email" required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => { setEmail(e.target.value); setSent(false); setCode(''); }}
                   placeholder="alex@example.com"
                   style={{
                     backgroundColor: 'var(--hasp-surface-muted)',
@@ -483,6 +497,11 @@ export default function EventRsvpPage() {
                 />
               </div>
 
+              {sent && <label className="block text-sm">Check your email for a six-digit code
+                <input required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+                  className="mt-2 w-full rounded-xl border p-3 font-mono" value={code} onChange={e => setCode(e.target.value)} />
+                <button type="button" onClick={() => { setSent(false); setCode(''); }} className="py-3 underline">Request another code</button>
+              </label>}
               <button
                 type="submit"
                 disabled={submitting || isCancelled}
@@ -494,10 +513,11 @@ export default function EventRsvpPage() {
               >
                 <LockSimple size={16} weight="duotone" />
                 {submitting
-                  ? 'Reserving seat...'
+                  ? 'Please wait…'
+                  : verified !== email.trim() && !sent ? 'Email me a code'
                   : isFull
                     ? 'Join Waitlist'
-                    : `Reserve & Lock ${depositLabel}`}
+                    : 'Reserve my seat'}
               </button>
             </form>
 

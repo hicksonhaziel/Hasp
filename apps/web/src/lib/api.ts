@@ -1,5 +1,5 @@
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
+  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 const SESSION_KEY = 'hasp-organiser-session';
 const STAFF_KEY = 'hasp-staff-token';
@@ -59,7 +59,7 @@ export function formatAssetAmount(
     rem === 0n
       ? `${whole}`
       : `${whole}.${rem.toString().padStart(8, '0').replace(/0+$/, '')}`;
-  if (norm === 'HUSD') return `$${numeric} HUSD`;
+  if (norm === 'HUSD') return `${numeric} HUSD`;
   if (norm === 'RUSD') return `$${numeric} RUSD`;
   return `${numeric} CKB`;
 }
@@ -101,6 +101,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    credentials: 'include',
     headers,
     cache: 'no-store',
   });

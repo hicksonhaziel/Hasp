@@ -47,6 +47,9 @@ interface CommitmentResponse {
     registration_status: string;
     waitlist_position: number | null;
     claim_expires_at: string | null;
+    event_mode: string;
+    demoPayment: boolean;
+    checkin_id: string | null;
     attendee_name: string;
     attendee_email: string | null;
     telegram_handle: string | null;
@@ -108,7 +111,7 @@ type LockTab = 'sandbox' | 'qr' | 'wasm';
 export default function CommitmentTicketPage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<CommitmentResponse | null>(null);
-  const [lockTab, setLockTab] = useState<LockTab>('sandbox');
+  const [lockTab, setLockTab] = useState<LockTab>('qr');
   const [venueToken, setVenueToken] = useState('');
   const [onlineCode, setOnlineCode] = useState('');
   const [showHood, setShowHood] = useState(false);
@@ -159,7 +162,7 @@ export default function CommitmentTicketPage() {
     try {
       await apiFetch(`/api/commitments/${id}/lock-invoice`, { method: 'POST', body: '{}' });
       await load();
-      setNotice('Hold invoice ready — pay using any Fiber wallet or Testnet Sandbox below.');
+      setNotice('Choose how to lock your deposit below.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -212,7 +215,7 @@ export default function CommitmentTicketPage() {
         }),
       });
       await load();
-      setNotice('Checked in! Fiber hold cancelled — 100% of deposit returned to your channel.');
+      setNotice('Check-in recorded. See your ticket for the payment outcome.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -272,7 +275,7 @@ export default function CommitmentTicketPage() {
     try {
       await apiFetch(`/api/commitments/${id}/attestation`, { method: 'POST', body: '{}' });
       await load();
-      setNotice('Attendance attestation anchored to latest CKB Pudge testnet tip block.');
+      setNotice('Attendance record saved off-chain.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -287,7 +290,7 @@ export default function CommitmentTicketPage() {
     try {
       await apiFetch(`/api/commitments/${id}/cancel-early`, { method: 'POST', body: '{}' });
       await load();
-      setNotice('Cancelled early — Fiber hold released back to your balance.');
+      setNotice('Early cancellation recorded. Check the payment status below.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -348,7 +351,7 @@ export default function CommitmentTicketPage() {
       await load();
     } catch (err) {
       setError(
-        `Browser wallet payment failed: ${err instanceof Error ? err.message : String(err)}. (Open a funded channel first or use Path B / Path C tabs.)`,
+        `Browser wallet payment failed: ${err instanceof Error ? err.message : String(err)}. (Open a funded channel first or use another Fiber wallet.)`,
       );
     } finally {
       setBusy(null);
@@ -366,7 +369,7 @@ export default function CommitmentTicketPage() {
   const { commitment: c, personalCheckinToken, invoice, auditLog, attestation } = data;
   const statusMeta = getStatusMeta(c.state);
   const depositLabel = formatAssetAmount(c.deposit_amount_shannons, c.asset);
-  const isNoDepositFlow = Boolean(c.deposit_waived || c.experiment_arm === 'reminder_only');
+  const isNoDepositFlow = Boolean(c.event_mode === 'baseline_off' || c.deposit_waived || c.experiment_arm === 'reminder_only');
   const markState: 'locked' | 'released' = ['RELEASED', 'CANCELLED_EARLY', 'EXPIRED'].includes(
     c.state,
   )
@@ -381,7 +384,7 @@ export default function CommitmentTicketPage() {
   const canCheckIn =
     c.state === 'LOCKED' ||
     (isNoDepositFlow && ['REGISTERED', 'INVITED_TO_LOCK'].includes(c.state));
-  const isCheckedOrReleased = ['CHECKED_IN', 'RELEASING', 'RELEASED'].includes(c.state);
+  const isCheckedOrReleased = Boolean(c.checkin_id) && ['CHECKED_IN', 'RELEASING', 'RELEASED'].includes(c.state);
   const isTerminal = ['RELEASED', 'CANCELLED_EARLY', 'PAID_OUT', 'FORFEITED', 'EXPIRED'].includes(
     c.state,
   );
@@ -433,11 +436,11 @@ export default function CommitmentTicketPage() {
                     }}
                     className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold"
                   >
-                    {depositLabel}
+                    {isNoDepositFlow ? 'No deposit' : depositLabel}
                   </span>
                 </div>
                 <h1 className="mt-2 font-display text-2xl leading-tight sm:text-3xl">
-                  {statusMeta.headline}
+                  {isCheckedOrReleased && !invoice ? 'You checked in' : c.state === 'RELEASED' ? 'Deposit released' : statusMeta.headline}
                 </h1>
               </div>
             </div>
@@ -464,13 +467,25 @@ export default function CommitmentTicketPage() {
             <div className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
               {formatDateRange(c.event_starts_at, c.event_ends_at)} · {c.location_or_url}
             </div>
-            {c.release_latency_ms !== null && (
-              <div className="mt-2 inline-flex items-center gap-1.5 font-mono font-semibold" style={{ color: 'var(--hasp-released)' }}>
-                <CheckCircle size={14} weight="duotone" />
-                Released in {c.release_latency_ms} ms with zero fee
-              </div>
-            )}
+            <p className="mt-2 text-xs">Fiber testnet{c.asset === 'HUSD' ? ' · HUSD is a simulated stablecoin' : ''}</p>
+            {c.demoPayment && <p className="mt-2 font-semibold">Demo event · Hasp can fund this lock with test tokens.</p>}
           </div>
+          {c.state === 'RELEASED' && (
+            <section className="ticket-stub text-sm" aria-label="Commitment receipt" aria-live="polite">
+              <strong>{c.checkin_id ? 'You showed up.' : 'Your reservation was resolved.'}</strong>
+              <p className="mt-2">{!invoice ? 'No deposit was required.' : invoice.fiber_status === 'Cancelled'
+                ? `${depositLabel} hold cancelled. No payment was collected on this invoice.`
+                : 'Check your wallet for the final payment outcome.'}</p>
+              {invoice && <details>
+                <summary>Payment details</summary>
+                <p>Invoice status · {invoice.fiber_status}</p>
+                {invoice.fiber_status === 'Cancelled' && c.release_latency_ms !== null &&
+                  <p>Cancellation acknowledgement · {c.release_latency_ms} ms</p>}
+                <p>Balance availability and fees are shown by the paying wallet.</p>
+                <code className="text-xs">{invoice.payment_hash}</code>
+              </details>}
+            </section>
+          )}
 
           {/* Differentiator notices */}
           <div className="mt-4 space-y-2.5">
@@ -579,12 +594,13 @@ export default function CommitmentTicketPage() {
               {/* Lock Method Tabs */}
               <div
                 style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-                className="mt-4 grid grid-cols-3 gap-1.5 rounded-2xl p-1.5 text-xs font-semibold"
+                className="mt-4 flex flex-wrap gap-1.5 rounded-2xl p-1.5 text-xs font-semibold"
               >
                 {[
-                  { key: 'sandbox' as const, label: 'Testnet Lock', icon: Sparkle },
-                  { key: 'qr' as const, label: 'Scan QR Invoice', icon: QrCode },
-                  { key: 'wasm' as const, label: 'Browser WASM', icon: Wallet },
+                  { key: 'qr' as const, label: 'Fiber wallet', icon: QrCode },
+                  ...(c.demoPayment ? [{ key: 'sandbox' as const, label: 'Demo funds', icon: Sparkle }] : []),
+                  ...(process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_ENABLE_WALLET === 'true'
+                    ? [{ key: 'wasm' as const, label: 'Browser wallet', icon: Wallet }] : []),
                 ].map((tab) => {
                   const Icon = tab.icon;
                   const active = lockTab === tab.key;
@@ -607,7 +623,7 @@ export default function CommitmentTicketPage() {
               </div>
 
               <AnimatePresence mode="wait">
-                {lockTab === 'sandbox' && (
+                {c.demoPayment && lockTab === 'sandbox' && (
                   <motion.div
                     key="sandbox"
                     initial={{ opacity: 0, y: 6 }}
@@ -619,9 +635,9 @@ export default function CommitmentTicketPage() {
                     }}
                     className="mt-4 rounded-2xl border p-5"
                   >
-                    <div className="font-semibold text-sm">Path C · Pre-Funded Testnet Attendee Node</div>
+                    <div className="font-semibold text-sm">Use Hasp’s test funds</div>
                     <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
-                      No Fiber wallet configured locally? Pay this real Fiber Hold Invoice from Hasp&apos;s funded testnet node in one click and watch the settlement execute live.
+                      Hasp controls the paying node. This uses real Fiber testnet payments and no personal funds.
                     </p>
                     <button
                       type="button"
@@ -636,7 +652,7 @@ export default function CommitmentTicketPage() {
                       <LockSimple size={16} weight="duotone" />
                       {busy === 'sandbox-pay'
                         ? 'Routing hold payment across Fiber...'
-                        : `Pay ${depositLabel} Hold Invoice via Testnet Faucet`}
+                        : `Lock ${depositLabel} with demo funds`}
                     </button>
                   </motion.div>
                 )}
@@ -654,7 +670,7 @@ export default function CommitmentTicketPage() {
                     className="mt-4 rounded-2xl border p-5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="font-semibold text-sm">Path B · External Fiber Wallet Hold Invoice</div>
+                      <div className="font-semibold text-sm">Scan or copy into a compatible Fiber wallet</div>
                       {invoice?.channel_ref && (
                         <span className="font-mono text-[11px]" style={{ color: 'var(--hasp-locked)' }}>
                           {invoice.channel_ref}
@@ -736,7 +752,7 @@ export default function CommitmentTicketPage() {
                     }}
                     className="mt-4 rounded-2xl border p-5 text-xs"
                   >
-                    <div className="font-semibold text-sm">Path A · Embedded Browser WASM Fiber Node</div>
+                    <div className="font-semibold text-sm">Experimental browser wallet</div>
                     <p className="mt-1 leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
                       Run an isolated in-browser Fiber node right inside this tab and pay non-custodially from local storage.
                     </p>
@@ -937,7 +953,7 @@ export default function CommitmentTicketPage() {
             </div>
           )}
 
-          {/* CKB Layer-1 Attendance Attestation Card */}
+          {/* Off-chain attendance record Card */}
           {isCheckedOrReleased && (
             <div
               style={{
@@ -949,7 +965,7 @@ export default function CommitmentTicketPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-semibold">
                   <Certificate size={18} weight="duotone" />
-                  CKB Layer-1 Attendance Attestation
+                  Off-chain attendance record
                 </div>
                 {!attestation && (
                   <button
@@ -958,20 +974,20 @@ export default function CommitmentTicketPage() {
                     onClick={handleAnchorAttestation}
                     className="rounded-xl bg-white/80 px-3 py-1.5 font-semibold text-[#0F766E] shadow-sm"
                   >
-                    {busy === 'attestation' ? 'Anchoring...' : 'Anchor CKB Tip Proof'}
+                    {busy === 'attestation' ? 'Saving...' : 'Save record'}
                   </button>
                 )}
               </div>
               {attestation ? (
                 <div className="mt-2 space-y-1 font-mono text-[11px] opacity-90">
                   <div>
-                    Tip Block: {attestation.tip_block_number ?? 'queued'} ({shortHash(attestation.tip_block_hash)})
+                    Tip Block: {attestation.tip_block_number ?? 'unavailable'} ({shortHash(attestation.tip_block_hash)})
                   </div>
                   <div>Digest: {shortHash(attestation.attestation_digest, 12, 10)}</div>
                 </div>
               ) : (
                 <p className="mt-1 opacity-90">
-                  Anchor a verifiable attendance digest referencing the current Nervos Pudge testnet tip block.
+                  Save a digest with a CKB testnet block reference when available. No transaction is published.
                 </p>
               )}
             </div>
@@ -1056,7 +1072,7 @@ export default function CommitmentTicketPage() {
                 <div className="font-semibold">State Transitions ({auditLog.length})</div>
                 {auditLog.map((entry) => (
                   <div
-                    key={entry.id}
+                    key={entry.occurred_at + entry.action}
                     style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 font-mono text-[11px]"
                   >
