@@ -334,7 +334,8 @@ export async function getOrganisationPayoutSummary(pool: DbPool, orgId: string) 
 
   return {
     ...balance,
-    primaryAsset: forfeitedRes.rows.find((r) => r.state === 'FORFEITED')?.asset ?? 'CKB',
+    mixedAssets: new Set([...forfeitedRes.rows, ...payoutsRes.rows].map(row=>row.asset)).size > 1,
+    primaryAsset: forfeitedRes.rows[0]?.asset ?? payoutsRes.rows[0]?.asset ?? 'CKB',
     forfeitedUnpaidIds: forfeitedRes.rows.filter((r) => r.state === 'FORFEITED').map((r) => r.id),
     payouts: payoutsRes.rows,
   };
@@ -361,6 +362,7 @@ export async function executeOrganiserPayout(params: {
   }
 
   const summary = await getOrganisationPayoutSummary(params.pool, params.orgId);
+  if (summary.mixedAssets) throw new Error('Separate balances by asset before paying out.');
   const payoutAsset = summary.primaryAsset ?? 'CKB';
   const udtScript = getUdtScriptForAsset(payoutAsset);
   const available = BigInt(summary.availableBalanceRaw);

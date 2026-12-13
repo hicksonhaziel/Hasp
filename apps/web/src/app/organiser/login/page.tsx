@@ -2,72 +2,64 @@
 
 import { useEffect, useState } from 'react';
 import { HaspWordmark } from '@/components/HaspWordmark';
-import { TicketArt } from '@/components/TicketArt';
+import { HostArt } from '@/components/HostArt';
 import { apiFetch, clearSessionToken } from '@/lib/api';
 
-export default function SignIn() {
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [demo,setDemo] = useState(false);
+export default function SignIn(){
+  const [email,setEmail]=useState('');
+  const [name,setName]=useState('');
+  const [code,setCode]=useState('');
+  const [create,setCreate]=useState(false);
+  const [sent,setSent]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [config,setConfig]=useState<{localDemo:boolean;emailConfigured:boolean}>();
   useEffect(()=>{
-    if(new URLSearchParams(location.search).get('returnTo')!=='me'){
-      apiFetch<{localDemo:boolean}>('/api/auth/session').then(res=>setDemo(res.localDemo)).catch(()=>{});
-    }
+    const params=new URLSearchParams(location.search);
+    setCreate(params.get('create')==='1');
+    apiFetch<{localDemo:boolean;emailConfigured:boolean}>('/api/auth/session')
+      .then(data=>setConfig({...data,localDemo:data.localDemo && params.get('returnTo')!=='me'}))
+      .catch(()=>setError('Couldn’t reach Hasp. Refresh to try again.'));
   },[]);
-  async function openDemo(){
-    setBusy(true);
+  async function enter(demo=false){
+    setBusy(true);setError('');
     try {
-      await apiFetch('/api/auth/sandbox-login',{method:'POST',body:'{}'});
-      window.location.assign('/organiser');
-    } catch { setError('Couldn’t open the demo. Try again.');setBusy(false); }
-  }
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await apiFetch(sent ? '/api/auth/code/verify' : '/api/auth/code', {
-        method: 'POST', body: JSON.stringify({ email: email.trim(), code }),
-      });
-      if (!sent) return setSent(true);
+      if(demo) await apiFetch('/api/auth/sandbox-login',{method:'POST',body:'{}'});
+      else {
+        await apiFetch(sent?'/api/auth/code/verify':'/api/auth/code',{
+          method:'POST',body:JSON.stringify({email:email.trim(),code,...(create && {displayName:name.trim()})}),
+        });
+        if(!sent){setSent(true);return}
+      }
       clearSessionToken();
-      const destination = new URLSearchParams(location.search).get('returnTo');
-      window.location.assign(destination === 'me' ? '/me' : '/organiser');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Try again.');
-    } finally {
-      setBusy(false);
-    }
+      const to=new URLSearchParams(location.search).get('returnTo');
+      location.assign(to==='me'?'/me':to==='new'?'/organiser/new':'/organiser');
+    } catch(err){setError(err instanceof Error?err.message:'Try again.');setBusy(false)}
+    finally{if(!sent&&!demo)setBusy(false)}
   }
-  return (
-    <main className="pass-page max-w-lg">
-      <HaspWordmark/>
-      <form className="pass-action space-y-5" onSubmit={submit}>
-        <div className="rounded-3xl bg-[#D4EAFF] py-4"><div className="max-w-52 mx-auto"><TicketArt mood={sent?'waiting':'invite'}/></div></div>
-        <h1 className="pass-title">{sent ? 'Check your inbox' : 'Sign in to Hasp'}</h1>
-        {demo && !sent && <>
-          <button type="button" className="pass-primary" disabled={busy} onClick={openDemo}>Open as demo host</button>
-          <p className="pass-muted text-center">Or use your email</p>
+  return <main className="host host-login">
+    <HaspWordmark/>
+    <div className="host-split">
+      <aside className="host-cover"><HostArt/><h2>Bring people<br/>together.</h2></aside>
+      <form className="host-stack" onSubmit={e=>{e.preventDefault();void enter()}}>
+        <h1>{sent?'Check your inbox':create?'Create your account':'Welcome back'}</h1>
+        {!sent && <div className="host-tabs">
+          {['Sign in','Create account'].map((v,i)=><button key={v} type="button" aria-pressed={create===!!i} disabled={busy} onClick={()=>{setCreate(!!i);setError('')}}>{v}</button>)}
+        </div>}
+        {sent?<label>Enter the six digits sent to {email}. Your code lasts ten minutes.
+          <input autoFocus required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value)}/>
+        </label>:<>
+          {create&&<label>Your name<input required autoComplete="name" maxLength={80} pattern=".*\S.*" value={name} onChange={e=>setName(e.target.value)}/></label>}
+          <label>Email address<input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <p className="hint">{create?'Verify your email to host events and manage your tickets. Existing accounts keep their details.':'We’ll email a code. Verifying a new address creates an account.'}</p>
         </>}
-        {sent ? <label className="block">Enter the six digits sent to {email}. The code lasts ten minutes.
-          <input required autoFocus autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-            className="mt-3 w-full rounded-xl border p-3 text-center font-mono text-xl tracking-widest"
-            value={code} onChange={event => setCode(event.target.value)} />
-        </label> : <label className="block">Email address
-          <input required type="email" autoComplete="email" className="mt-2 w-full rounded-xl border p-3"
-            value={email} onChange={event => setEmail(event.target.value)} />
-        </label>}
-        {error && <p role="alert">{error}</p>}
-        <button className={demo&&!sent?"pass-secondary":"pass-primary"} disabled={busy}>
-          {busy ? 'Please wait…' : sent ? 'Sign in' : 'Email me a code'}
-        </button>
-        {sent && <button type="button" className="p-3 underline" onClick={() => { setSent(false); setCode(''); setError(''); }}>
-          Change email or request another code
-        </button>}
+        {error&&<p className="pass-error" role="alert">{error}</p>}
+        {config && !config.emailConfigured?<p className="host-note">Email delivery is off on this server. Account verification needs a connected inbox.</p>:
+          <button className="ink" disabled={busy||!config}>{busy?'One moment…':sent?create?'Verify and continue':'Sign in':'Email me a code'}</button>}
+        {sent&&<button type="button" className="pass-link" disabled={busy} onClick={()=>{setSent(false);setCode('');setError('')}}>Change email or resend</button>}
+        {config?.localDemo&&!sent&&<><button className={config.emailConfigured?'line':'ink'} type="button" disabled={busy} onClick={()=>enter(true)}>Open as demo host</button>
+          <p className="hint">Shared local workspace · Real Fiber testnet activity. Use sample guest details only.</p></>}
       </form>
-    </main>
-  );
+    </div>
+  </main>
 }

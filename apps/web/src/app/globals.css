@@ -1,3 +1,4 @@
+@import './host.css';
 @import './pass.css';
 @tailwind base;
 @tailwind components;
