@@ -1,3 +1,4 @@
+import { permits } from './organisation-access.js';
 import { imageLimit, picture, storeArtwork } from './artwork.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -195,7 +196,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
     return true;
   }
 
-  async function requireFinancialOrganiserAccess(
+  async function requireAccount(
     req: FastifyRequest,
     reply: FastifyReply,
   ): Promise<{ actorId: string; userId: string } | null> {
@@ -217,10 +218,6 @@ export async function buildServer(deps: ServerDeps): Promise<{
       });
       if (!user) {
         void reply.status(401).send({ error: 'Invalid or expired organiser session' });
-        return null;
-      }
-      if (user.role === 'checkin_staff') {
-        void reply.status(403).send({ error: 'Role checkin_staff lacks financial privileges' });
         return null;
       }
       return { actorId: user.email, userId: user.id };
@@ -292,7 +289,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
       : orgRoute ? params.id : event?.organisation_id;
     if (!org || !user) return reply.code(403).send({ error: 'Select your organisation' });
     const member = (await deps.pool.query('SELECT role FROM memberships WHERE user_id=$1 AND organisation_id=$2', [user.id,org])).rows[0];
-    if (!member || (!door && !['owner','admin'].includes(member.role))) return reply.code(403).send({ error: 'Access denied' });
+    const assignRoles = path === '/api/organisations/:id/members' && req.method === 'POST';
+    if (!permits(member?.role, assignRoles ? 'assignRoles' : door ? 'door' : 'manage')) return reply.code(403).send({ error: 'Access denied' });
     if (payout && payoutBody?.eventId && !(await deps.pool.query('SELECT id FROM events WHERE id=$1 AND organisation_id=$2',[payoutBody.eventId,org])).rowCount) {
       return reply.code(403).send({ error: 'Select an event in your organisation' });
     }
@@ -479,7 +477,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/events', imageLimit, async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
 
     const parsed = CreateEventSchema.safeParse(req.body);
@@ -930,7 +928,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/events/:slug/staff-links', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { slug } = req.params as { slug: string };
     const evRes = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [
@@ -947,7 +945,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/events/:slug/reminders', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { slug } = req.params as { slug: string };
     const evRes = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [
@@ -1005,7 +1003,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/events/:slug/settle-noshows', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { slug } = req.params as { slug: string };
     const evRes = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [
@@ -1021,7 +1019,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/events/:slug/cancel', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { slug } = req.params as { slug: string };
     const evRes = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [
@@ -1199,7 +1197,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/commitments/:id/forgive', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { id } = req.params as { id: string };
     const parsed = ForgiveSchema.safeParse(req.body ?? {});
@@ -1216,7 +1214,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/commitments/:id/forfeit', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { id } = req.params as { id: string };
     const parsed = ForfeitSchema.safeParse(req.body ?? {});
@@ -1234,28 +1232,13 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
   // --- P2-09: Organiser Balance & Real Fiber Payouts ---
   app.get('/api/organiser/payouts', async (req) => {
-    const { orgId } = req.query as { orgId?: string };
-    let resolvedOrgId = orgId;
-    if (!resolvedOrgId) {
-      const org = await deps.pool.query<{ id: string }>(
-        'SELECT id FROM organisations ORDER BY created_at ASC LIMIT 1',
-      );
-      resolvedOrgId = org.rows[0]?.id;
-    }
-    if (!resolvedOrgId) {
-      return {
-        settledTotalRaw: '0',
-        paidOutTotalRaw: '0',
-        availableBalanceRaw: '0',
-        forfeitedUnpaidIds: [],
-        payouts: [],
-      };
-    }
-    return getOrganisationPayoutSummary(deps.pool, resolvedOrgId);
+    // The membership hook requires and checks this exact organisation.
+    const { orgId } = req.query as { orgId: string };
+    return getOrganisationPayoutSummary(deps.pool, orgId);
   });
 
   app.post('/api/organiser/payouts', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const parsed = PayoutSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.status(400).send({ error: parsed.error.flatten() });
@@ -1334,7 +1317,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/admin/kill-switch', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const parsed = KillSwitchSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.status(400).send({ error: parsed.error.flatten() });
@@ -1376,7 +1359,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
   // --- Phase 3 Differentiators & Stretch Routes ---
   app.post('/api/events/:slug/online-code', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { slug } = req.params as { slug: string };
     const requestedCode = (req.body as { code?: string } | undefined)?.code?.trim().toUpperCase();
@@ -1403,7 +1386,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/events/:slug/policy-payout', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { slug } = req.params as { slug: string };
     const ev = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [slug]);
@@ -1425,7 +1408,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/commitments/:id/apply-credit', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { id } = req.params as { id: string };
     const { billTotalCkb } = (req.body ?? {}) as { billTotalCkb?: string };
@@ -1451,7 +1434,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/events/:slug/clone', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { slug } = req.params as { slug: string };
     const body = (req.body ?? {}) as { shiftDays?: number; title?: string; asTemplate?: boolean };
@@ -1480,7 +1463,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/events/:slug/digest', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { slug } = req.params as { slug: string };
     const ev = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [slug]);
@@ -1498,14 +1481,14 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.get('/api/organisations', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const res = await deps.pool.query("SELECT o.*, m.role FROM organisations o JOIN memberships m ON m.organisation_id=o.id WHERE m.user_id=$1 AND m.role IN ('owner','admin') ORDER BY o.created_at ASC", [access.userId]);
     return { organisations: res.rows };
   });
 
   app.patch('/api/organisations/:id/branding', imageLimit, async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as {
@@ -1550,40 +1533,61 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/organisations/:id/members', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const { id } = req.params as { id: string };
-    const body = req.body as { email?: string; displayName?: string; role?: 'owner' | 'admin' | 'checkin_staff' };
-    if (!body?.email) return reply.status(400).send({ error: 'email is required' });
-    const email = body.email.trim().toLowerCase();
-    const role = body.role ?? 'checkin_staff';
-    let userRes = await deps.pool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
-    let userId = userRes.rows[0]?.id;
-    if (!userId) {
-      userId = randomUUID();
-      await deps.pool.query('INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)', [
-        userId,
-        email,
-        body.displayName ?? email.split('@')[0],
-      ]);
+    const parsed = z.object({
+      email: z.string().trim().email().max(254),
+      displayName: z.string().trim().min(1).max(80).optional(),
+      role: z.enum(['owner', 'admin', 'checkin_staff']).default('checkin_staff'),
+    }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Choose a valid email and team role.' });
+    const { role, displayName } = parsed.data;
+    const email = parsed.data.email.toLowerCase();
+    if (email === access.actorId.toLowerCase()) {
+      return reply.code(400).send({ error: 'Another owner must change your role.' });
     }
-    await deps.pool.query(
-      `INSERT INTO memberships (id, organisation_id, user_id, role)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (organisation_id, user_id) DO UPDATE SET role = $4`,
-      [randomUUID(), id, userId, role],
-    );
+
+    const client = await deps.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Serialise role changes so two owners cannot demote each other concurrently.
+      await client.query('SELECT id FROM organisations WHERE id=$1 FOR UPDATE', [id]);
+      const actor = await client.query(
+        'SELECT role FROM memberships WHERE organisation_id=$1 AND user_id=$2', [id, access.userId],
+      );
+      if (!permits(actor.rows[0]?.role, 'assignRoles')) {
+        await client.query('ROLLBACK');
+        return reply.code(403).send({ error: 'Only owners can change team access.' });
+      }
+      await client.query(
+        'INSERT INTO users (id, email, display_name) VALUES ($1,$2,$3) ON CONFLICT (email) DO NOTHING',
+        [randomUUID(), email, displayName ?? email.split('@')[0]],
+      );
+      await client.query(
+        `INSERT INTO memberships (id, organisation_id, user_id, role)
+         SELECT $1, $2, id, $4 FROM users WHERE email=$3
+         ON CONFLICT (organisation_id, user_id) DO UPDATE SET role=EXCLUDED.role`,
+        [randomUUID(), id, email, role],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
     return { saved: true, email, role };
   });
 
   app.get('/api/attendees/dashboard', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     return getAttendeeDashboard(deps.pool, access.actorId);
   });
 
   app.put('/api/attendees/preferences', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const body = req.body as {
       identifier?: string;
@@ -1639,7 +1643,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   app.get('/api/admin/flags', async () => ({ flags: await listFeatureFlags(deps.pool) }));
 
   app.post('/api/admin/flags', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const body = req.body as { key?: string; enabled?: boolean; description?: string };
     if (!body?.key || typeof body.enabled !== 'boolean') {
@@ -1654,7 +1658,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.post('/api/admin/alerts', async (req, reply) => {
-    const access = await requireFinancialOrganiserAccess(req, reply);
+    const access = await requireAccount(req, reply);
     if (!access) return;
     const body = (req.body ?? {}) as { severity?: 'INFO' | 'WARN' | 'CRITICAL'; source?: string; message?: string };
     return recordAndDispatchOpsAlert({

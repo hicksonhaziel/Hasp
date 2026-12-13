@@ -98,6 +98,53 @@ for(const org of organisations){
  assert.equal(members[0].email,email);
 }
 console.log('Publish retry, organisation reuse and two independent host rosters passed.');
+// Separate verified accounts exercise the same organisation in different roles.
+const team = org => 'organisations/'+org.organisation_id+'/members';
+const assign = (org,email,role) => call(team(org),{email,role});
+async function signIn(email) {
+  code=undefined;
+  await call('auth/code',{email});
+  assert.ok(code);
+  const result=await app.inject({method:'POST',url:'/api/auth/code/verify',payload:{email,code}});
+  assert.equal(result.statusCode,200);
+  const headers={cookie:result.headers['set-cookie'].split(';')[0]};
+  return async (path,payload,method=payload?'POST':'GET')=>{
+    const response=await app.inject({method,url:'/api/'+path,headers,payload});
+    assert.equal(response.statusCode,200,path);
+    return response.json();
+  };
+}
+const helperEmail='door-'+crypto.randomUUID()+'@example.invalid';
+const managerEmail='manager-'+crypto.randomUUID()+'@example.invalid';
+const guestEmail='guest-'+crypto.randomUUID()+'@example.invalid';
+await assign(event,helperEmail,'checkin_staff');
+await assign(other.event,managerEmail,'admin');
+const helper=await signIn(helperEmail);
+const manager=await signIn(managerEmail);
+const guest=await signIn(guestEmail);
+const roles=async account=>(await account('organisations')).organisations.map(o=>[o.id,o.role]);
+assert.deepEqual(await roles(helper),[]);
+assert.deepEqual(await roles(manager),[[other.event.organisation_id,'admin']]);
+assert.deepEqual(await roles(guest),[]);
+await helper('events/'+event.slug+'/venue-qr');
+await helper('attendees/dashboard');
+await manager(team(other.event));
+await manager('organiser/payouts?orgId='+other.event.organisation_id);
+await assign(other.event,helperEmail,'admin');
+await assign(other.event,helperEmail,'admin');
+assert.deepEqual(await roles(helper),[[other.event.organisation_id,'admin']]);
+const roster=(await helper(team(other.event))).members;
+assert.equal(roster.filter(m=>m.email===helperEmail).length,1);
+await helper('events/'+other.event.slug+'/staff-links',{label:'North entrance'});
+await helper('events/'+event.slug+'/venue-qr');
+await assign(other.event,helperEmail,'checkin_staff');
+assert.deepEqual(await roles(helper),[]);
+await helper('events/'+other.event.slug+'/venue-qr');
+await assign(other.event,managerEmail,'owner');
+await manager(team(other.event),{email:guestEmail,role:'admin'});
+assert.deepEqual(await roles(guest),[[other.event.organisation_id,'admin']]);
+assert.deepEqual((await call(team(event))).members.map(m=>m.email).sort(),[email,helperEmail].sort());
+console.log('Separate accounts, independent rosters, door access, role changes and repeated saves passed.');
 const {commitment}=await call('events/'+event.slug+'/rsvp',{name:'Local guest',email});
 const ticket=await call('commitments/'+commitment.id);
 assert.equal(ticket.commitment.localDemo,false);

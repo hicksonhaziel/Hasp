@@ -20,10 +20,11 @@ const access = {
   guestOrDoorByMethod: ['POST /api/commitments/{id}/checkin'],
   doorPass: ['GET /api/staff/resolve'],
   doorOrManager: ['GET /api/events/{slug}/venue-qr','POST /api/events/{slug}/checkin-batch'],
+  organisationOwner: ['POST /api/organisations/{id}/members'],
   organisationManager: [
     'PATCH /api/events/{slug}/flyer',
     'GET /api/organiser/payouts','POST /api/organiser/payouts','PATCH /api/organisations/{id}/branding',
-    'GET /api/organisations/{id}/members','POST /api/organisations/{id}/members',
+    'GET /api/organisations/{id}/members',
     ...['forgive','forfeit','apply-credit'].map(action=>'POST /api/commitments/{id}/'+action),
     ...['attendees','analytics','export.csv'].map(action=>'GET /api/events/{slug}/'+action),
     ...['staff-links','reminders','settle-noshows','cancel','online-code','policy-payout','clone','digest']
