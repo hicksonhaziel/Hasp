@@ -1,5 +1,7 @@
 'use client';
 
+import {artworkUrl} from '@/lib/artwork';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {ArrowRight,Plus,SignOut,QrCode,FileText,DownloadSimple,CalendarPlus,ArrowUpRight,UsersThree,Wallet,CalendarBlank} from '@phosphor-icons/react';
@@ -15,6 +17,7 @@ import {
 import {ProfileEditor} from '@/components/ProfileEditor';
 import {ImagePicker} from '@/components/ImagePicker';
 interface EventItem {
+  cover_image_url:string|null;
   id: string;
   slug: string;
   title: string;
@@ -234,6 +237,7 @@ export default function OrganiserDashboardPage() {
         <ArrowUpRight size={24} weight="duotone"/>
       </Link>
       <details><summary>Event tools</summary><div className="host-row">
+        <Link className="line" href={link+'?edit=flyer'}>{e.cover_image_url?'Edit flyer':'Add flyer'}</Link>
         <Link className="line" href={link+'/qr'}><QrCode weight="duotone"/>Venue screen</Link>
         <Link className="line" href={link+'/report'}><FileText weight="duotone"/>Report</Link>
         <a className="line" href={API_BASE+'/api/events/'+e.slug+'/export.csv'}><DownloadSimple weight="duotone"/>Guest list</a>
@@ -270,7 +274,7 @@ export default function OrganiserDashboardPage() {
               {first&&<Link className="bare" href={'/events/'+first.slug}>Guest view <ArrowUpRight weight="duotone"/></Link>}
             </div>
           </div>
-          <HostArt/>
+          {first&&artworkUrl(first.cover_image_url)?<img className="desk-flyer" alt={first.title+" flyer"} src={artworkUrl(first.cover_image_url)}/>:<HostArt/>}
           {first&&<div className="desk-stub">
             <b>{first.registered_count}<small> / {first.capacity}</small></b> seats reserved
             <progress max={first.capacity} value={Number(first.registered_count)} aria-label="Reserved seats"/>

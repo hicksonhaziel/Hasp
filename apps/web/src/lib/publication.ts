@@ -5,7 +5,7 @@ export function localInput(date:Date){
 export function freshDraft(now=Date.now()){
   const start=Math.ceil((now+24*3600000)/1800000)*1800000;
   return {
-    title:'', description:'', organisationId:'', organisationName:'', locationOrUrl:'', eventType:'workshop',
+    flyer:null as string|null,title:'', description:'', organisationId:'', organisationName:'', locationOrUrl:'', eventType:'workshop',
     start:localInput(new Date(start)),end:localInput(new Date(start+7200000)),capacity:'30',demo:false,
     mode:'lock_at_rsvp',asset:'HUSD',depositCkb:'2',lockWindowHours:'48',cancelCutoffHours:'2',
     graceMinutes:'30',forfeitPolicy:'organiser',organiserPct:'50',kickbackPct:'30',donationPct:'20',
@@ -29,7 +29,7 @@ export function publicationBody(d:Draft,requestId:string){
   const free=d.mode==='baseline_off';
   const split=!free&&d.forfeitPolicy==='split';
   return {
-    requestId,title:d.title.trim(),description:d.description.trim(),organisationName:d.organisationName.trim(),
+    requestId,flyer:d.flyer??undefined,title:d.title.trim(),description:d.description.trim(),organisationName:d.organisationName.trim(),
     organisationId:d.organisationId||undefined,locationOrUrl:d.locationOrUrl.trim(),demo:d.demo,eventType:d.eventType,
     timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',startsAtIso:new Date(d.start).toISOString(),
     endsAtIso:new Date(d.end).toISOString(),capacity:Number(d.capacity),mode:d.mode,asset:d.asset,

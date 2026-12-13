@@ -8,9 +8,10 @@ import {apiFetch,API_BASE,formatAssetAmount,formatDateRange} from '@/lib/api';
 import {guestStatus,type Guest} from '@/lib/guest';
 import {remainingScans} from '@/lib/door';
 import {RoomBoard,type RoomCounts} from '@/components/RoomBoard';
+import {FlyerEditor} from '@/components/FlyerEditor';
 import {QrScanner} from '@/components/QrScanner';
 
-type EventInfo={title:string;organisation_id:string;status:string;asset:string;capacity:number;mode:string;
+type EventInfo={cover_image_url:string|null;title:string;organisation_id:string;status:string;asset:string;capacity:number;mode:string;
   starts_at:string;ends_at:string;is_demo:boolean;location_or_url:string;deposit_amount_shannons:string;
   grace_minutes:number;forfeit_policy:string;credit_toward_bill:boolean;experiment_enabled:boolean};
 type Group={total:number;showedCount:number};
@@ -159,6 +160,7 @@ function Room({slug}:{slug:string}){
         <h1>{e.title}</h1><p className="hint">{formatDateRange(e.starts_at,e.ends_at)} · {e.location_or_url}</p>
       </div>
       <div className="host-row">
+        <FlyerEditor path={path} existing={e.cover_image_url} onSave={refresh}/>
         <button className="line" onClick={async()=>{try{await navigator.clipboard.writeText(link);setCopied(true);setTimeout(()=>setCopied(false),2000)}catch{setError('Copy the guest link from Guest view.')}}}>
           {copied?<Check weight="duotone"/>:<Copy weight="duotone"/>}{copied?'Copied':'Copy invite'}</button>
         {!closed&&<Link href={url+'/qr'} className="ink"><QrCode weight="duotone"/>Venue screen</Link>}

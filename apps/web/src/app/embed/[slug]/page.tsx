@@ -1,5 +1,7 @@
 'use client';
 
+import {artworkUrl} from '@/lib/artwork';
+
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { ArrowRight } from '@phosphor-icons/react';
@@ -10,6 +12,7 @@ import { HaspWordmark } from '@/components/HaspWordmark';
 interface EmbedEventDetail {
   event: {
     slug: string;
+    cover_image_url:string|null;
     is_demo:boolean;
     mode:string;
     title: string;
@@ -63,7 +66,7 @@ export default function EmbedWidgetPage() {
     </div>
     <article className="pass-print">
       <div className="p-5">
-        <div className="float-right w-24 ml-2"><TicketArt mood={closed?'closed':'invite'}/></div>
+        <div className="float-right w-24 ml-2">{artworkUrl(event.cover_image_url)?<img className="max-h-32 mx-auto" src={artworkUrl(event.cover_image_url)} alt="Event flyer"/>:<TicketArt mood={closed?'closed':'invite'}/>}</div>
         <p className="text-sm break-words">{event.organisation_name}</p>
         <h1 className="font-display text-3xl tracking-tight leading-tight break-words mt-2">{event.title}</h1>
         <p className="clear-both font-mono text-xs pt-4">{formatDateRange(event.starts_at,event.ends_at)}</p>

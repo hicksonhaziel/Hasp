@@ -1,5 +1,7 @@
 'use client';
 
+import {artworkUrl} from '@/lib/artwork';
+
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -10,6 +12,7 @@ import { HaspAvatar } from '@/components/HaspAvatar';
 import { FadeInView } from '@/components/MotionPrimitives';
 
 interface EventRow {
+  cover_image_url:string|null;
   id: string;
   slug: string;
   title: string;
@@ -202,7 +205,7 @@ export default function HomePage() {
             [...filteredEvents].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)).map(ev=>{
               const remaining=Math.max(0,ev.capacity-Number(ev.registered_count));
               return <Link key={ev.id} href={'/events/'+ev.slug} className="listing">
-                <div className="listing-art"><TicketArt mood={remaining?'invite':'waiting'}/></div>
+                <div className="listing-art">{artworkUrl(ev.cover_image_url)?<img loading="lazy" src={artworkUrl(ev.cover_image_url)} alt=""/>:<TicketArt mood={remaining?'invite':'waiting'}/>}</div>
                 <div>
                   <p className="font-mono text-xs">{formatDateRange(ev.starts_at)}{ev.is_demo?' · Demo':''}</p>
                   <h3>{ev.title}</h3>

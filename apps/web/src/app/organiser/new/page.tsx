@@ -1,10 +1,13 @@
 'use client';
 
+import {artworkUrl} from '@/lib/artwork';
+
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Check,Ticket} from '@phosphor-icons/react';
 import {apiFetch,formatDateRange} from '@/lib/api';
 import {freshDraft,publicationIssue,publicationBody,type Draft} from '@/lib/publication';
+import {ImagePicker} from '@/components/ImagePicker';
 import {TicketArt} from '@/components/TicketArt';
 
 type Team={id:string;name:string};
@@ -25,6 +28,7 @@ export default function CreateEvent(){
   const [step,setStep]=useState(0);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [processing,setProcessing]=useState(false);
   const [saved,setSaved]=useState(false);
   const key=useRef('');
   const request=useRef('');
@@ -63,7 +67,7 @@ export default function CreateEvent(){
   const start=Date.parse(d.start);
   const cutoff=start-Number(d.cancelCutoffHours)*3600000;
   const back='/organiser'+(d.organisationId?'?org='+d.organisationId:'');
-  function change(patch:Partial<Draft>){setDraft({...d,...patch});setError('')}
+  function change(patch:Partial<Draft>){setDraft(current=>({...current??d,...patch}));setError('')}
   function go(i:number){
     setStep(i);setError('');window.scrollTo({top:0,behavior:'instant'});
     requestAnimationFrame(()=>document.getElementById('step-heading')?.focus({preventScroll:true}));
@@ -76,7 +80,7 @@ export default function CreateEvent(){
   }
   async function submit(e:React.FormEvent){
     e.preventDefault();
-    if(sending.current)return;
+    if(sending.current||processing)return;
     const issue=publicationIssue(d,step);
     if(issue){setError(issue);return}
     if(step<2){go(step+1);return}
@@ -100,6 +104,8 @@ export default function CreateEvent(){
         <fieldset disabled={busy} key={step} className="host-stack host-enter mt-7 min-w-0">
           <h1 id="step-heading" tabIndex={-1}>{['Plan your event','How seats work','Ready to publish?'][step]}</h1>
           {step===0?<><label>Event name<input autoComplete="off" required maxLength={160} placeholder="e.g. Lagos Sketch Club" {...field('title')}/></label>
+            <ImagePicker kind="flyer" value={d.flyer} onChange={flyer=>change({flyer})} onBusy={setProcessing}/>
+            <p className="hint">Optional · Your full flyer appears on the public invitation. Leave it empty to use the Hasp illustration.</p>
             {!!teams.length&&<label>Host<select value={d.organisationId} onChange={e=>change({organisationId:e.target.value,organisationName:teams.find(t=>t.id===e.target.value)?.name||''})}>
               {teams.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}<option value="">New organisation</option>
             </select></label>}
@@ -165,7 +171,7 @@ export default function CreateEvent(){
         {error&&<p className="pass-error" role="alert">{error}</p>}
         <footer className="editor-actions">
           {step>0&&<button type="button" disabled={busy} className="line" onClick={()=>go(step-1)}>Back</button>}
-          <button className="ink" disabled={busy}>{busy?'Publishing…':step===2?'Publish event':step===1?'Review event':'Continue'}<ArrowRight weight="duotone"/></button>
+          <button className="ink" disabled={busy||processing}>{busy?'Publishing…':step===2?'Publish event':step===1?'Review event':'Continue'}<ArrowRight weight="duotone"/></button>
         </footer>
       </form>
       <aside className="editor-preview">
@@ -173,7 +179,7 @@ export default function CreateEvent(){
         <article className="pass-print">
           <div className="preview-body">
             <div className="pass-meta"><span>{d.eventType}</span>{d.demo?'Demo':'Testnet'}</div>
-            <TicketArt mood={step===2?'celebrate':'invite'}/>
+            {d.flyer?<img className="event-flyer" src={artworkUrl(d.flyer)} alt="Invitation preview"/>:<TicketArt mood={step===2?'celebrate':'invite'}/>}
             <h2>{d.title.trim()||'Your event name'}</h2>
             <p>{label(start)}</p>
             <p>{d.locationOrUrl.trim()||'Your venue'}</p>

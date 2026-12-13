@@ -1,5 +1,7 @@
 'use client';
 
+import {artworkUrl} from '@/lib/artwork';
+
 import { ArrowLeft, CalendarBlank, MapPin, ArrowUpRight, Check, ShareNetwork } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useState, type ComponentProps, type ReactNode } from 'react';
@@ -10,8 +12,8 @@ export function dateLabel(iso: string) {
   return new Date(iso).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 }
 
-export function PassLayout({ children, title, slug, host, start, end, location, mood, guest, caption, demo }:{
-  title:string; slug:string; start:string; end:string; host?:string; guest?:string;
+export function PassLayout({ children, title, slug, host, flyer, logo, start, end, location, mood, guest, caption, demo }:{
+  flyer?:string|null;logo?:string|null;title:string; slug:string; start:string; end:string; host?:string; guest?:string;
   caption:string; location:string; mood:ComponentProps<typeof TicketArt>['mood']; children:ReactNode; demo?:boolean;
 }) {
   const [shared, setShared] = useState('');
@@ -34,15 +36,21 @@ export function PassLayout({ children, title, slug, host, start, end, location, 
     {shared === 'Copy link' && <input aria-label="Event link" readOnly value={locationUrl(slug)} onFocus={e => e.target.select()} />}
     <div className="pass-spread">
       <article className="pass-print" data-mood={mood}>
-        <div className="pass-poster">
+        <div className="pass-poster" data-flyer={!!artworkUrl(flyer)}>
           <div className="pass-meta"><span>{caption}</span><span>{demo ? 'Demo' : 'Testnet'}</span></div>
-          <TicketArt mood={mood}/>
+          {artworkUrl(flyer)?<a className="flyer-open" href={artworkUrl(flyer)} target="_blank" rel="noreferrer" aria-label="View full flyer">
+            <img className="event-flyer" alt={title+' flyer'} src={artworkUrl(flyer)}/>
+            <ArrowUpRight weight="duotone"/>
+          </a>:<TicketArt mood={mood}/>}
           <h1>{title}</h1>
           <p className="pass-when">{date.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · {time(start)}</p>
         </div>
         <div className="pass-perf" />
         <div className="pass-signature">
-          <div><span>{guest ? 'Reserved for' : 'Hosted by'}</span><strong>{guest || host}</strong></div>
+          <div className="host-row">
+            {!guest&&artworkUrl(logo)&&<img src={artworkUrl(logo)} className="brand-logo" alt="Host logo"/>}
+            <div className="min-w-0 flex-1"><span>{guest ? 'Reserved for' : 'Hosted by'}</span><strong>{guest || host}</strong></div>
+          </div>
           <div className="pass-date">{date.toLocaleDateString('en',{month:'short'})} {date.getDate()}</div>
         </div>
       </article>

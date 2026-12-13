@@ -34,3 +34,13 @@ Use a separate local schema, a demo event, the configured testnet nodes and deli
 - In local Chrome, the demo host created a workshop in an existing organisation. Another tab reserved a seat with a nickname and confirmed a HUSD hold on the testnet payer. The room showed a held seat. The host verified the demo arrival manually with a reason. The guest receipt showed release and the room counted the arrival.
 - Browser widths checked were 320, 360, 390, 768 and 1280 CSS pixels for account creation, dashboard, all editor steps, the room tabs, print report and venue screen. Verified staff link generation, QR copy and hidden print controls. No physical device or independent payer was involved.
 - Keep separate acceptance checks for physical camera permission, real wallet payment and balance observation, delivery to an external inbox, and membership behaviour across different organisations. Do not present a same-owner, two-organisation run as a full permissions matrix.
+
+### ORG-05 and ATT-04 · 13 December
+
+Apply migration 007 before serving profile or artwork requests. The local account rehearsal in `tests/e2e/host-account.mjs` passed with loopback email, including personal photo changes, a public organisation logo, flyer replacement, duplication and removal. External delivery remains unverified.
+
+- In Chrome, open Edit profile on the organiser dashboard and My tickets. Save a photo and name, reload and remove the photo. Demo profiles stay in this browser. Signed-in accounts share their personal profile across both views. Use Team → Organisation profile for public branding.
+- In New event → Details, choose a JPG, PNG or WebP up to 10 MB. Reload the draft. In the live room, replace the flyer and open the public event and an issued ticket again. Remove the flyer and check that the default illustration returns.
+- The local demo rehearsal covered draft recovery, published flyer changes and an existing ticket. Public page widths checked were 320, 360, 390, 768 and 1280 CSS pixels. Physical camera testing remains open.
+
+Removing a public image clears its reference. Unreferenced artwork still occupies database storage. Account for shared references from duplicated events before purging unused images.

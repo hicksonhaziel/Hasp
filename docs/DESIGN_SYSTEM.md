@@ -12,3 +12,9 @@ Start with the light landing page. Use the existing HaspMarkA and geometric illu
 ## Host surfaces
 
 Use the same wordmark on the account screen, venue display and printed report. The host megaphone and running guest ticket are original geometric SVGs. Use solid paper colours, restrained entrance motion and text equivalents. Show the organisation selector next to host identity. Use a compact guest preview above the mobile editor and a larger side preview on desktop. Separate publishing from review. The door screen displays a rotating code without the guest list. Keep names out of printed reports unless the host selects them.
+
+### Event artwork and identity
+
+Keep the complete flyer visible inside the ticket illustration area, including the edges of portrait posters. Let guests open the full image. Keep the title, time and host readable as text independently of the artwork. Use the default Hasp illustration when there is no upload.
+
+Personal photos belong to Edit profile. Keep public logos in Team → Organisation profile so hosts choose their public identity explicitly.

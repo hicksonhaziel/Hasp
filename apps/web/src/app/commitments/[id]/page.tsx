@@ -89,7 +89,7 @@ function GuestTicket({id}:{id:string}) {
   const receipt = stage==='attended'||stage==='returned';
   const mood = stage==='ready'?'ready':stage==='attended'?'celebrate':stage==='confirm'?'invite':receipt||['closed','collected','expired'].includes(stage)?'closed':'waiting';
   const title = stage==='closed' && c.event_status==='cancelled' ? 'Event cancelled' : ticketHeadings[stage];
-  return <PassLayout guest={c.attendee_name} caption={receipt?'Receipt':stage==='ready'?'Admission':'Reservation'}
+  return <PassLayout flyer={c.cover_image_url} guest={c.attendee_name} caption={receipt?'Receipt':stage==='ready'?'Admission':'Reservation'}
     title={c.event_title} slug={c.event_slug} start={c.event_starts_at} end={c.event_ends_at} location={c.location_or_url} mood={mood} demo={c.demoPayment}>
     {offline && <div role="alert" className="pass-error">This ticket may be out of date. <button className="underline" onClick={()=>refresh()}>Refresh</button></div>}
     <AnimatePresence mode="wait" initial={false} onExitComplete={() => window.scrollTo({top:0,behavior:still?"instant":"smooth"})}>

@@ -18,6 +18,7 @@ interface EventDetail {
     title: string;
     description: string;
     organisation_name: string;
+    cover_image_url:string|null;organisation_logo:string|null;organisation_description:string|null;
     location_or_url: string;
     event_type: string;
     starts_at: string;
@@ -105,10 +106,10 @@ export default function EventRsvpPage() {
     } finally { setBusy(false); }
   }
 
-  return <PassLayout slug={slug} start={e.starts_at} end={e.ends_at} title={e.title} host={e.organisation_name}
+  return <PassLayout slug={slug} start={e.starts_at} end={e.ends_at} title={e.title} host={e.organisation_name} logo={e.organisation_logo} flyer={e.cover_image_url}
     caption={e.event_type.replaceAll('_',' ')} location={e.location_or_url} mood={closed?'closed':'invite'} demo={e.is_demo}>
     <h2>{closed ? e.status==='cancelled'?'Event cancelled':'This event is over' : left ? 'Save your seat' : 'Join the waitlist'}</h2>
-    {e.description && !localDemo && <p className="mb-4 whitespace-pre-line">{e.description}</p>}
+    {e.description && <p className="mb-4 whitespace-pre-line">{e.description}</p>}
     {!closed && <>
       <p>{!left ? 'We’ll offer you a spot if one opens up. No deposit is needed to join the queue.' :
         free ? 'Free entry. Bring your ticket to check in.' :
@@ -134,6 +135,7 @@ export default function EventRsvpPage() {
       </form>
     </>}
     {closed && <Link className="pass-link" href="/#events">Browse events</Link>}
+    {e.organisation_description&&<details className="mt-4"><summary>About {e.organisation_name}</summary><p className="whitespace-pre-line">{e.organisation_description}</p></details>}
     <details className="mt-4"><summary>Invite someone</summary>
       {share && <QRCodeSVG value={share} className="pass-qr" size={144}/>}
       <button className="pass-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(share);setCopied(true)}catch{setError('Copy the event address from your browser.')}}}>
