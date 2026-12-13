@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 import { writeFile } from 'node:fs/promises';
 
@@ -24,7 +25,12 @@ const { event } = await request('events', {
 });
 const base = 'events/' + event.slug;
 const rsvp = async name => (await request(base + '/rsvp', { name, email: name + '@example.com' })).commitment;
-const first = await rsvp('Amara');
+const reservation = { name: 'Amara', email: 'amara@example.com', requestId: randomUUID() };
+const [reservationA, reservationB] = await Promise.all([
+  request(base + '/rsvp', reservation), request(base + '/rsvp', reservation),
+]);
+const first = reservationA.commitment;
+assert.equal(first.id, reservationB.commitment.id);
 const second = await rsvp('David');
 assert.equal(second.state, 'WAITLISTED');
 const firstPath = 'commitments/' + first.id;

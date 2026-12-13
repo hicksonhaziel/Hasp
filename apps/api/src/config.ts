@@ -105,7 +105,7 @@ export function loadConfig(): ApiConfig {
     provenMaxHoldDeltaMs: 7 * 24 * 3600 * 1000,
     safetyMarginMs: 5 * 60 * 1000,
     enableRefundFallback: process.env.ENABLE_REFUND_FALLBACK === 'true',
-    enableSandboxAuth: process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEV_ROUTES === 'true' && process.env.ENABLE_SANDBOX_AUTH === 'true',
+    enableSandboxAuth: ['localhost','127.0.0.1','::1'].includes(process.env.HOST ?? '127.0.0.1') && process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEV_ROUTES === 'true' && process.env.ENABLE_SANDBOX_AUTH === 'true',
     enableSandbox: process.env.ENABLE_SANDBOX === 'true',
     devRoutes: process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEV_ROUTES === 'true',
     adminKey: process.env.ADMIN_API_KEY?.trim() || undefined,

@@ -89,7 +89,8 @@ const CreateEventSchema = z.object({
 });
 
 const RsvpSchema = z.object({
-  name: z.string().min(1).max(120),
+  name: z.string().trim().min(1).max(120),
+  requestId: z.string().uuid().optional(),
   email: z.string().email().optional(),
   telegramHandle: z.string().min(2).max(64).optional(),
 });
@@ -378,7 +379,9 @@ export async function buildServer(deps: ServerDeps): Promise<{
     if (!deps.config.enableSandboxAuth) {
       return reply.status(403).send({ error: 'Sandbox auth disabled' });
     }
-    return loginSandboxDemoOrganiser({ pool: deps.pool, config: deps.config });
+    const auth = await loginSandboxDemoOrganiser({ pool: deps.pool, config: deps.config });
+    reply.header('Set-Cookie', `hasp_session=${auth.sessionToken}; ${cookieFlags}`);
+    return auth;
   });
 
   app.get('/api/auth/session', async (req) => {
@@ -389,7 +392,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       config: deps.config,
       headerToken,
     });
-    return { authenticated: Boolean(user), user };
+    return { authenticated: Boolean(user), user, localDemo: deps.config.enableSandboxAuth && deps.config.enableSandbox };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
@@ -554,7 +557,10 @@ export async function buildServer(deps: ServerDeps): Promise<{
       [event.id],
     );
     delete event.online_checkin_code;
-    return { event, counts: countsRes.rows[0] };
+    return {
+      event, counts: countsRes.rows[0],
+      localDemo: Boolean(event.is_demo && deps.config.enableSandboxAuth && deps.config.enableSandbox),
+    };
   });
 
   app.get('/api/events/:slug/calendar.ics', async (req, reply) => {
@@ -601,7 +607,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       }
       parsed.data.email = user.email;
     }
-    if (!parsed.data.email && !parsed.data.telegramHandle) {
+    if (!localDemo && !parsed.data.email && !parsed.data.telegramHandle) {
       return reply.status(400).send({ error: 'Either email or telegramHandle is required' });
     }
 
@@ -638,6 +644,22 @@ export async function buildServer(deps: ServerDeps): Promise<{
         return reply.status(400).send({ error: `Event is ${ev.status} and not accepting RSVPs` });
       }
 
+      // The event row lock serialises double taps and retries for the same reservation.
+      if (parsed.data.requestId || parsed.data.email) {
+        const prior = await client.query(
+          `SELECT r.status AS registration_status, c.id, c.state FROM registrations r
+           JOIN commitments c ON c.registration_id=r.id
+           WHERE r.event_id=$1 AND ((r.request_id=$2 AND LOWER(r.attendee_email) IS NOT DISTINCT FROM $3)
+             OR ($3 IS NOT NULL AND LOWER(r.attendee_email)=$3 AND r.status <> 'CANCELLED'))
+           ORDER BY r.created_at DESC LIMIT 1`,
+          [ev.id, parsed.data.requestId ?? null, parsed.data.email?.toLowerCase() ?? null],
+        );
+        if (prior.rows[0]) {
+          await client.query('COMMIT');
+          const { registration_status, ...commitment } = prior.rows[0];
+          return { registrationStatus: registration_status, commitment };
+        }
+      }
       const activeRes = await client.query<{ cnt: number }>(
         `SELECT COUNT(*)::int AS cnt FROM registrations
          WHERE event_id = $1 AND status IN ('REGISTERED', 'PROMOTED')`,
@@ -696,8 +718,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
       const regId = randomUUID();
       const nonce = randomBytes(16).toString('hex');
       await client.query(
-        `INSERT INTO registrations (id, event_id, attendee_name, attendee_email, telegram_handle, status, waitlist_position, checkin_secret_nonce, experiment_arm, deposit_waived, waiver_reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        `INSERT INTO registrations (id, event_id, attendee_name, attendee_email, telegram_handle, status, waitlist_position, checkin_secret_nonce, experiment_arm, deposit_waived, waiver_reason, request_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           regId,
           ev.id,
@@ -710,6 +732,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
           experimentArm,
           depositWaived,
           waiverReason,
+          parsed.data.requestId ?? null,
         ],
       );
 
@@ -960,7 +983,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
               e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
               e.starts_at AS event_starts_at, e.ends_at AS event_ends_at, e.location_or_url,
               e.status AS event_status, e.grace_minutes, e.cancel_cutoff_hours, e.credit_toward_bill,
-              e.is_demo, e.mode AS event_mode, e.online_checkin_code
+              e.is_demo, e.mode AS event_mode, e.forfeit_policy, e.online_checkin_code
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
        JOIN events e ON e.id = r.event_id
@@ -1001,7 +1024,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
     ]);
 
     return {
-      commitment: { ...safeCommitment, demoPayment: deps.config.enableSandbox && row.is_demo === true, hasOnlineCode: Boolean(rawOnlineCode) },
+      commitment: { ...safeCommitment, localDemo: deps.config.enableSandboxAuth && deps.config.enableSandbox && row.is_demo === true, demoPayment: deps.config.enableSandbox && row.is_demo === true, hasOnlineCode: Boolean(rawOnlineCode) },
       personalCheckinToken,
       invoice: invRes.rows[0] ?? null,
       auditLog: auditRes.rows,
