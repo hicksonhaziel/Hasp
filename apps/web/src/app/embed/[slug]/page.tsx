@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { CalendarBlank, LockSimple, MapPin, ShieldCheck, UsersThree } from '@phosphor-icons/react';
+import { ArrowRight } from '@phosphor-icons/react';
 import { apiFetch, formatAssetAmount, formatDateRange } from '@/lib/api';
-import { HaspMarkA } from '@/components/HaspMarkA';
+import { TicketArt } from '@/components/TicketArt';
+import { HaspWordmark } from '@/components/HaspWordmark';
 
 interface EmbedEventDetail {
   event: {
     slug: string;
+    is_demo:boolean;
+    mode:string;
     title: string;
     organisation_name: string;
     location_or_url: string;
@@ -51,77 +54,29 @@ export default function EmbedWidgetPage() {
   const spotsLeft = Math.max(0, event.capacity - counts.registered_count);
   const depositLabel = formatAssetAmount(event.deposit_amount_shannons, event.asset);
 
-  return (
-    <main className="mx-auto max-w-md p-3">
-      <div
-        style={{
-          backgroundColor: 'var(--hasp-surface)',
-          borderColor: 'var(--hasp-border)',
-        }}
-        className="overflow-hidden rounded-3xl border shadow-sm"
-      >
-        <div className="h-1.5 w-full hasp-spectrum-bar" />
-        <div className="p-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <HaspMarkA state="locked" size={28} />
-              <span className="font-mono text-[11px] font-semibold" style={{ color: 'var(--hasp-text-muted)' }}>
-                {event.organisation_name}
-              </span>
-            </div>
-            <span
-              style={{
-                backgroundColor: 'var(--hasp-locked-soft)',
-                color: 'var(--hasp-locked)',
-              }}
-              className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold"
-            >
-              {depositLabel} hold
-            </span>
-          </div>
-
-          <h1 className="mt-3 font-display text-xl leading-snug">{event.title}</h1>
-
-          <div className="mt-3 space-y-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-            <div className="flex items-center gap-1.5">
-              <CalendarBlank size={14} weight="duotone" />
-              <span>{formatDateRange(event.starts_at, event.ends_at)}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <MapPin size={14} weight="duotone" />
-              <span>{event.location_or_url}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <UsersThree size={14} weight="duotone" />
-              <span>
-                {counts.registered_count}/{event.capacity} reserved ({spotsLeft === 0 ? 'Waitlist open' : `${spotsLeft} seats left`})
-              </span>
-            </div>
-          </div>
-
-          {error && (
-            <div
-              style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }}
-              className="mt-3 rounded-xl p-2.5 text-xs"
-            >
-              {error}
-            </div>
-          )}
-
-          <a className="mt-4 block rounded-xl bg-[var(--hasp-primary)] p-3 text-center text-white"
-            href={`/events/${slug}`} target="_blank" rel="noopener noreferrer">
-            {spotsLeft === 0 ? 'Join the waitlist' : 'View policy and RSVP'}
-          </a>
-
-          <div
-            style={{ color: 'var(--hasp-text-muted)' }}
-            className="mt-4 flex items-center justify-center gap-1.5 text-[11px]"
-          >
-            <ShieldCheck size={13} weight="duotone" style={{ color: 'var(--hasp-released)' }} />
-            <span>Fiber testnet · Confirm your email on Hasp</span>
-          </div>
-        </div>
+  const closed = event.status!=='published' || Date.parse(event.ends_at)<=Date.now();
+  const free = event.mode==='baseline_off' || event.deposit_amount_shannons==='0';
+  return <main className="mx-auto max-w-md p-4">
+    <div className="flex items-center justify-between mb-4">
+      <HaspWordmark/>
+      <span className="pass-muted">{event.is_demo?'Demo · ':''}Fiber testnet</span>
+    </div>
+    <article className="pass-print">
+      <div className="p-5">
+        <div className="float-right w-24 ml-2"><TicketArt mood={closed?'closed':'invite'}/></div>
+        <p className="text-sm break-words">{event.organisation_name}</p>
+        <h1 className="font-display text-3xl tracking-tight leading-tight break-words mt-2">{event.title}</h1>
+        <p className="clear-both font-mono text-xs pt-4">{formatDateRange(event.starts_at,event.ends_at)}</p>
+        <p className="text-sm mt-1 break-words">{/^https?:/.test(event.location_or_url)?'Online':event.location_or_url}</p>
       </div>
-    </main>
-  );
+      <div className="pass-perf"/>
+      <div className="pass-signature">
+        <strong>{free?'No deposit':depositLabel+' deposit'}</strong>
+        <span>{closed?'Closed':spotsLeft===0?'Waitlist open':spotsLeft+(spotsLeft===1?' seat left':' seats left')}</span>
+      </div>
+    </article>
+    <a className="pass-primary mt-4" href={'/events/'+slug} target="_blank" rel="noopener noreferrer">
+      {closed?'View event':spotsLeft?'Reserve a seat':'Join the waitlist'} <ArrowRight weight="duotone"/>
+    </a>
+  </main>;
 }

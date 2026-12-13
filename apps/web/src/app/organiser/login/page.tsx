@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { HaspWordmark } from '@/components/HaspWordmark';
 import { TicketArt } from '@/components/TicketArt';
 import { apiFetch, clearSessionToken } from '@/lib/api';
 
@@ -43,9 +44,10 @@ export default function SignIn() {
   }
   return (
     <main className="pass-page max-w-lg">
+      <HaspWordmark/>
       <form className="pass-action space-y-5" onSubmit={submit}>
         <div className="rounded-3xl bg-[#D4EAFF] py-4"><div className="max-w-52 mx-auto"><TicketArt mood={sent?'waiting':'invite'}/></div></div>
-        <h2>{sent ? 'Check your inbox' : 'Sign in to Hasp'}</h2>
+        <h1 className="pass-title">{sent ? 'Check your inbox' : 'Sign in to Hasp'}</h1>
         {demo && !sent && <>
           <button type="button" className="pass-primary" disabled={busy} onClick={openDemo}>Open as demo host</button>
           <p className="pass-muted text-center">Or use your email</p>

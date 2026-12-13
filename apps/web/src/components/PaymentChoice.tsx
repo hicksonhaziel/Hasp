@@ -13,6 +13,10 @@ export function PaymentChoice({data, amount, busy, act}:{
   const {commitment:c,invoice} = data;
   const [copied,setCopied] = useState(false);
   const [manual,setManual] = useState(false);
+  const missed = c.forfeit_policy==='donation'?'the deposit may go to the community fund.'
+    : c.forfeit_policy==='kickback'?'the deposit may be shared with attendees.'
+    : c.forfeit_policy==='split'?'the deposit may be split under the event policy.'
+    : c.organisation_name+' may collect the deposit.';
   const payment = invoice?.invoice_address;
   async function copy() {
     if (!payment) return;
@@ -23,7 +27,7 @@ export function PaymentChoice({data, amount, busy, act}:{
     {c.claim_expires_at && <p className="mb-3">A seat opened up! Confirm by {dateLabel(c.claim_expires_at)}.</p>}
     <p>Check in to release <strong>{amount}</strong>. {Date.now() < Date.parse(c.cancel_cutoff_at)
       ? 'You can also cancel by '+dateLabel(c.cancel_cutoff_at)+'.' : 'The early cancellation window has closed.'}</p>
-    <p className="pass-muted mt-2">If you miss the event, the deposit may be collected under the host’s policy.</p>
+    <p className="pass-muted mt-2">If you miss check-in, {missed}</p>
     <div className="pass-act">
       {c.demoPayment && !payment && <>
         <button className="pass-primary" disabled={!!busy} onClick={()=>act('sandbox-pay')}>
@@ -47,7 +51,7 @@ export function PaymentChoice({data, amount, busy, act}:{
       </> : <button type="button" className={c.demoPayment?'pass-secondary':'pass-primary'} disabled={!!busy} onClick={()=>act('lock-invoice')}>
         <Wallet weight="duotone"/>{busy==='lock-invoice'?'Preparing payment…':`Use my Fiber wallet`}
       </button>}
-      <p className="pass-muted">{c.asset==='HUSD'?'HUSD is a simulated stablecoin with no cash value.':'Use testnet funds only.'}</p>
+      <p className="pass-muted">Fiber testnet · {c.asset==='HUSD'?'HUSD is a simulated stablecoin with no cash value.':'Use testnet funds only.'}</p>
     </div>
   </>;
 }

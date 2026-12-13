@@ -13,7 +13,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { HaspAvatar } from './HaspAvatar';
-import { HaspMarkA } from './HaspMarkA';
+import { HaspWordmark } from './HaspWordmark';
 
 const NAV_LINKS = [
   { href: '/', label: 'Explore', icon: Compass, match: (p: string) => p === '/' || p.startsWith('/events') },
@@ -57,16 +57,7 @@ export function AppShell({
         className="sticky top-0 z-40 border-b backdrop-blur-lg"
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link
-            href="/"
-            aria-label="Hasp home"
-            className="group inline-flex items-end pb-0.5 transition-transform hover:scale-[1.02]"
-          >
-            <HaspMarkA state="locked" size={32} />
-            <span className="-ml-[2px] translate-y-[1px] font-sans text-[21px] font-medium leading-none tracking-[-0.02em] text-[#000000]">
-              asp
-            </span>
-          </Link>
+          <HaspWordmark />
 
           <nav className="hidden items-center gap-1 text-sm font-medium lg:flex" aria-label="Main navigation">
             {NAV_LINKS.map((item) => {

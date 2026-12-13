@@ -2,7 +2,7 @@ export type Ticket = {
   id:string; state:string; registration_status:string; waitlist_position:number|null; claim_expires_at:string|null;
   demoPayment:boolean; localDemo:boolean; event_mode:string; forfeit_policy:string; attendee_name:string;
   deposit_waived:boolean; experiment_arm:string|null; hasOnlineCode:boolean; checkin_id:string|null;
-  event_slug:string; event_title:string; event_status:string; event_starts_at:string; event_ends_at:string;
+  organisation_name:string; event_slug:string; event_title:string; event_status:string; event_starts_at:string; event_ends_at:string;
   location_or_url:string; grace_ends_at:string; cancel_cutoff_at:string; deposit_amount_shannons:string;
   asset:string; release_latency_ms:number|null; refund_fallback_used:boolean;
 };

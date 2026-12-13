@@ -24,6 +24,7 @@ export function GuestReceipt({data,amount}:{data:TicketData;amount:string}) {
     <p>{cancelled ? 'The host collected nothing. The hold has ended.' : invoice?'Check the paying wallet for the final balance.':'No payment was taken.'}</p>
     <details className="mt-3">
       <summary>View receipt</summary>
+      <p className="pass-muted mb-2">Hosted by {c.organisation_name}</p>
       {history.map(item=><div key={item.label} className="pass-history"><span>{item.label}</span><time>{dateLabel(item.at)}</time></div>)}
       {invoice && <><p className="pass-muted mt-4">Fiber testnet · {invoice.fiber_status}</p>
         <p className="pass-muted">Balance availability and fees depend on the paying wallet.</p>

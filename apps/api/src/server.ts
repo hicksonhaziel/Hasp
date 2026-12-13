@@ -980,13 +980,14 @@ export async function buildServer(deps: ServerDeps): Promise<{
       `SELECT c.*, r.attendee_name, r.attendee_email, r.telegram_handle, r.status AS registration_status,
               r.waitlist_position, r.claim_expires_at, r.checkin_secret_nonce, r.event_id,
               r.experiment_arm, r.deposit_waived, r.waiver_reason, r.credit_applied_shannons,
-              e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
+              o.name AS organisation_name, e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
               e.starts_at AS event_starts_at, e.ends_at AS event_ends_at, e.location_or_url,
               e.status AS event_status, e.grace_minutes, e.cancel_cutoff_hours, e.credit_toward_bill,
               e.is_demo, e.mode AS event_mode, e.forfeit_policy, e.online_checkin_code
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
        JOIN events e ON e.id = r.event_id
+       JOIN organisations o ON o.id = e.organisation_id
        WHERE c.id = $1`,
       [id],
     );
