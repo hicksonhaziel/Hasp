@@ -26,3 +26,11 @@ Use a separate local schema, a demo event, the configured testnet nodes and deli
 - Run `HASP_CHECKIN=staff node tests/e2e/seat-recovery.mjs` against the isolated API to check staff handoff. The real HUSD batch released the replacement ticket and the host report counted one recovered guest. Failed items remain in memory until retry or tab closure. No physical camera was involved.
 - The route inventory test checks classification only. It does not establish authorisation across two organisations or deployed cookie behaviour.
 - In Chrome, created a real wallet payment request, left it unpaid, selected Hasp test funds and cancelled early. The expanded receipt showed the host and release timeline. This did not exercise an independent wallet.
+
+## Host journey · December 13
+
+- With the API and DB packages built, run `PGOPTIONS='-c search_path=hasp_test_host' node tests/e2e/host-account.mjs` from the repository root against a migrated, isolated test schema. The scenario uses an ephemeral loopback SMTP inbox and synthetic accounts. It creates test records. It requires no public email delivery.
+- The account check verified name creation, code verification, a session cookie, simultaneous retries returning one publication, reuse of the original organisation and a second organisation with its own roster. Account ticket lookup, preference updates, cancellation and logout also passed.
+- In local Chrome, the demo host created a workshop in an existing organisation. Another tab reserved a seat with a nickname and confirmed a HUSD hold on the testnet payer. The room showed a held seat. The host verified the demo arrival manually with a reason. The guest receipt showed release and the room counted the arrival.
+- Browser widths checked were 320, 360, 390, 768 and 1280 CSS pixels for account creation, dashboard, all editor steps, the room tabs, print report and venue screen. Verified staff link generation, QR copy and hidden print controls. No physical device or independent payer was involved.
+- Keep separate acceptance checks for physical camera permission, real wallet payment and balance observation, delivery to an external inbox, and membership behaviour across different organisations. Do not present a same-owner, two-organisation run as a full permissions matrix.

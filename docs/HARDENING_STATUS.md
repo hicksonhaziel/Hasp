@@ -15,3 +15,5 @@ This tracks the December 6 brief against the current build. Partial means code h
 ## Verification log
 - The December 13 local test used an isolated PostgreSQL schema, disabled message delivery and three real fnn nodes. Native CKB failed to route. HUSD reached RELEASED and FORFEITED. [Scenario](../tests/e2e/walking-skeleton.mjs).
 - Release still needs the complete role matrix, browser checks, repeat runs, reconciliation and pilot gates above. Historical scenario passes do not cover the revised authorisation rules.
+
+- A verified account created two organisations and reused one for a second event. The publisher serialises concurrent retries by account and request ID. The payout action pauses for mixed-asset histories. Separate asset ledgers and independent owner, administrator and door staff acceptance checks are outstanding.

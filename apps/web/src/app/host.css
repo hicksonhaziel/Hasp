@@ -236,3 +236,26 @@
  .turnout .serial{font-size:9px}
  .turnout small{font-size:13px}
 }
+.host.event-report{max-width:850px}
+.report-banner{background:#d4eaff;border-radius:20px;padding:26px;margin:28px 0 12px}
+.report-banner h2{margin-bottom:12px}
+.venue-poster{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;margin-top:clamp(28px,8vh,90px);background:#c9d5ff;border-radius:28px}
+.venue-text{padding:clamp(26px,4vw,54px);align-self:center}
+.venue-text .pass-art{max-width:245px}
+.venue-text h1{margin:18px 0}
+.venue-scan{background:white;margin:14px;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:12px;text-align:center;padding:16px;border-radius:20px;min-width:0}
+.venue-scan svg[role=img],.venue-scan>svg{width:min(100%,430px);height:auto;max-width:100%}
+@media(max-width:740px){
+ .venue-poster{grid-template-columns:minmax(0,1fr);margin-top:20px;border-radius:21px}
+ .venue-text{padding:20px 20px 2px}
+ .venue-text .pass-art{float:right;width:28%;margin:4px 0 6px 8px}
+ .venue-text h1{font-size:30px;margin:12px 0}
+ .venue-text p:last-child{clear:both;font-size:15px}
+ .venue-scan{padding:5px 5px 14px;margin:14px;gap:6px}
+ .venue-scan .bare{font-size:14px}
+}
+@media print{
+ .event-report .no-print{display:none!important}
+ .event-report .host-facts>div,.report-banner{break-inside:avoid}
+ .host.event-report{padding:0}
+}

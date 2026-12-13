@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  devIndicators: { appIsrStatus: false, buildActivity: false },
   transpilePackages: ['@hasp/ui'],
   async headers() {
     const wasmIsolationHeaders = [
