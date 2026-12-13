@@ -74,3 +74,16 @@ In Chrome at 320, 390, 768 and 1280 CSS pixels, open a staff link created in the
 Open /trust and use the keyboard to switch between check-in, cancellation and a missed event. The controls and the staff screens passed the local width checks. A physical phone scan and delivery on a deployed network remain open.
 
 Queue positions are relative to guests still waiting. Filtering the roster to one name preserves the guest's full queue position. Closing the event excludes people who never received a place from the registration count. The queue rehearsal checks the guest ticket, filtered roster and final report together.
+
+### D14-05 · Local production rehearsal
+
+Build the API and web app in a separate checkout or build directory so the live development server keeps its own Next.js cache. From that checkout, run the following with a local PostgreSQL database and configured testnet nodes.
+
+```sh
+NEXT_PUBLIC_API_URL=http://localhost:4141 pnpm --filter @hasp/web build
+HASP_BROWSER_WINDOW=true node tests/e2e/local-production.mjs
+```
+
+Ports 3141 and 4141 must be free. The script starts both production processes on loopback and restarts them with the same new database schema. The optional browser window pauses the script for inspection. Open http://localhost:3141 in a fresh browser, then visit /organiser. Press Enter in the terminal to close the rehearsal servers. The isolated database schema remains for inspection.
+
+Cold start and restart passed. Chrome at 360 CSS pixels showed an empty event directory, redirected the organiser dashboard to sign-in, displayed the disabled-email notice and offered no demo login. The development pages returned 404. This exercise used local HTTP. Public TLS, deployed cookies, protected infrastructure, external mail and recovery with payments in progress remain open.
