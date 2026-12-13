@@ -41,8 +41,13 @@ assert.equal((await request(secondPath)).commitment.state, 'INVITED_TO_LOCK');
 const before = (await request(base + '/analytics')).analytics;
 assert.equal(before.checkedInReleasedCount, 0);
 assert.equal(before.promoted, 1);
+assert.equal(before.confirmedReplacements, 0);
+assert.equal((await request(firstPath + '/cancel-early', {})).invoiceStatus, 'Cancelled');
 assert.equal(before.earlyCancellations, 1);
 assert.equal((await request(secondPath + '/sandbox-pay', {})).status, 'Received');
+const confirmed = (await request(base + '/analytics')).analytics;
+assert.equal(confirmed.confirmedReplacements, 1);
+assert.equal(confirmed.recoveredAttendees, 0);
 if (process.env.HASP_CHECKIN === 'staff') {
   const { staffToken } = await request(base + '/staff-links', { label: 'Workshop door' });
   const staff = { 'x-hasp-staff-token': staffToken };
@@ -61,12 +66,13 @@ if (process.env.HASP_CHECKIN === 'staff') {
   assert.equal(checkin.invoiceStatus, 'Cancelled');
 }
 const after = (await request(base + '/analytics')).analytics;
+assert.equal(after.confirmedReplacements, 1);
 assert.equal(after.recoveredAttendees, 1);
 assert.equal(after.checkedInReleasedCount, 1);
 assert.equal(after.currentlyLocked, 0);
 assert.equal(after.promoted, 1);
 assert.equal(after.waitlisted, 0);
 assert.equal(after.releasedShannons, '400000000');
-const result = { ranAt: new Date().toISOString(), asset: 'HUSD', mode: 'testnet rehearsal', before, after };
-await writeFile('evidence/raw/seat-recovery.json', JSON.stringify(result, null, 2) + '\n');
+const result = { ranAt: new Date().toISOString(), asset: 'HUSD', mode: 'testnet rehearsal', before, confirmed, after };
+await writeFile('evidence/raw/seat-recovery-'+Date.now()+'.json', JSON.stringify(result, null, 2) + '\n');
 console.log('Seat recovery passed', event.slug, second.id);

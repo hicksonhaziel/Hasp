@@ -48,7 +48,7 @@ export default function EventReport(){
     <p>{e.organisation_name} · {formatDateRange(e.starts_at,e.ends_at)}</p><p>{e.location_or_url}</p>
     <section className="report-banner">
       <h2>{a.checkedInReleasedCount} of {a.totalRegistered} checked in</h2>
-      <p>{a.recoveredAttendees} arrived from the waitlist · {a.promoted} offered a seat · {a.earlyCancellations} early cancellations</p>
+      <p>Waitlist · {a.promoted} offered · {a.confirmedReplacements} confirmed · {a.recoveredAttendees} checked in · {a.earlyCancellations} early cancellations</p>
     </section>
     <p className="hint">Registrations include early cancellations. A deposit release alone doesn’t count as a check-in.</p>
     {e.mode!=='baseline_off'&&<section className="my-8">

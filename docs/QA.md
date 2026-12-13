@@ -62,3 +62,7 @@ For external acceptance, repeat with consenting test recipients on the HTTPS dep
 ### D14-02 · Queue recovery
 
 Build the engine and API, then run `node tests/e2e/queue.mjs` from the repository root with local PostgreSQL and the three Fiber testnet nodes. Each run creates a separate hasp_test_queue schema and leaves it for inspection. Two simultaneous drops plus a retry and an incoming RSVP kept queue priority. The next ticket moved to first place. Moving one claim deadline into the past cancelled a real unpaid HUSD invoice before the next offer. Cancelling the workshop twice closed the remaining queue without further offers. This exercise does not pay an invoice.
+
+### REC-02 · Waitlist outcomes
+
+Run `HASP_CHECKIN=staff node tests/e2e/seat-recovery.mjs` against a dedicated testnet demo API. In the local run, replaying the first paid cancellation kept one offer. The offer counted zero confirmations and zero arrivals. The replacement's HUSD hold produced one confirmation. Only the staff batch check-in produced an arrival. Both holds were cancelled and no deposits remained locked for this workshop. Confirmations count people who secured a seat, including automatic confirmations where no deposit applies.

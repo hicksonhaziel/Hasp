@@ -1,6 +1,6 @@
 export interface RoomCounts {
   checkedInReleasedCount:number;currentlyLocked:number;pendingSeats:number;
-  promoted:number;recoveredAttendees:number;earlyCancellations:number;waitlisted:number;
+  promoted:number;confirmedReplacements:number;recoveredAttendees:number;earlyCancellations:number;waitlisted:number;
 }
 export function RoomBoard({room:r,capacity}:{room:RoomCounts;capacity:number}){
   const taken=r.checkedInReleasedCount+r.currentlyLocked+r.pendingSeats;
@@ -30,7 +30,7 @@ export function RoomBoard({room:r,capacity}:{room:RoomCounts;capacity:number}){
       <b key={r.checkedInReleasedCount} className="host-enter">{r.checkedInReleasedCount}<small> / {capacity}</small></b>
       <div className="pass-perf"/>
       <strong>{r.recoveredAttendees} arrived from the waitlist</strong>
-      <p>{r.promoted} offered a seat · {r.waitlisted} waiting</p>
+      <p>{r.promoted} offered · {r.confirmedReplacements} confirmed · {r.waitlisted} waiting</p>
       <p>{r.earlyCancellations} early {r.earlyCancellations===1?'cancellation':'cancellations'}</p>
     </div>
   </section>

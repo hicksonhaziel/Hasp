@@ -214,7 +214,7 @@ function Room({slug}:{slug:string}){
         </div>
       </div>:tab===2?<div className="host-panels">
         <div className="host-stack"><h2>Attendance</h2>
-          <dl className="host-facts">{[['Registered',a.totalRegistered],['Checked in',a.checkedInReleasedCount],['Offered a seat',a.promoted],['Arrived from waitlist',a.recoveredAttendees],['Early cancellations',a.earlyCancellations]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <dl className="host-facts">{[['Registered',a.totalRegistered],['Checked in',a.checkedInReleasedCount],['Offered a seat',a.promoted],['Confirmed from waitlist',a.confirmedReplacements],['Arrived from waitlist',a.recoveredAttendees],['Early cancellations',a.earlyCancellations]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           <p className="hint">Registered includes cancellations. Arrivals require a recorded check-in.</p>
           {e.experiment_enabled&&<><h3>Attendance by group</h3>{[stats.experimentComparison.deposit,stats.experimentComparison.reminderOnly].map((g,i)=><p key={i}>{i?'Reminders only':'Deposit'} · {g.showedCount} of {g.total} attended</p>)}</>}
           <Link className="line" href={url+'/report'}><Printer weight="duotone"/>Printable report</Link>

@@ -207,6 +207,7 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
     attended: boolean;
     cancelled: boolean;
     promoted: boolean;
+    confirmed_free: boolean;
     ever_locked: boolean;
     reg_status: string;
     state: CommitmentState;
@@ -218,7 +219,8 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
     `SELECT e.capacity, r.status AS reg_status, c.state, e.deposit_amount_shannons, c.release_latency_ms,
             EXISTS (SELECT 1 FROM checkins ch WHERE ch.id=c.checkin_id AND ch.commitment_id=c.id) AS attended,
             EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action='CANCEL_EARLY') AS cancelled,
-            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action='PROMOTE_FROM_WAITLIST') AS promoted,
+            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action IN ('PROMOTE_FROM_WAITLIST','PROMOTE_WITHOUT_DEPOSIT')) AS promoted,
+            EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.action='PROMOTE_WITHOUT_DEPOSIT') AS confirmed_free,
             EXISTS (SELECT 1 FROM audit_log l WHERE l.commitment_id=c.id AND l.to_state='LOCKED') AS ever_locked,
             i.amount_raw AS invoice_amount_raw, i.fiber_status
      FROM commitments c
@@ -279,6 +281,7 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
     pendingSeats: rows.rows.filter(row => ['REGISTERED','PROMOTED'].includes(row.reg_status)
       && ['REGISTERED','INVITED_TO_LOCK','LOCK_PENDING','LOCK_FAILED'].includes(row.state)).length,
     earlyCancellations: rows.rows.filter(row => row.cancelled).length,
+    confirmedReplacements: rows.rows.filter(row => row.promoted && (row.ever_locked || row.confirmed_free)).length,
     recoveredAttendees: rows.rows.filter(row => row.promoted && row.attended).length,
     totalRegistered,
     waitlisted,
