@@ -124,3 +124,36 @@
  .desk-title h1{font-size:30px}
  .desk-title .ink{padding:9px;font-size:13px;gap:4px}
 }
+.editor{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:clamp(32px,7vw,100px);margin-top:22px;align-items:start}
+.editor form,.editor fieldset{min-width:0}
+.editor-preview{position:sticky;top:100px}
+.preview-body{padding:27px}
+.preview-body .host-art,.preview-body .pass-art{max-width:265px}
+.preview-body h2{margin:14px 0;font-size:clamp(32px,3.3vw,47px)}
+.editor h1{font-size:clamp(33px,4vw,46px);outline:none!important}
+.editor-pair,.choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.editor .choice{display:flex;align-items:start;border:1px solid #cdd5e6;border-radius:16px;padding:16px;gap:11px;cursor:pointer;transition:background-color .22s}
+.choice input{margin-top:2px}
+.choice small{display:block;font-weight:400;font-size:14px;margin-top:5px}
+.choice[data-on=true]{background:#d4eaff;border-color:#171a21}
+.editor-actions{padding:14px 0 max(14px,env(safe-area-inset-bottom));background:white;display:flex;gap:10px;margin-top:18px;border-top:1px solid var(--rule)}
+.editor-actions .ink{flex:1}
+.host-facts>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px 16px;border-bottom:1px solid var(--rule);padding:13px 0}
+.host-facts dd{font-weight:600;max-width:100%}
+.host-facts dt{color:#4c5468}
+@media(max-width:1090px){.dates{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:850px){
+ .editor{display:flex;flex-direction:column;gap:18px;margin-top:10px}
+ .editor-preview,.editor form{width:100%}
+ .editor-preview{position:static;order:-1}
+ .editor-preview>.serial{display:none}
+ .preview-body{padding:16px 20px}
+ .preview-body .pass-art{float:right;width:26%;max-width:110px;margin:6px 0 0 8px}
+ .preview-body h2{font-size:26px;margin:10px 0}
+ .preview-body p,.preview-body .pass-meta,.editor .pass-signature{font-size:13px}
+ .preview-body:after{content:'';display:block;clear:both}
+ .editor .pass-signature{padding:12px 20px}
+ .editor .pass-signature strong{font-size:14px}
+ .editor input[type=datetime-local]{appearance:none;text-align:left}
+}
+@media(max-width:540px){.choice-grid{grid-template-columns:minmax(0,1fr);gap:9px}.editor .choice{padding:13px}}
