@@ -12,7 +12,8 @@ import {
   formatDateRange,
   shortHash,
 } from '@/lib/api';
-import { HaspAvatar } from '@/components/HaspAvatar';
+import {ProfileEditor} from '@/components/ProfileEditor';
+import {ImagePicker} from '@/components/ImagePicker';
 interface EventItem {
   id: string;
   slug: string;
@@ -52,6 +53,7 @@ interface PayoutSummary {
 }
 
 interface OrgRow {
+  logo_url:string|null;
   role:string;
   id: string;
   name: string;
@@ -76,6 +78,8 @@ export default function OrganiserDashboardPage() {
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [members, setMembers] = useState<OrgMember[]>([]);
   const [destInvoice, setDestInvoice] = useState('');
+  const [logo,setLogo]=useState<string|null>();
+  const [processing,setProcessing]=useState(false);
   const [brandName, setBrandName] = useState('');
   const [brandColor, setBrandColor] = useState('#9EB3F7');
   const [brandDesc, setBrandDesc] = useState('');
@@ -109,7 +113,7 @@ export default function OrganiserDashboardPage() {
   useEffect(()=>{
     if(!org)return;
     let active=true;
-    setBrandName(org.name);setBrandColor(org.accent_color||'#9EB3F7');setBrandDesc(org.description||'');
+    setLogo(undefined);setBrandName(org.name);setBrandColor(org.accent_color||'#9EB3F7');setBrandDesc(org.description||'');
     if(view==='Team')apiFetch<{members:OrgMember[]}>('/api/organisations/'+org.id+'/members').then(res=>{if(active)setMembers(res.members)}).catch(()=>{if(active)setError('Couldn’t load your team.')});
     if(view==='Payments')apiFetch<PayoutSummary>('/api/organiser/payouts?orgId='+org.id).then(res=>{if(active)setPayouts(res)}).catch(()=>{if(active)setError('Couldn’t load payments.')});
     return ()=>{active=false};
@@ -177,7 +181,7 @@ export default function OrganiserDashboardPage() {
       await apiFetch(`/api/organisations/${orgId}/branding`, {
         method: 'PATCH',
         body: JSON.stringify({
-          name: brandName.trim(),
+          name: brandName.trim(),logo,
           accentColor: brandColor.trim(),
           description: brandDesc.trim(),
         }),
@@ -239,11 +243,9 @@ export default function OrganiserDashboardPage() {
   }
   return <main className="host">
     <header className="host-row host-space desk-header">
-      <div className="host-row"><HaspAvatar role="organiser" size={46}/>
-        <div><strong>{user.displayName}</strong><p className="hint">{demo?'Shared demo · Fiber testnet':user.email}</p></div>
-      </div>
+      <ProfileEditor role="organiser" email={user.email}/>
       <div className="host-row">
-        {org&&<select aria-label="Organisation" value={selected} disabled={!!busy} onChange={e=>changeTeam(e.target.value)}>
+        {org&&<select aria-label="Organisation" value={selected} disabled={processing||!!busy} onChange={e=>changeTeam(e.target.value)}>
           {orgs.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}</select>}
         <button className="bare" onClick={handleLogout} aria-label="Sign out" title="Sign out"><SignOut weight="duotone"/></button>
       </div>
@@ -253,7 +255,7 @@ export default function OrganiserDashboardPage() {
     </div>
     <div className="host-tabs">{['Events','Team','Payments'].map((item,i)=>{
       const Icon=[CalendarBlank,UsersThree,Wallet][i]!;
-      return <button key={item} aria-pressed={view===item} disabled={!!busy} onClick={()=>{show(item);setMsg(null);setError(null)}}><Icon weight="duotone"/>{item}</button>})}</div>
+      return <button key={item} aria-pressed={view===item} disabled={processing||!!busy} onClick={()=>{show(item);setMsg(null);setError(null)}}><Icon weight="duotone"/>{item}</button>})}</div>
     {error&&<p role="alert" className="pass-error">{error}</p>}
     {msg&&<p role="status" className="host-note mt-4">{msg}</p>}
     <div key={view+selected} className="host-enter mt-6">
@@ -295,11 +297,13 @@ export default function OrganiserDashboardPage() {
           <Link className="bare" href="/organiser/staff">Open staff scanner <ArrowRight weight="duotone"/></Link>
         </div>
         <form className="host-stack settings-sheet" onSubmit={handleSaveBranding}>
-          <h2>Host profile</h2>
+          <h2>Organisation profile</h2>
+          <p className="hint">Guests can see your logo, name and description on the event page.</p>
+          <ImagePicker kind="logo" value={logo===undefined?org.logo_url:logo} onChange={setLogo} onBusy={setProcessing}/>
           <label>Organisation name<input required maxLength={120} value={brandName} onChange={e=>setBrandName(e.target.value)}/></label>
           <label>About<textarea rows={4} value={brandDesc} onChange={e=>setBrandDesc(e.target.value)}/></label>
           <label className="tick">Accent colour<input type="color" value={brandColor} onChange={e=>setBrandColor(e.target.value)}/>{brandColor}</label>
-          <button className="line" disabled={!!busy}>Save profile</button>
+          <button className="line" disabled={processing||!!busy}>Save organisation</button>
         </form></div>:
         payouts?<div className="host-panels">
           <div className="host-stack settings-sheet">

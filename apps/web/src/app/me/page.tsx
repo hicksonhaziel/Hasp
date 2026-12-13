@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from '@phosphor-icons/react';
 import { apiFetch, formatDateRange } from '@/lib/api';
 import { ticketStage, ticketHeadings, type Ticket, type TicketData } from '@/lib/ticket';
+import {ProfileEditor} from '@/components/ProfileEditor';
 import { TicketArt } from '@/components/TicketArt';
 
 const settings = [
@@ -117,6 +118,7 @@ export default function MyTickets() {
       </div>
       <div className="w-1/3 max-w-44"><TicketArt mood={past.length&&!next.length?'celebrate':'invite'}/></div>
     </header>
+    <ProfileEditor role="attendee"/>
     {error && <p role="alert" className="pass-error">{error} <button className="underline" onClick={()=>location.reload()}>Retry</button></p>}
     {loading ? <div className="pass-loading" role="status" aria-label="Finding tickets"/> : <>
       {group('Your plans',next)}

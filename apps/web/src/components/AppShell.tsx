@@ -12,7 +12,7 @@ import {
   Ticket,
   X,
 } from '@phosphor-icons/react';
-import { HaspAvatar } from './HaspAvatar';
+import { AccountAvatar } from './ProfileEditor';
 import { HaspWordmark } from './HaspWordmark';
 
 const NAV_LINKS = [
@@ -94,7 +94,7 @@ export function AppShell({
               title="My tickets"
               className="inline-flex items-center gap-2 rounded-full pr-1"
             >
-              <HaspAvatar role="attendee" size={32} alt="My tickets" />
+              <AccountAvatar/>
             </Link>
 
             <button

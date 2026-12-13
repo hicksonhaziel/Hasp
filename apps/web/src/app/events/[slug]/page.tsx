@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { ArrowRight, Check, Copy, LockSimple, QrCode } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiFetch, formatAssetAmount } from '@/lib/api';
+import {deviceProfile} from '@/components/ProfileEditor';
 import { PassLayout, dateLabel } from '@/components/PassLayout';
 
 interface EventDetail {
@@ -59,7 +60,9 @@ export default function EventRsvpPage() {
   useEffect(() => {
     setShare(window.location.origin+'/events/'+slug);
     apiFetch<EventDetail>('/api/events/'+slug).then(setDetail).catch(() => setError('We couldn’t open this event. Check the link or try again.'));
-    apiFetch<{user?: {email:string}}>('/api/auth/session').then(({user}) => {
+    apiFetch<{user?: {email:string;displayName:string};localDemo:boolean}>('/api/auth/session').then(({user,localDemo}) => {
+      const suggested=localDemo&&(!user||user.email==='organiser@hasp.local')?deviceProfile('attendee')?.displayName:user?.displayName;
+      if(suggested)setName(old=>old||suggested);
       if (user) { setVerified(user.email); setEmail(user.email); }
     }).catch(() => undefined);
   },[slug]);

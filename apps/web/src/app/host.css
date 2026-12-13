@@ -65,7 +65,7 @@
  .host-login{max-width:510px}
 }
 .desk-header>.host-row{min-width:0}
-.desk-header .host-row:last-child{display:grid;grid-template-columns:minmax(0,1fr) 44px;max-width:100%}
+.desk-header>.host-row:last-child{display:grid;grid-template-columns:minmax(0,1fr) 44px;max-width:100%}
 .host .desk-header select{border:0;background-color:var(--paper);font-weight:600;max-width:330px}
 .desk-title{margin:38px 0 22px}
 .desk-feature{display:grid;grid-template-columns:minmax(0,1fr) 27% auto;gap:20px;align-items:center;background:var(--blue);border-radius:25px;overflow:hidden}
@@ -258,4 +258,30 @@
  .event-report .no-print{display:none!important}
  .event-report .host-facts>div,.report-banner{break-inside:avoid}
  .host.event-report{padding:0}
+}
+.host .drop-image input[type=file][hidden]{display:none}
+.image-picker>strong{display:block;font-size:15px;margin-bottom:7px}
+.drop-image{display:flex;align-items:center;gap:4px;padding:10px;background:#f6f9ff;border:1.5px dashed #9eb3f7;border-radius:17px;transition:background .18s}
+.drop-image:is(:hover,[data-over=true]){background:#e7efff}
+.pick-image{flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-align:left;padding:4px}
+.pick-image img,.pick-image>svg{width:clamp(52px,15vw,80px);height:74px;border-radius:10px;object-fit:contain;flex-shrink:0}
+.drop-image[data-kind=photo] img{width:66px;height:66px;border-radius:50%;object-fit:cover}
+.pick-image>span>span,.profile-open>span>span{display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px}
+.pick-image small,.profile-open small{display:block;font-size:13px;color:#515c76}
+.drop-image button.bare{min-width:40px}
+.account-photo{object-fit:cover;border-radius:50%;aspect-ratio:1;flex-shrink:0}
+.profile-entry,.profile-open{display:flex;align-items:center;gap:11px;max-width:100%;text-align:left}
+.profile-entry{flex-wrap:wrap}
+.profile-open>span{min-width:0;overflow-wrap:anywhere}
+.profile-open>span>span{font-size:14px;color:#5634a6;margin-top:2px}
+.profile-open:hover>span>span{text-decoration:underline}
+.host.host-dialog.profile-modal{margin:auto;width:min(92vw,480px);padding:24px;max-height:90dvh}
+.ticket-book>.profile-entry{padding:15px 0;border-block:1px solid #d6def0;margin-top:18px}
+@media(max-width:400px){
+ .host.host-dialog.profile-modal{padding:17px}
+ .pick-image{gap:8px}
+ .pick-image img,.pick-image>svg{width:52px;height:55px}
+ .pick-image small{font-size:12px}
+ .pick-image>span>span{font-size:14px}
+ .drop-image{padding:6px}
 }
