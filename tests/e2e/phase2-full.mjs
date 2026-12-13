@@ -1,12 +1,16 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { rehearse } from './rehearsal.mjs';
 
-const API_BASE = process.env.API_BASE ?? 'http://127.0.0.1:4000';
+await rehearse(async ({config}) => {
+const API_BASE = process.env.API_BASE;
 
 async function req(path, method = 'GET', body, headers = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: { 'Content-Type': 'application/json',
+      ...(/^\/api\/(admin\/|notifications\/preview|sandbox\/reset)/.test(path)
+          ? {'x-hasp-admin-key':config.adminKey} : {}), ...headers },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
@@ -27,7 +31,7 @@ const report = { ranAt: new Date().toISOString(), steps: {} };
 
 // 1. Auth: magic link -> verify -> session + staff-role RBAC enforcement
 const magic = await req('/api/auth/magic-link', 'POST', { email: 'e2e-org@example.com' });
-assert(magic.status === 200 && magic.data.previewToken, `Magic link failed: ${JSON.stringify(magic)}`);
+assert(magic.status === 200 && magic.data.previewToken, `Magic link failed: ${magic.status}`);
 const verified = await req('/api/auth/verify', 'POST', { token: magic.data.previewToken });
 assert(verified.status === 200 && verified.data.sessionToken, 'Magic link verify failed');
 const sessionHeaders = { 'x-hasp-session': verified.data.sessionToken };
@@ -41,7 +45,7 @@ const badEv = await req(
   '/api/events',
   'POST',
   {
-    organisationName: 'P2 E2E Org',
+    demo:true, asset:'HUSD', organisationName: 'P2 E2E Org',
     title: 'Invalid 10d Lock Event',
     startsAtIso: new Date(now + 10 * 24 * 3600_000).toISOString(),
     endsAtIso: new Date(now + 10 * 24 * 3600_000 + 2 * 3600_000).toISOString(),
@@ -56,7 +60,7 @@ const evRes = await req(
   '/api/events',
   'POST',
   {
-    organisationName: 'P2 E2E Org',
+    demo:true, asset:'HUSD', organisationName: 'P2 E2E Org',
     title: 'Phase 2 Full Test Meetup',
     startsAtIso: new Date(now + 2 * 3600_000).toISOString(),
     endsAtIso: new Date(now + 4 * 3600_000).toISOString(),
@@ -68,7 +72,7 @@ const evRes = await req(
   },
   sessionHeaders,
 );
-assert(evRes.status === 201, `Create event failed: ${JSON.stringify(evRes)}`);
+assert(evRes.status === 201, `Create event failed: ${evRes.status}`);
 const slug = evRes.data.event.slug;
 
 const icsRes = await req(`/api/events/${slug}/calendar.ics`);
@@ -122,7 +126,7 @@ const staffCheckinC = await req(
 );
 assert(
   staffCheckinC.status === 200 && staffCheckinC.data.invoiceStatus === 'Cancelled',
-  `Staff scan failed: ${JSON.stringify(staffCheckinC)}`,
+  `Staff scan failed: ${staffCheckinC.status}`,
 );
 
 // Replay same personal QR -> strictly blocked
@@ -152,10 +156,10 @@ const evB = await req(
   '/api/events',
   'POST',
   {
-    organisationName: 'P2 E2E Org',
+    demo:true, asset:'HUSD', organisationName: 'P2 E2E Org',
     title: 'Phase 2 Forfeit & Payout Event',
     startsAtIso: new Date(evBStart - 60_000).toISOString(),
-    endsAtIso: new Date(evBStart + 3500).toISOString(),
+    endsAtIso: new Date(evBStart + 15000).toISOString(),
     capacity: 5,
     mode: 'lock_at_rsvp',
     depositCkb: '2',
@@ -171,14 +175,14 @@ const rsvpNoShow = await req(`/api/events/${evB.data.event.slug}/rsvp`, 'POST', 
 const payE = await req(`/api/commitments/${rsvpNoShow.data.commitment.id}/sandbox-pay`, 'POST', {});
 assert(payE.status === 200 && payE.data.status === 'Received', 'Eve lock failed');
 
-const waitB = Math.max(0, evBStart + 4000 - Date.now());
+const waitB = Math.max(0, evBStart + 15500 - Date.now());
 if (waitB > 0) await new Promise((r) => setTimeout(r, waitB));
 
 const batchSettle = await req(`/api/events/${evB.data.event.slug}/settle-noshows`, 'POST', {}, sessionHeaders);
-assert(batchSettle.status === 200 && batchSettle.data.settledCount === 1, `Batch settle failed: ${JSON.stringify(batchSettle)}`);
+assert(batchSettle.status === 200 && batchSettle.data.settledCount === 1, `Batch settle failed: ${batchSettle.status}`);
 
 const orgId = evB.data.event.organisation_id;
-const paySummary = await req(`/api/organiser/payouts?orgId=${orgId}`);
+const paySummary = await req(`/api/organiser/payouts?orgId=${orgId}`, 'GET', undefined, sessionHeaders);
 assert(BigInt(paySummary.data.availableBalanceRaw) >= 200_000_000n, 'Available balance missing after forfeit');
 
 const payout = await req(
@@ -187,7 +191,7 @@ const payout = await req(
   { organisationId: orgId, eventId: evB.data.event.id, sandboxPayout: true },
   sessionHeaders,
 );
-assert(payout.status === 200 && payout.data.status === 'SETTLED', `Payout failed: ${JSON.stringify(payout)}`);
+assert(payout.status === 200 && payout.data.status === 'SETTLED', `Payout failed: ${payout.status}`);
 report.steps.batchSettleAndPayout = { status: 'PASS', payoutHash: payout.data.fiberPaymentHash };
 
 // 6. Cancel event releasing multiple active holds at once (`P2-08`)
@@ -195,7 +199,7 @@ const evC = await req(
   '/api/events',
   'POST',
   {
-    organisationName: 'P2 E2E Org',
+    demo:true, asset:'HUSD', organisationName: 'P2 E2E Org',
     title: 'Phase 2 Event Cancel Release',
     startsAtIso: new Date(Date.now() + 3 * 3600_000).toISOString(),
     endsAtIso: new Date(Date.now() + 5 * 3600_000).toISOString(),
@@ -216,12 +220,12 @@ for (let i = 0; i < 3; i++) {
   heldIds.push(r.data.commitment.id);
 }
 const cancelEv = await req(`/api/events/${evC.data.event.slug}/cancel`, 'POST', { reason: 'Weather cancellation' }, sessionHeaders);
-assert(cancelEv.status === 200 && cancelEv.data.releasedCount === 3, `Cancel event failed: ${JSON.stringify(cancelEv)}`);
+assert(cancelEv.status === 200 && cancelEv.data.releasedCount === 3, `Cancel event failed: ${cancelEv.status}`);
 report.steps.eventCancelReleaseAll = { status: 'PASS', releasedCount: cancelEv.data.releasedCount };
 
 // 7. Reconciliation + Kill Switch + Notifications + Sandbox Reset
 const rec = await req('/api/admin/reconcile', 'POST', {}, sessionHeaders);
-assert(rec.status === 200 && rec.data.driftCount === 0, `Expected 0 drift, got ${JSON.stringify(rec.data.drifts)}`);
+assert(rec.status === 200 && rec.data.driftCount === 0, `Expected 0 drift, got ${rec.status}`);
 
 const ksOn = await req('/api/admin/kill-switch', 'POST', { enabled: true, reason: 'E2E drill' }, sessionHeaders);
 assert(ksOn.status === 200 && ksOn.data.enabled === true, 'Kill switch enable failed');
@@ -237,5 +241,6 @@ assert(reset.status === 200 && reset.data.reset === true, 'Sandbox reset failed'
 report.steps.reconcileAndAdmin = 'PASS';
 
 await mkdir(resolve(process.cwd(), 'evidence/raw'), { recursive: true });
-await writeFile(resolve(process.cwd(), 'evidence/raw/e2e-phase2.json'), JSON.stringify(report, null, 2));
-console.log('Phase 2 Real-Testnet E2E PASSED:', JSON.stringify(report, null, 2));
+await writeFile(resolve(process.cwd(), 'evidence/raw/e2e-phase2-'+Date.now()+'.json'), JSON.stringify(report, null, 2));
+console.log('Phase 2 HUSD checks passed.');
+});

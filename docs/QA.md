@@ -107,3 +107,7 @@ Run `node tests/e2e/repeat-payments.mjs` after building the workspace with the l
 ### D15-02 · Missing block reference
 
 Migration 008 labels attendance digests without a tip as OFFCHAIN_ONLY, including earlier records lacking either field. The queue scenario exercised an unavailable CKB endpoint and confirmed that the guest still checked in, without a block number or transaction. A tip reference does not publish attendance on-chain.
+
+### D15-02 · Phase 2 and Phase 3
+
+The updated scripts run only against new isolated schemas and local HUSD nodes. Phase 2 passed promotions, staff check-in, forgiveness, settlement, test payout, three-hold event cancellation, pause and demo reset. Phase 3 passed the online, credit, waiver, split payout, experiment, liquidity, CSV, digest and alert paths with external delivery disabled. The first CKB reference was unavailable. A run with CKB_TESTNET_RPC_URL set to https://testnet.ckb.dev/ returned a live block reference. The reports reconciled six and four commitments respectively without drift. Telegram delivery and real recipient wallets were not tested. Test split payments route back to the sandbox node.
