@@ -98,3 +98,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   }
   return data as T;
 }
+
+export function clearStaffToken() {
+  window.sessionStorage.removeItem(STAFF_KEY);
+}

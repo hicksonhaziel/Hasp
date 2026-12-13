@@ -66,3 +66,9 @@ Build the engine and API, then run `node tests/e2e/queue.mjs` from the repositor
 ### REC-02 · Waitlist outcomes
 
 Run `HASP_CHECKIN=staff node tests/e2e/seat-recovery.mjs` against a dedicated testnet demo API. In the local run, replaying the first paid cancellation kept one offer. The offer counted zero confirmations and zero arrivals. The replacement's HUSD hold produced one confirmation. Only the staff batch check-in produced an arrival. Both holds were cancelled and no deposits remained locked for this workshop. Confirmations count people who secured a seat, including automatic confirmations where no deposit applies.
+
+### D14-04b · Door shift and guest guide
+
+In Chrome at 320, 390, 768 and 1280 CSS pixels, open a staff link created in the demo live room, paste it into the staff entrance and use the keyboard to open the scanner. With reduced motion enabled, verify the camera-denied message, manual entry, invalid input, offline and online actions, then end the shift and reload. Confirm the entrance returns. Offline scans live in the open tab until sent. Closing or reloading loses unsent scans. The staff link itself remains valid until expiry.
+
+Open /trust and use the keyboard to switch between check-in, cancellation and a missed event. The controls and the staff screens passed the local width checks. A physical phone scan and delivery on a deployed network remain open.

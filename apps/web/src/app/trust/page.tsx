@@ -1,85 +1,61 @@
 'use client';
 
+import {useState} from 'react';
 import Link from 'next/link';
-import { ClockCountdown, LockSimple, LockSimpleOpen, ShieldCheck, Wallet } from '@phosphor-icons/react';
-import { FadeInView, MotionSurface } from '@/components/MotionPrimitives';
-import { HowLockWorksExplainer } from '@/components/HowLockWorksExplainer';
+import {ArrowRight,Ticket} from '@phosphor-icons/react';
+import {TicketArt} from '@/components/TicketArt';
 
-export default function TrustAndTermsPage() {
-  return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <FadeInView>
-        <div
-          style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
-          className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-xs font-semibold"
-        >
-          <ShieldCheck size={15} weight="duotone" />
-          Trust Model & Custody Boundaries
+const outcomes=[
+  {choice:'I check in',mood:'celebrate',title:'Your seat is yours.',
+    description:'When check-in is confirmed, Hasp asks Fiber to release the deposit. Open your ticket for the receipt.'},
+  {choice:'I cancel',mood:'waiting',title:'Someone else gets a turn.',
+    description:'Cancel before the cutoff on your ticket. Hasp requests a release and can offer your seat to the next guest. After the cutoff, ask your host what’s possible.'},
+  {choice:'I miss it',mood:'closed',title:'The deposit may be collected.',
+    description:'After the grace period, the host can collect the deposit under the event policy. Check the invitation to see who receives it. If you attended, tell the host right away.'},
+] as const;
+
+export default function DepositGuide(){
+  const [selected,choose]=useState(0);
+  const current=outcomes[selected]!;
+  return <main className="host guide">
+    <section className="guide-lead">
+      <div className="host-stack">
+        <p className="serial">Guest guide · Fiber testnet</p>
+        <h1>Where does my deposit go?</h1>
+        <p>Some hosts ask you to set aside a deposit for your seat. Your ticket shows the amount and the deadline. What happens next depends on your plans.</p>
+        <div className="guide-choices" role="group" aria-label="What happens if…">
+          {outcomes.map(({choice},i)=><button key={choice} aria-pressed={i===selected}
+            onClick={()=>choose(i)}>{choice}</button>)}
         </div>
-        <h1 className="mt-3 font-display text-3xl tracking-tight sm:text-4xl">
-          How Hasp protects every deposit
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed sm:text-base" style={{ color: 'var(--hasp-text-muted)' }}>
-          Traditional ticketing and event apps pool customer money into an escrow bank account or smart contract. Hasp uses Fiber Network HTLC Hold Invoices instead — keeping funds inside your own payment channel until an explicit outcome happens.
-        </p>
-      </FadeInView>
-
-      <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        {[
-          {
-            icon: LockSimple,
-            title: 'Who controls the payment?',
-            body: 'Your Fiber wallet locks the deposit. In demo mode Hasp controls the funded test node. Hasp resolves the hold under the published event policy.',
-          },
-          {
-            icon: LockSimpleOpen,
-            title: 'When you arrive',
-            body: 'Check in or cancel before the cutoff and Hasp requests cancellation. A missed check-in after grace may lead to settlement. Contact your host if a scan fails.',
-          },
-          {
-            icon: ClockCountdown,
-            title: 'If service stops',
-            body: 'Your balance may remain locked past the invoice deadline. Network timeouts can take days. Check your paying wallet and contact the host before trying again.',
-          },
-          {
-            icon: Wallet,
-            title: 'Test funds only',
-            body: 'HUSD is a simulated stablecoin on CKB testnet. It cannot be redeemed for dollars. The demo never requires real funds.',
-          },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <MotionSurface key={item.title} className="p-6">
-              <Icon size={24} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-              <h2 className="mt-3 font-display text-xl">{item.title}</h2>
-              <p className="mt-2 text-xs leading-relaxed sm:text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-                {item.body}
-              </p>
-            </MotionSurface>
-          );
-        })}
       </div>
-
-      <div className="mt-8">
-        <HowLockWorksExplainer />
+      <div className="guide-stub" data-choice={selected}>
+        <TicketArt mood={current.mood}/>
+        <div className="pass-perf"/>
+        <div aria-live="polite" aria-atomic="true">
+          <div className="host-stack host-enter" key={selected}>
+            <h2>{current.title}</h2><p>{current.description}</p>
+          </div>
+        </div>
       </div>
-
-      <div className="mt-8 flex flex-wrap gap-3 text-xs">
-        <Link
-          href="/"
-          style={{ backgroundColor: 'var(--hasp-primary)', color: 'var(--hasp-primary-text)' }}
-          className="rounded-2xl px-5 py-3 font-semibold"
-        >
-          Browse Open Events
-        </Link>
-        <Link
-          href="/organiser/new"
-          style={{ backgroundColor: 'var(--hasp-surface)', borderColor: 'var(--hasp-border)' }}
-          className="rounded-2xl border px-5 py-3 font-semibold"
-        >
-          Host an Event
-        </Link>
+    </section>
+    <section className="guide-questions">
+      <h2>Before you confirm</h2>
+      <details open><summary>Am I using real money?</summary>
+        <p>Hasp runs on a test network. HUSD is a test asset with no cash value. When you choose demo funds, Hasp provides them and controls the paying account. You spend nothing.</p>
+      </details>
+      <details><summary>Who controls the deposit?</summary>
+        <p>If you use your own compatible Fiber wallet, you approve the payment there. Hasp can release or collect the hold under the event’s rules. Read the cancellation cutoff and no-show policy first.</p>
+      </details>
+      <details><summary>My balance hasn’t changed. What now?</summary>
+        <p>A release receipt means the cancellation was confirmed. Your wallet may take longer to show spendable funds. Network recovery can take days. Check the wallet you paid from for the final balance and fees. Don’t pay again while the outcome is unclear.</p>
+      </details>
+      <details><summary>What if the scanner doesn’t work?</summary>
+        <p>Show your ticket to door staff and ask the host to confirm your arrival before the grace period ends. An offline scan still needs confirmation. Keep your ticket link and private code to yourself outside check-in.</p>
+      </details>
+      <div className="host-row host-space mt-5">
+        <Link href="/me" className="ink"><Ticket weight="duotone"/>My tickets</Link>
+        <Link href="/" className="bare">Explore events <ArrowRight weight="duotone"/></Link>
       </div>
-    </main>
-  );
+    </section>
+  </main>;
 }

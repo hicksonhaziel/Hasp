@@ -308,3 +308,54 @@
 .team-person>div{flex:1 1 145px;min-width:0;overflow-wrap:anywhere}
 .team-person>span{font-size:13px;font-weight:600;background:#D4EAFF;color:#11131A;padding:5px 10px;border-radius:18px}
 .team-person .bare{min-height:44px;min-width:44px}
+
+.host.door-desk{max-width:950px;padding-top:16px}
+.door-sheet{display:grid;grid-template-columns:4fr 5fr;margin-top:clamp(24px,8vh,96px);border:1px solid #c9d5ff;border-radius:32px;overflow:hidden}
+.door-stub,.door-actions{padding:clamp(24px,4vw,48px);align-content:center}
+.door-stub{background:#c9d5ff;display:grid;gap:14px;text-align:center;border-right:2px dashed white;min-width:0}
+.door-stub svg{width:100%;max-width:250px;margin:10px auto}
+.door-stub h1{font-size:clamp(34px,4vw,48px)}
+.door-camera button{background:#171a21!important;color:white!important;width:100%;min-height:58px;font-size:17px;justify-content:center}
+.door-camera button svg{width:24px;height:24px}
+@media(prefers-reduced-motion:no-preference){
+ .door-beam{animation:read-ticket 2.4s ease-in-out infinite alternate}
+ @keyframes read-ticket{from{transform:translateY(-40px)}to{transform:translateY(40px)}}
+}
+@media(max-width:700px){
+ .door-sheet{grid-template-columns:minmax(0,1fr);margin-top:14px;border-radius:23px}
+ .door-stub{grid-template-columns:minmax(0,1fr) 30%;text-align:left;gap:7px;padding:20px;border-right:0;border-bottom:2px dashed white}
+ .door-stub svg{grid-column:2;grid-row:1/4;align-self:center}
+ .door-stub h1{font-size:29px}
+ .door-stub p:last-child{font-size:14px}
+ .door-actions{padding:22px 18px;gap:14px}
+}
+
+.host.guide{max-width:1090px}
+.guide-lead{display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,7vw,99px);align-items:center}
+.guide-lead h1{font-size:clamp(42px,5.7vw,78px);line-height:1.02}
+.guide-lead>.host-stack>p:not(.serial){max-width:42ch;font-size:18px}
+.guide-choices{display:flex;gap:6px;flex-wrap:wrap}
+.guide-choices button{font-weight:600;border:1px solid var(--rule);min-height:46px;padding:8px 16px;border-radius:28px}
+.guide-choices button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.guide-stub{overflow:hidden;border-radius:30px;padding:24px 32px 30px;background:#d4eaff;align-self:stretch;min-width:0}
+.guide-stub[data-choice="1"]{background:#c9d5ff}
+.guide-stub[data-choice="2"]{background:#d7b2ff}
+.guide-stub .pass-art{width:65%;margin:0 auto 20px}
+.guide-stub .pass-perf{border-top:2px dashed white;margin:0 -32px 24px;height:0}
+.guide-stub .host-stack{gap:10px;min-height:178px}
+.guide-questions{margin:clamp(38px,7vw,88px) auto 0;max-width:710px}
+.guide-questions h2{margin-bottom:22px}
+.guide-questions summary{font-size:18px}
+.guide-questions p{color:#424d64;max-width:65ch;line-height:1.65}
+@media(prefers-reduced-motion:no-preference){.guide-stub,.guide-choices button{transition:background-color .28s ease,color .2s ease}}
+@media(max-width:760px){
+ .guide-lead{grid-template-columns:minmax(0,1fr);gap:18px}
+ .guide-choices button{padding:8px 10px;font-size:14px;flex:auto}
+ .guide-lead>.host-stack>p:not(.serial){font-size:16px}
+ .guide-stub{padding:12px 20px 21px;border-radius:22px}
+ .guide-stub .pass-art{width:145px;margin-bottom:12px}
+ .guide-stub .pass-perf{margin:0 -20px 18px}
+ .guide-stub .host-stack{min-height:0}
+}
+.guide-stub .pass-perf:before{left:-15px}
+.guide-stub .pass-perf:after{right:-15px}

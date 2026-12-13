@@ -7,12 +7,13 @@ import jsQR from 'jsqr';
 interface QrScannerProps {
   onScan: (value: string) => void;
   buttonLabel?: string;
+  disabled?: boolean;
 }
 
 /**
  * Phone-first camera QR scanner (`P2-06`) using BarcodeDetector when available and jsQR canvas decoding fallback.
  */
-export function QrScanner({ onScan, buttonLabel = 'Scan with Camera' }: QrScannerProps) {
+export function QrScanner({ onScan, buttonLabel = 'Scan with camera', disabled=false }: QrScannerProps) {
   const onResult = useRef(onScan);
   useEffect(()=>{onResult.current=onScan;},[onScan]);
   const [active, setActive] = useState(false);
@@ -64,12 +65,9 @@ export function QrScanner({ onScan, buttonLabel = 'Scan with Camera' }: QrScanne
           timerId = window.setTimeout(tick, 220);
         };
         timerId = window.setTimeout(tick, 250);
-      } catch (err) {
-        setCameraError(
-          err instanceof Error
-            ? `${err.message}. You can paste the check-in token manually below.`
-            : 'Camera permission unavailable. Paste check-in token manually below.',
-        );
+      } catch {
+        if (cancelled) return;
+        setCameraError('Camera unavailable. Allow camera access in your browser or enter the code below.');
         setActive(false);
       }
     }
@@ -85,7 +83,7 @@ export function QrScanner({ onScan, buttonLabel = 'Scan with Camera' }: QrScanne
   return (
     <div className="space-y-2">
       <button
-        type="button"
+        type="button" disabled={disabled} aria-pressed={active}
         onClick={() => setActive((v) => !v)}
         style={{
           borderColor: 'var(--hasp-border)',
@@ -96,7 +94,7 @@ export function QrScanner({ onScan, buttonLabel = 'Scan with Camera' }: QrScanne
       >
         {active ? (
           <>
-            <CameraSlash size={16} weight="duotone" /> Close Camera
+            <CameraSlash size={16} weight="duotone" /> Close camera
           </>
         ) : (
           <>
@@ -106,7 +104,7 @@ export function QrScanner({ onScan, buttonLabel = 'Scan with Camera' }: QrScanne
       </button>
 
       {cameraError && (
-        <div className="rounded-lg border border-amber-300/60 bg-amber-50/60 p-2 text-xs text-amber-800">
+        <div role="alert" className="rounded-lg border border-amber-300/60 bg-amber-50/60 p-2 text-xs text-amber-800">
           {cameraError}
         </div>
       )}

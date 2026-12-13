@@ -25,6 +25,10 @@ export function CheckInPass({data,amount,busy,act}:{
   const door = <>
     <QRCodeSVG title="Your personal check-in pass" value={personalCheckinToken} size={200} marginSize={3} className="pass-qr"/>
     <p className="pass-muted text-center">Show this pass to door staff. Keep it private.</p>
+    <details><summary>Show my ticket code</summary>
+      <p>Only share this with the person checking you in.</p>
+      <input aria-label="Private ticket code" readOnly value={personalCheckinToken} onFocus={e=>e.target.select()}/>
+    </details>
     {scanner}
   </>;
   return <>

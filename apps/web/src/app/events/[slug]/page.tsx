@@ -121,6 +121,7 @@ export default function EventRsvpPage() {
         <p>{deadline.getTime()>Date.now() ? 'Cancel by '+dateLabel(deadline.toISOString())+' to release the deposit.' : 'The early cancellation window has closed.'} If you miss check-in and the {e.grace_minutes}-minute grace period, the deposit may be collected. {destination}</p>
         {e.experiment_enabled && <p>Some guests receive reminders without a deposit as part of an attendance comparison.</p>}
         {e.waiver_min_shows && <p>Returning guests may qualify for a waiver after {e.waiver_min_shows} check-ins.</p>}
+        <Link href="/trust" className="pass-link">How deposits work</Link>
         {e.credit_toward_bill && <p>Ask the host about applying your deposit to your bill.</p>}
       </details>}
       <form onSubmit={reserve}>

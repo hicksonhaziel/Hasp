@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { ArrowRight, Check, Copy, Wallet } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { dateLabel } from './PassLayout';
@@ -52,6 +53,7 @@ export function PaymentChoice({data, amount, busy, act}:{
         <Wallet weight="duotone"/>{busy==='lock-invoice'?'Preparing payment…':`Use my Fiber wallet`}
       </button>}
       <p className="pass-muted">Fiber testnet · {c.asset==='HUSD'?'HUSD is a simulated stablecoin with no cash value.':'Use testnet funds only.'}</p>
+      <Link className="pass-link" href="/trust" target="_blank" rel="noopener noreferrer">How deposits work</Link>
     </div>
   </>;
 }

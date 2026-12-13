@@ -1,283 +1,150 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import {
-  ArrowLeft,
-  CheckCircle,
-  QrCode,
-  ShieldCheck,
-  WarningCircle,
-  WifiSlash,
-} from '@phosphor-icons/react';
-import { apiFetch, getSavedStaffToken, saveStaffToken } from '@/lib/api';
-import { remainingScans } from '@/lib/door';
-import { HaspMarkA } from '@/components/HaspMarkA';
-import { MotionSurface } from '@/components/MotionPrimitives';
-import { QrScanner } from '@/components/QrScanner';
+import {ArrowLeft,ArrowRight,CheckCircle,WifiSlash} from '@phosphor-icons/react';
+import {apiFetch,clearStaffToken,getSavedStaffToken,saveStaffToken} from '@/lib/api';
+import {remainingScans,staffCode} from '@/lib/door';
+import {HaspWordmark} from '@/components/HaspWordmark';
+import {QrScanner} from '@/components/QrScanner';
 
-interface StaffSessionInfo {
-  label: string;
-  eventId: string;
-  eventSlug: string;
-  eventTitle: string;
-}
+type Room={label:string;eventSlug:string;eventTitle:string};
+type Scan={personalToken:string;queuedAt:string};
 
-function StaffScannerInner() {
-  const params = useSearchParams();
-  const [tokenInput, setTokenInput] = useState('');
-  const [staffInfo, setStaffInfo] = useState<StaffSessionInfo | null>(null);
-  const [passToken, setPassToken] = useState('');
-  const [syncing,setSyncing] = useState(false);
-  const [queued, setQueued] = useState<Array<{ personalToken: string; queuedAt: string }>>([]);
-  const [resultMsg, setResultMsg] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export default function StaffScanner(){
+  const [room,setRoom]=useState<Room|null>(null);
+  const [entry,setEntry]=useState('');
+  const [pass,setPass]=useState('');
+  const [queued,setQueued]=useState<Scan[]>([]);
+  const [online,setOnline]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [result,setResult]=useState('');
+  const [count,setCount]=useState(0);
+  const started=useRef(false);
+  const sending=useRef(false);
 
-  const resolveStaffToken = useCallback(async (tok: string) => {
-    try {
-      const info = await apiFetch<StaffSessionInfo>('/api/staff/resolve',{
-        headers:{'x-hasp-staff-token':tok},
+  async function openRoom(value:string){
+    const code=staffCode(value);
+    if(!code){setError('Paste the staff link or code from your host.');return}
+    setBusy(true);setError('');
+    try{
+      const next=await apiFetch<Room>('/api/staff/resolve',{headers:{'x-hasp-staff-token':code}});
+      saveStaffToken(code);
+      setRoom(next);setEntry('');
+    }catch{
+      setError(navigator.onLine?'Couldn’t open this link. Check it with your host or ask for a fresh one.':'Connect to the internet to open the scanner.');
+    }finally{setBusy(false)}
+  }
+  useEffect(()=>{
+    if(!started.current){
+      started.current=true;
+      const link=new URLSearchParams(location.search).get('token');
+      const code=link??getSavedStaffToken();
+      if(link)history.replaceState(null,'',location.pathname);
+      if(code)void openRoom(code);
+    }
+    const update=()=>setOnline(navigator.onLine);
+    update();
+    window.addEventListener('online',update);window.addEventListener('offline',update);
+    return ()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)};
+  },[]);
+  useEffect(()=>{
+    if(!queued.length)return;
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[queued.length]);
+
+  async function send(items:Scan[]){
+    if(!room||sending.current||!items.length)return;
+    sending.current=true;setBusy(true);setError('');setResult('');
+    try{
+      const {results}=await apiFetch<{results:{ok:boolean}[]}>('/api/events/'+room.eventSlug+'/checkin-batch',{
+        method:'POST',headers:{'x-hasp-staff-token':getSavedStaffToken()??''},body:JSON.stringify({items}),
       });
-      saveStaffToken(tok);
-      setTokenInput('');
-      setStaffInfo(info);
-      if (window.location.search) window.history.replaceState(null,'',window.location.pathname);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
-
-  useEffect(() => {
-    const queryTok = params.get('token') ?? getSavedStaffToken();
-    if (queryTok) {
-
-      void resolveStaffToken(queryTok);
-    }
-  }, [params, resolveStaffToken]);
-
-  async function processPersonalPass(raw: string) {
-    const cleaned = raw.trim();
-    if (!cleaned.startsWith('hasp1.')) {
-      setError('Ask the guest to show their ticket QR code.');
-      return;
-    }
-    const cmtId = cleaned.split('.')[1];
-    setError(null);
-    setResultMsg(null);
-    try {
-      await apiFetch(`/api/commitments/${cmtId}/checkin`, {
-        method: 'POST', headers:{'x-hasp-staff-token':getSavedStaffToken() ?? ''},
-        body: JSON.stringify({
-          method: 'staff_scan',
-          personalToken: cleaned,
-          staffId: staffInfo?.label ?? 'door-staff',
-        }),
-      });
-      setResultMsg('Checked in. Ask the guest to open their ticket for the receipt.');
-      setPassToken('');
-    } catch (err) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setQueued(q=>q.some(scan=>scan.personalToken===cleaned)?q:[...q,{personalToken:cleaned,queuedAt:new Date().toISOString()}]);
-        setResultMsg('Offline. Keep this tab open to send the check-in when you reconnect.');
-      } else {
-        setError(err instanceof Error ? err.message : String(err));
+      const failed=remainingScans(items,items,results);
+      setQueued(current=>remainingScans(current,items,results));
+      const accepted=items.length-failed.length;
+      if(accepted){
+        setCount(n=>n+accepted);setPass('');
+        setResult(accepted===1?'Guest checked in.':accepted+' guests checked in.');
       }
-    }
+      if(failed.length)setError('Check the event and whether the guest is already in. Ask the host to review any unconfirmed tickets.');
+    }catch{
+      setError('Couldn’t confirm check-in. Check the connection and ask the host to review the guest list before retrying.');
+    }finally{sending.current=false;setBusy(false)}
   }
-
-  async function syncOfflineQueue() {
-    if (!staffInfo || queued.length === 0 || syncing) return;
-    setSyncing(true);
-    setError(null);
-    setResultMsg(null);
-    try {
-      const res = await apiFetch<{ results: {ok:boolean}[] }>(
-        `/api/events/${staffInfo.eventSlug}/checkin-batch`,
-        { method: 'POST', headers:{'x-hasp-staff-token':getSavedStaffToken() ?? ''}, body: JSON.stringify({ items: queued }) },
-      );
-      setQueued(current=>remainingScans(current,queued,res.results));
-      const failed = remainingScans(queued,queued,res.results).length;
-      if (failed) setError(failed+' still waiting. Check the tickets and try again.');
-      else setResultMsg('All saved check-ins confirmed.');
-    } catch {
-      setError('Couldn’t send check-ins. Keep this tab open and retry.');
-    } finally {
-      setSyncing(false);
+  function scan(raw:string){
+    const personalToken=raw.trim();
+    setResult('');setError('');
+    if(!/^hasp1\.[a-f0-9-]{36}\.[^.\s]+$/.test(personalToken)){
+      setError('Use the QR or private code on the guest’s ticket.');return;
     }
+    if(queued.some(q=>q.personalToken===personalToken)){
+      setError('This ticket is already waiting to be sent.');return;
+    }
+    const item={personalToken,queuedAt:new Date().toISOString()};
+    if(!navigator.onLine){
+      setQueued(q=>[...q,item]);setPass('');return;
+    }
+    void send([item]);
   }
-
-  return (
-    <div className="min-h-screen">
-      {/* Focused Staff App Bar ONLY — strictly no website navbar or footer */}
-      <header
-        style={{
-          backgroundColor: 'var(--hasp-surface)',
-          borderColor: 'var(--hasp-border)',
-        }}
-        className="border-b px-4 py-3"
-      >
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <HaspMarkA state="released" size={32} />
-            <div>
-              <div className="font-display text-base leading-none">Hasp Door Staff</div>
-              <div className="mt-0.5 text-[11px]" style={{ color: 'var(--hasp-text-muted)' }}>
-                {staffInfo ? `${staffInfo.eventTitle} · ${staffInfo.label}` : 'Check-in-only mode'}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/organiser"
-              style={{
-                borderColor: 'var(--hasp-border)',
-                backgroundColor: 'var(--hasp-surface-muted)',
-              }}
-              className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold"
-            >
-              <ArrowLeft size={13} weight="duotone" /> Exit
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-lg space-y-5 px-4 py-6">
-        {!staffInfo ? (
-          <MotionSurface className="p-6">
-            <div className="font-display text-xl">Check in guests</div>
-            <p className="mt-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-              Open the link from your host or paste your staff code here.
-            </p>
-            {!staffInfo && error && <p role="alert" className="pass-error">{error}</p>}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void resolveStaffToken(tokenInput.trim());
-              }}
-              className="mt-4 space-y-3"
-            >
-              <input
-                type="password"
-                required
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                placeholder="Staff code"
-                style={{
-                  backgroundColor: 'var(--hasp-surface-muted)',
-                  borderColor: 'var(--hasp-border)',
-                }}
-                className="w-full rounded-2xl border px-3.5 py-2.5 font-mono text-xs outline-none"
-              />
-              <button
-                type="submit"
-                style={{
-                  backgroundColor: 'var(--hasp-primary)',
-                  color: 'var(--hasp-primary-text)',
-                }}
-                className="w-full rounded-2xl px-4 py-2.5 text-xs font-semibold"
-              >
-                Start check-in
-              </button>
+  function close(){
+    if(queued.length&&!confirm('Leave and discard unsent check-ins?'))return;
+    clearStaffToken();setRoom(null);setCount(0);setPass('');setQueued([]);setResult('');setError('');
+  }
+  return <main className="host door-desk">
+    <header className="host-row host-space">
+      <HaspWordmark/>
+      {room?<button className="bare" onClick={close} disabled={busy}>End shift</button>:
+        <Link className="bare" href="/organiser"><ArrowLeft weight="duotone"/>Dashboard</Link>}
+    </header>
+    <div className="door-sheet host-enter" key={room?.eventSlug??'welcome'}>
+      <section className="door-stub">
+        <p className="serial">{room?room.label:'Staff entrance'}</p>
+        <h1>{room?room.eventTitle:'At the door'}</h1>
+        <svg viewBox="0 0 260 154" aria-hidden="true" fill="none" stroke="#171A21" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+          <ellipse cx="134" cy="138" rx="69" ry="4" fill="#171A21"/>
+          <g transform="rotate(-10 134 77)">
+            <path fill="#fff" d="M62 31h136v30a14 14 0 0 0 0 28v30H62V89a14 14 0 0 0 0-28Z"/>
+            <path d="M155 34v82" strokeDasharray="5 8"/>
+            <path d="M96 68V54m31 14V54M94 83q14 23 34 0"/>
+            <path d="M173 49v12m0 12v27" strokeWidth="7"/>
+          </g>
+          <path d="M21 47V18h31M208 18h31v29M21 104v29h31m156 0h31v-29"/>
+          <path className="door-beam" d="M31 75h198" stroke="#9EB3F7" strokeWidth="6"/>
+        </svg>
+        <p>{room?count+' checked in this shift':'Check in guests with a link from your host.'}</p>
+      </section>
+      <section className="host-stack door-actions">
+        {!online&&<p role="status" className="host-row"><WifiSlash weight="duotone"/>{room?'Offline. Scans need confirmation when you reconnect.':'Reconnect to start your shift.'}</p>}
+        {room?<>
+          <h2>Next guest</h2>
+          <p>Scan the QR on their ticket. Wait for confirmation before letting them in.</p>
+          <div className="door-camera"><QrScanner onScan={scan} disabled={busy} buttonLabel="Scan a ticket"/></div>
+          <details><summary>Enter a ticket code</summary>
+            <form className="host-stack" onSubmit={e=>{e.preventDefault();scan(pass)}}>
+              <label>Ask the guest to open “Show my ticket code”.
+                <input required autoComplete="off" placeholder="Paste ticket code" value={pass} onChange={e=>setPass(e.target.value)}/>
+              </label>
+              <button className="line" disabled={busy}>{online?'Check in':'Save for later'}</button>
             </form>
-          </MotionSurface>
-        ) : (
-          <MotionSurface className="p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-display text-xl">
-                <QrCode size={22} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                Scan Attendee Pass
-              </div>
-              <span
-                style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-              >
-                <ShieldCheck size={13} weight="duotone" /> Door staff
-              </span>
-            </div>
-
-            {resultMsg && (
-              <div
-                style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
-                className="flex items-center gap-2 rounded-2xl p-3 text-xs font-semibold"
-              >
-                <CheckCircle size={17} weight="duotone" />
-                <span>{resultMsg}</span>
-              </div>
-            )}
-
-            {error && (
-              <div
-                style={{ backgroundColor: 'var(--hasp-danger-soft)', color: 'var(--hasp-danger)' }}
-                className="flex items-center gap-2 rounded-2xl p-3 text-xs font-medium"
-              >
-                <WarningCircle size={17} weight="duotone" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <QrScanner onScan={(val) => void processPersonalPass(val)} buttonLabel="Scan a ticket" />
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (passToken.trim()) void processPersonalPass(passToken);
-              }}
-              className="flex gap-2"
-            >
-              <input
-                type="text"
-                value={passToken}
-                onChange={(e) => setPassToken(e.target.value)}
-                placeholder="Or paste hasp1... pass token"
-                style={{
-                  backgroundColor: 'var(--hasp-surface-muted)',
-                  borderColor: 'var(--hasp-border)',
-                }}
-                className="flex-1 rounded-2xl border px-3 py-2.5 font-mono text-xs outline-none"
-              />
-              <button
-                type="submit"
-                style={{
-                  backgroundColor: 'var(--hasp-primary)',
-                  color: 'var(--hasp-primary-text)',
-                }}
-                className="rounded-2xl px-4 py-2.5 text-xs font-semibold"
-              >
-                Verify
-              </button>
-            </form>
-
-            {queued.length > 0 && (
-              <button
-                type="button"
-                onClick={syncOfflineQueue} disabled={syncing}
-                style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold"
-              >
-                <WifiSlash size={15} weight="duotone" />
-                {syncing?'Sending…':'Send saved check-ins ('+queued.length+')'}
-              </button>
-            )}
-          </MotionSurface>
-        )}
-      </main>
+          </details>
+          {!!queued.length&&<div className="host-stack host-note" role="status">
+            <p>{queued.length} unconfirmed. Keep this tab open. Reloading clears unsent scans.</p>
+            <button className="ink" disabled={!online||busy} onClick={()=>send(queued)}>Send saved check-ins</button>
+          </div>}
+        </>:<form className="host-stack" onSubmit={e=>{e.preventDefault();void openRoom(entry)}}>
+          <h2>Start your shift</h2>
+          <label>Staff link or code<input value={entry} type="password" required autoComplete="off" placeholder="Paste here" onChange={e=>setEntry(e.target.value)}/></label>
+          <button className="ink" disabled={busy||!online}>Open scanner <ArrowRight weight="duotone"/></button>
+          <p className="hint">Your link works for one event. Keep it private and end your shift on shared devices.</p>
+        </form>}
+        {busy&&<p role="status">{room?'Checking tickets…':'Opening scanner…'}</p>}
+        {result&&<p className="host-row host-note" role="status"><CheckCircle weight="duotone"/>{result}</p>}
+        {error&&<p className="pass-error" role="alert">{error}</p>}
+      </section>
     </div>
-  );
-}
-
-export default function DoorStaffScannerPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="p-8 text-center text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-          Loading door scanner...
-        </div>
-      }
-    >
-      <StaffScannerInner />
-    </Suspense>
-  );
+  </main>;
 }
