@@ -96,7 +96,7 @@ export default function EventSettlementReportPage() {
         <div className="flex items-start justify-between gap-4 border-b pb-6" style={{ borderColor: 'var(--hasp-border)' }}>
           <div>
             <div className="flex items-center gap-2">
-              <HaspMarkA framed state="released" size={30} />
+              <HaspMarkA state="released" size={30} />
               <span className="font-mono text-xs font-semibold uppercase" style={{ color: 'var(--hasp-locked)' }}>
                 HASP SETTLEMENT FIELD REPORT
               </span>

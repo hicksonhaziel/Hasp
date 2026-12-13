@@ -1,3 +1,4 @@
+@import './pass.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -65,19 +66,7 @@ body {
   transition: background-color 200ms ease, color 200ms ease;
 }
 
-.hasp-gradient-mesh {
-  background-color: var(--hasp-bg);
-}
-
-[data-theme='dark'] .hasp-gradient-mesh,
-.dark .hasp-gradient-mesh {
-  background-color: var(--hasp-bg);
-}
-
-.hasp-spectrum-bar {
-  background: linear-gradient(90deg, #d4eaff 0%, #c5e4ff 25%, #c9d5ff 50%, #d7b2ff 75%, #c997fa 100%);
-}
-
+.hasp-spectrum-bar {background:var(--hasp-accent-periwinkle)}
 .hasp-surface-card {
   background-color: var(--hasp-surface);
   border: 1px solid var(--hasp-border);
@@ -99,12 +88,12 @@ body {
   }
 }
 
-.room-board, .ticket-stub {
+.room-board {
   margin-top: 1.25rem;
   padding: clamp(1rem, 3vw, 1.6rem);
   border: 1px solid var(--hasp-border);
   border-radius: 1.5rem;
-  background: linear-gradient(115deg, var(--hasp-surface), var(--hasp-surface-muted));
+  background: var(--hasp-surface-muted);
 }
 .room-grid {
   display: grid;
@@ -122,12 +111,8 @@ body {
 .room-counts { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin-top: 1rem; }
 .room-counts dt { font-size: .8125rem; }
 .room-counts dd { font: 600 1.25rem var(--font-mono); }
-.ticket-stub { position: relative; border-top: 2px dashed var(--hasp-accent-periwinkle); }
-.ticket-stub summary { cursor: pointer; padding: .875rem 0; }
-.ticket-stub strong { font: 1.5rem var(--font-display); }
-.ticket-stub code { overflow-wrap: anywhere; }
 :focus-visible { outline: 3px solid var(--hasp-locked); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) {
-  .ticket-stub, .room-grid svg { animation: hasp-arrive .28s ease-out both; }
+  .room-grid svg { animation: hasp-arrive .28s ease-out both; }
   @keyframes hasp-arrive { from { opacity: 0; transform: translateY(4px); } }
 }

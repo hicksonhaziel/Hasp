@@ -1,39 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { AnimatePresence, motion } from 'framer-motion';
-import {
-  ArrowLeft,
-  CalendarBlank,
-  CalendarPlus,
-  Check,
-  CheckCircle,
-  Code,
-  Copy,
-  Flask,
-  LockSimple,
-  MapPin,
-  PaperPlaneTilt,
-  QrCode,
-  ShieldCheck,
-  UsersThree,
-} from '@phosphor-icons/react';
+import { ArrowRight, Check, Copy, LockSimple, QrCode } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
-import {
-  API_BASE,
-  apiFetch,
-  formatAssetAmount,
-  formatDateRange,
-  getSavedAttendeeIdentifier,
-  saveAttendeeIdentifier,
-} from '@/lib/api';
-import { HaspAvatar } from '@/components/HaspAvatar';
-import { FadeInView, MotionSurface } from '@/components/MotionPrimitives';
+import { apiFetch, formatAssetAmount } from '@/lib/api';
+import { PassLayout, dateLabel } from '@/components/PassLayout';
 
 interface EventDetail {
+  localDemo: boolean;
   event: {
+    is_demo: boolean;
     id: string;
     slug: string;
     title: string;
@@ -65,499 +43,100 @@ interface EventDetail {
 }
 
 export default function EventRsvpPage() {
-  const { slug } = useParams<{ slug: string }>();
-  const [detail, setDetail] = useState<EventDetail | null>(null);
-  const [tgStatus, setTgStatus] = useState<{ configured: boolean; username: string | null } | null>(null);
+  const {slug} = useParams<{slug:string}>();
+  const [detail, setDetail] = useState<EventDetail>();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [telegramHandle, setTelegramHandle] = useState('');
+  const [verified, setVerified] = useState('');
+  const [telegram, setTelegram] = useState('');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
-  const [verified, setVerified] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-  const [copiedEmbed, setCopiedEmbed] = useState(false);
-  const [showQr, setShowQr] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+  const [share, setShare] = useState('');
+  const requestId = useRef('');
   useEffect(() => {
-    const saved = getSavedAttendeeIdentifier();
-    if (saved.includes('@') && !saved.startsWith('@')) {
-      setEmail(saved);
-    } else if (saved.startsWith('@')) {
-      setTelegramHandle(saved);
-    }
-    apiFetch<{ user?: {email: string} }>('/api/auth/session').then(({user}) => {
-      if (user) { setEmail(user.email); setVerified(user.email); }
+    setShare(window.location.origin+'/events/'+slug);
+    apiFetch<EventDetail>('/api/events/'+slug).then(setDetail).catch(() => setError('We couldn’t open this event. Check the link or try again.'));
+    apiFetch<{user?: {email:string}}>('/api/auth/session').then(({user}) => {
+      if (user) { setVerified(user.email); setEmail(user.email); }
     }).catch(() => undefined);
-    Promise.all([
-      apiFetch<EventDetail>(`/api/events/${slug}`),
-      apiFetch<{ configured: boolean; username: string | null }>('/api/telegram/status').catch(() => null),
-    ])
-      .then(([evData, tg]) => {
-        setDetail(evData);
-        setTgStatus(tg);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
-  }, [slug]);
+  },[slug]);
 
-  async function handleRsvp(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    setError(null);
+  if (!detail) return error ? <main className="pass-notice"><p>{error}</p><Link href="/" className="pass-link">Find another event</Link></main>
+    : <div className="pass-loading" role="status" aria-label="Opening event"/>;
+  const {event:e, counts, localDemo} = detail;
+  const left = Math.max(0,e.capacity-counts.registered_count);
+  const amount = formatAssetAmount(e.deposit_amount_shannons,e.asset);
+  const free = e.mode==='baseline_off' || e.deposit_amount_shannons==='0';
+  const deadline = new Date(Date.parse(e.starts_at)-e.cancel_cutoff_hours*3600000);
+  const closed = e.status!=='published' || Date.parse(e.ends_at)<=Date.now();
+  const needsCode = !localDemo && (!verified || verified !== email.trim().toLowerCase());
+  const policy = e.forfeit_split_json;
+  const destination = e.forfeit_policy==='split' && policy ?
+    `${policy.organiserPct}% goes to the host, ${policy.kickbackPct}% to attendees and ${policy.donationPct}% to the community fund.`
+    : e.forfeit_policy==='kickback' ? 'The deposit is shared with attendees.'
+    : e.forfeit_policy==='donation' ? 'The deposit goes to the community fund.' : 'The host can collect the deposit.';
+  async function reserve(ev:React.FormEvent) {
+    ev.preventDefault();
+    if (busy) return;
+    setBusy(true); setError('');
     try {
-      const cleanedEmail = email.trim();
-      if (verified !== cleanedEmail) {
-        await apiFetch(sent ? '/api/auth/code/verify' : '/api/auth/code', {
-          method: 'POST', body: JSON.stringify({ email: cleanedEmail, code }),
-        });
-        if (!sent) return setSent(true);
-        setVerified(cleanedEmail);
-        setSent(false);
+      if (needsCode) {
+        await apiFetch(sent ? '/api/auth/code/verify':'/api/auth/code',{method:'POST',body:JSON.stringify({email:email.trim(),code})});
+        if (!sent) {setSent(true);return;}
+        setVerified(email.trim().toLowerCase()); setSent(false);
       }
-      const cleanedTg = telegramHandle.trim();
-      if (cleanedEmail) saveAttendeeIdentifier(cleanedEmail);
-      else if (cleanedTg) saveAttendeeIdentifier(cleanedTg.startsWith('@') ? cleanedTg : `@${cleanedTg}`);
-
-      const res = await apiFetch<{ commitment: { id: string } }>(`/api/events/${slug}/rsvp`, {
-        method: 'POST',
-        body: JSON.stringify({
-          name,
-          ...(cleanedEmail ? { email: cleanedEmail } : {}),
-          ...(cleanedTg ? { telegramHandle: cleanedTg } : {}),
-        }),
+      requestId.current ||= crypto.randomUUID();
+      const {commitment} = await apiFetch<{commitment:{id:string}}>('/api/events/'+slug+'/rsvp',{
+        method:'POST', body:JSON.stringify({name:name.trim(),requestId:requestId.current,
+          ...(!localDemo && {email:email.trim()}),...(telegram.trim() && {telegramHandle:telegram.trim()})}),
       });
-      // Full-document navigation preserves COOP/COEP headers required on /commitments/[id] for WASM SharedArrayBuffer
-      window.location.assign(`/commitments/${res.commitment.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSubmitting(false);
-    }
+      if (localDemo) {
+        try { localStorage.setItem('hasp-demo:'+commitment.id,slug); } catch { /* Ticket URL still works. */ }
+      }
+      window.location.assign('/commitments/'+commitment.id);
+    } catch(err) {
+      setError(err instanceof Error && /code|email|wait before/i.test(err.message) ? err.message : 'We couldn’t confirm your place. Try again with the same details.');
+    } finally { setBusy(false); }
   }
 
-  function handleCopyShareLink() {
-    navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  }
-
-  function handleCopyEmbedSnippet() {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const code = `<iframe src="${origin}/embed/${slug}" width="100%" height="520" style="border:0;border-radius:20px;"></iframe>`;
-    navigator.clipboard?.writeText(code).catch(() => undefined);
-    setCopiedEmbed(true);
-    setTimeout(() => setCopiedEmbed(false), 1800);
-  }
-
-  if (!detail) {
-    return (
-      <main className="mx-auto max-w-3xl px-4 py-12 text-sm" style={{ color: 'var(--hasp-text-muted)' }}>
-        {error ? `Error: ${error}` : 'Loading event details...'}
-      </main>
-    );
-  }
-
-  const { event, counts } = detail;
-  const spotsLeft = Math.max(0, event.capacity - counts.registered_count);
-  const isFull = spotsLeft === 0;
-  const isCancelled = event.status === 'cancelled';
-  const depositLabel = formatAssetAmount(event.deposit_amount_shannons, event.asset);
-
-  const policySummary =
-    event.forfeit_policy === 'kickback'
-      ? 'No-show forfeits split automatically across attendees who show up.'
-      : event.forfeit_policy === 'donation'
-        ? `No-show forfeits route automatically to ${event.donation_destination || 'the community prize/donation pool'}.`
-        : event.forfeit_policy === 'split'
-          ? `Split settlement: ${event.forfeit_split_json?.organiserPct ?? 50}% host · ${event.forfeit_split_json?.kickbackPct ?? 30}% attendee kickback · ${event.forfeit_split_json?.donationPct ?? 20}% pool.`
-          : 'Settled only if you neither check in nor cancel before cutoff.';
-
-  return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <Link
-          href="/"
-          style={{ color: 'var(--hasp-text-muted)' }}
-          className="inline-flex items-center gap-1.5 font-medium hover:underline"
-        >
-          <ArrowLeft size={14} weight="duotone" /> All upcoming events
-        </Link>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleCopyShareLink}
-            style={{
-              borderColor: 'var(--hasp-border)',
-              backgroundColor: 'var(--hasp-surface)',
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold"
-          >
-            {copied ? <Check size={14} weight="duotone" /> : <Copy size={14} weight="duotone" />}
-            {copied ? 'Link copied' : 'Share'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowQr((s) => !s)}
-            style={{
-              borderColor: 'var(--hasp-border)',
-              backgroundColor: 'var(--hasp-surface)',
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold"
-          >
-            <QrCode size={14} weight="duotone" />
-            {showQr ? 'Hide QR' : 'Invite QR'}
-          </button>
-
-          <a
-            href={`${API_BASE}/api/events/${slug}/calendar.ics`}
-            style={{
-              borderColor: 'var(--hasp-border)',
-              backgroundColor: 'var(--hasp-surface)',
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold"
-          >
-            <CalendarPlus size={14} weight="duotone" /> Add .ics
-          </a>
-        </div>
-      </div>
-
-      <div className="grid gap-8 lg:grid-cols-12">
-        {/* Left Details Column */}
-        <FadeInView className="space-y-6 lg:col-span-7">
-          <MotionSurface className="overflow-hidden">
-            <div className="relative h-48 sm:h-56">
-              <img
-                src="/brand/event-cover-fiber.jpg"
-                alt={event.title}
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#11131A]/90 via-[#11131A]/35 to-transparent" />
-              <div className="absolute inset-x-6 bottom-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-white/95 px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#171A21]">
-                    {event.event_type.replaceAll('_', ' ')}
-                  </span>
-                  <span className="rounded-full bg-[#11131A]/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#D4EAFF] backdrop-blur">
-                    {event.asset} · {event.mode === 'lock_at_rsvp' ? 'Confirm now' : 'Reserve first'}
-                  </span>
-                  {isCancelled && (
-                    <span className="rounded-full bg-red-600 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
-                      CANCELLED
-                    </span>
-                  )}
-                </div>
-                <h1 className="mt-2.5 font-display text-2xl text-white sm:text-3xl">{event.title}</h1>
-              </div>
-            </div>
-
-            <div className="p-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b" style={{ borderColor: 'var(--hasp-border)' }}>
-                <div className="flex items-center gap-3">
-                  <HaspAvatar role="organiser" size={42} alt={event.organisation_name} />
-                  <div>
-                    <div className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                      Hosted by
-                    </div>
-                    <div className="font-semibold">{event.organisation_name}</div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                    Refundable commitment
-                  </div>
-                  <div className="font-mono text-lg font-bold" style={{ color: 'var(--hasp-locked)' }}>
-                    {depositLabel}
-                  </div>
-                </div>
-              </div>
-
-              <p className="mt-5 text-sm leading-relaxed sm:text-base" style={{ color: 'var(--hasp-text-muted)' }}>
-                {event.description}
-              </p>
-
-              <div className="mt-6 grid gap-3 sm:grid-cols-3 text-xs">
-                <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-3.5">
-                  <div className="flex items-center gap-1.5 font-semibold">
-                    <CalendarBlank size={15} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                    When
-                  </div>
-                  <div className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
-                    {formatDateRange(event.starts_at, event.ends_at)}
-                  </div>
-                </div>
-
-                <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-3.5">
-                  <div className="flex items-center gap-1.5 font-semibold">
-                    <MapPin size={15} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                    Where
-                  </div>
-                  <div className="mt-1 break-words" style={{ color: 'var(--hasp-text-muted)' }}>
-                    {event.location_or_url || 'Venue to be announced'}
-                  </div>
-                </div>
-
-                <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-3.5">
-                  <div className="flex items-center gap-1.5 font-semibold">
-                    <UsersThree size={15} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                    Capacity
-                  </div>
-                  <div className="mt-1 font-mono font-semibold" style={{ color: 'var(--hasp-released)' }}>
-                    {counts.registered_count}/{event.capacity} · {isFull ? `${counts.waitlisted_count} waitlisted` : `${spotsLeft} open`}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </MotionSurface>
-
-          {/* Deposit Rules & Protocol Clarity Card */}
-          <MotionSurface className="p-6">
-            <div className="flex items-center gap-2 font-display text-lg">
-              <ShieldCheck size={20} weight="duotone" style={{ color: 'var(--hasp-released)' }} />
-              Your {depositLabel} deposit · {event.asset === 'HUSD' ? 'Simulated testnet asset' : 'Testnet'}
-            </div>
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 text-xs leading-relaxed">
-              <div style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }} className="rounded-2xl p-4">
-                <div className="font-semibold">Check in or cancel early</div>
-                <p className="mt-1 opacity-90">
-                  Check in by {new Date(new Date(event.ends_at).getTime() + event.grace_minutes * 60000).toLocaleString()} or cancel at least {event.cancel_cutoff_hours}h before the start. Hasp will request release of the deposit.
-                </p>
-              </div>
-              <div style={{ backgroundColor: 'var(--hasp-surface-muted)' }} className="rounded-2xl p-4">
-                <div className="font-semibold">Policy if Absent</div>
-                <p className="mt-1" style={{ color: 'var(--hasp-text-muted)' }}>
-                  {policySummary}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-2 text-xs">
-              {event.waiver_min_shows ? (
-                <span
-                  style={{ backgroundColor: 'var(--hasp-released-soft)', color: 'var(--hasp-released)' }}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold"
-                >
-                  <CheckCircle size={14} weight="duotone" />
-                  Loyalty Waiver: {event.waiver_min_shows}+ past shows (&ge;80%) waive deposit automatically
-                </span>
-              ) : null}
-              {event.experiment_enabled && (
-                <span
-                  style={{ backgroundColor: 'var(--hasp-locked-soft)', color: 'var(--hasp-locked)' }}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold"
-                >
-                  <Flask size={14} weight="duotone" />
-                  A/B Attendance Study active
-                </span>
-              )}
-              {event.credit_toward_bill && (
-                <span
-                  style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold"
-                >
-                  Appointment deposit counts as booking credit
-                </span>
-              )}
-            </div>
-
-            {/* Embed + QR collapsible */}
-            <AnimatePresence>
-              {showQr && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  className="overflow-hidden"
-                >
-                  <div
-                    style={{ borderColor: 'var(--hasp-border)' }}
-                    className="mt-5 flex flex-col items-center gap-4 border-t pt-5 sm:flex-row sm:justify-between"
-                  >
-                    <div className="rounded-2xl bg-white p-3 shadow-sm">
-                      <QRCodeSVG value={typeof window !== 'undefined' ? window.location.href : slug} size={136} />
-                    </div>
-                    <div className="flex-1 text-xs" style={{ color: 'var(--hasp-text-muted)' }}>
-                      <div className="font-semibold" style={{ color: 'var(--hasp-text)' }}>
-                        Embed this RSVP card anywhere
-                      </div>
-                      <p className="mt-1">
-                        Drop our lightweight no-chrome widget into Meetup descriptions, Notion docs, or event microsites.
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={handleCopyEmbedSnippet}
-                          style={{
-                            backgroundColor: 'var(--hasp-surface-muted)',
-                            borderColor: 'var(--hasp-border)',
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold"
-                        >
-                          <Code size={14} weight="duotone" />
-                          {copiedEmbed ? 'Copied iframe code' : 'Copy embed snippet'}
-                        </button>
-                        <Link
-                          href={`/embed/${slug}`}
-                          style={{ color: 'var(--hasp-locked)' }}
-                          className="inline-flex items-center gap-1 px-2 py-1.5 font-semibold underline"
-                        >
-                          Preview widget
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </MotionSurface>
-        </FadeInView>
-
-        {/* Right Sticky RSVP Card */}
-        <FadeInView delay={0.1} className="lg:col-span-5">
-          <MotionSurface className="sticky top-24 p-6 sm:p-7">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-2xl">
-                {isFull ? 'Join the Waitlist' : 'Reserve your spot'}
-              </h2>
-              <span
-                style={{
-                  backgroundColor: 'var(--hasp-locked-soft)',
-                  color: 'var(--hasp-locked)',
-                }}
-                className="rounded-full px-3 py-1 font-mono text-xs font-semibold"
-              >
-                {depositLabel}
-              </span>
-            </div>
-            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--hasp-text-muted)' }}>
-              {isFull
-                ? 'If someone cancels or releases a hold, waitlisted guests get a timed claim link.'
-                : 'Step 1: Reserve your seat -> Step 2: Lock your refundable Fiber hold on your personal ticket.'}
-            </p>
-
-            {error && (
-              <div
-                style={{
-                  backgroundColor: 'var(--hasp-danger-soft)',
-                  color: 'var(--hasp-danger)',
-                }}
-                className="mt-4 rounded-2xl p-3 text-xs font-medium"
-              >
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleRsvp} className="mt-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold">Your name *</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Alex Chen"
-                  style={{
-                    backgroundColor: 'var(--hasp-surface-muted)',
-                    borderColor: 'var(--hasp-border)',
-                  }}
-                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold">Email for your ticket</label>
-                <input
-                  type="email" required
-                  value={email}
-                  onChange={(e) => { setEmail(e.target.value); setSent(false); setCode(''); }}
-                  placeholder="alex@example.com"
-                  style={{
-                    backgroundColor: 'var(--hasp-surface-muted)',
-                    borderColor: 'var(--hasp-border)',
-                  }}
-                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold">Telegram handle (optional)</label>
-                <input
-                  type="text"
-                  value={telegramHandle}
-                  onChange={(e) => setTelegramHandle(e.target.value)}
-                  placeholder="@alex_fiber"
-                  style={{
-                    backgroundColor: 'var(--hasp-surface-muted)',
-                    borderColor: 'var(--hasp-border)',
-                  }}
-                  className="mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none focus:ring-2"
-                />
-              </div>
-
-              {sent && <label className="block text-sm">Check your email for a six-digit code
-                <input required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-                  className="mt-2 w-full rounded-xl border p-3 font-mono" value={code} onChange={e => setCode(e.target.value)} />
-                <button type="button" onClick={() => { setSent(false); setCode(''); }} className="py-3 underline">Request another code</button>
-              </label>}
-              <button
-                type="submit"
-                disabled={submitting || isCancelled}
-                style={{
-                  backgroundColor: 'var(--hasp-primary)',
-                  color: 'var(--hasp-primary-text)',
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold transition-transform hover:-translate-y-0.5 disabled:opacity-50"
-              >
-                <LockSimple size={16} weight="duotone" />
-                {submitting
-                  ? 'Please wait…'
-                  : verified !== email.trim() && !sent ? 'Email me a code'
-                  : isFull
-                    ? 'Join Waitlist'
-                    : 'Reserve my seat'}
-              </button>
-            </form>
-
-            {tgStatus?.configured && (
-              <div
-                style={{
-                  backgroundColor: 'var(--hasp-surface-muted)',
-                  borderColor: 'var(--hasp-border)',
-                }}
-                className="mt-5 flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  <PaperPlaneTilt size={18} weight="duotone" style={{ color: 'var(--hasp-locked)' }} />
-                  <div>
-                    <div className="font-semibold">Prefer Telegram?</div>
-                    <div style={{ color: 'var(--hasp-text-muted)' }}>
-                      Send <code className="font-mono">/rsvp {slug}</code> to the Hasp bot.
-                    </div>
-                  </div>
-                </div>
-                {tgStatus.username ? (
-                  <a
-                    href={`https://t.me/${tgStatus.username.replace(/^@/, '')}?start=${slug}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ color: 'var(--hasp-locked)' }}
-                    className="font-semibold underline"
-                  >
-                    Open Bot
-                  </a>
-                ) : (
-                  <Link href="/me" style={{ color: 'var(--hasp-locked)' }} className="font-semibold underline">
-                    Manage Alerts
-                  </Link>
-                )}
-              </div>
-            )}
-          </MotionSurface>
-        </FadeInView>
-      </div>
-    </main>
-  );
+  return <PassLayout slug={slug} start={e.starts_at} end={e.ends_at} title={e.title} host={e.organisation_name}
+    caption={e.event_type.replaceAll('_',' ')} location={e.location_or_url} mood={closed?'closed':'invite'} demo={e.is_demo}>
+    <h2>{closed ? e.status==='cancelled'?'Event cancelled':'This event is over' : left ? 'Save your seat' : 'Join the waitlist'}</h2>
+    {e.description && !localDemo && <p className="mb-4 whitespace-pre-line">{e.description}</p>}
+    {!closed && <>
+      <p>{!left ? 'We’ll offer you a spot if one opens up. No deposit is needed to join the queue.' :
+        free ? 'Free entry. Bring your ticket to check in.' :
+        'Check in to release your deposit, or cancel early to pass your seat to someone waiting.'}</p>
+      <div className="pass-line"><span className="inline-flex items-center gap-2"><LockSimple weight="duotone" size={19}/>{free?'Admission':'Refundable deposit'}</span>
+        <b>{free?'Free':amount}</b></div>
+      <p className="pass-muted mt-1">{localDemo ? 'Demo funds provided by Hasp. No wallet needed.' : e.asset==='HUSD'?'HUSD is a test token with no cash value.':'Fiber testnet funds only.'}</p>
+      {!free && <details><summary>Cancellation and no-show policy</summary>
+        <p>{deadline.getTime()>Date.now() ? 'Cancel by '+dateLabel(deadline.toISOString())+' to release the deposit.' : 'The early cancellation window has closed.'} If you miss check-in and the {e.grace_minutes}-minute grace period, the deposit may be collected. {destination}</p>
+        {e.experiment_enabled && <p>Some guests receive reminders without a deposit as part of an attendance comparison.</p>}
+        {e.waiver_min_shows && <p>Returning guests may qualify for a waiver after {e.waiver_min_shows} check-ins.</p>}
+        {e.credit_toward_bill && <p>Ask the host about applying your deposit to your bill.</p>}
+      </details>}
+      <form onSubmit={reserve}>
+        {!sent && <label>{localDemo?'Name on your demo ticket':'Your name'}<input value={name} autoComplete={localDemo?'off':'name'} required maxLength={120} onChange={ev=>setName(ev.target.value)} pattern={'.*\\S.*'} placeholder={localDemo?'Choose a nickname':'Full name'}/></label>}
+        {!localDemo && !sent && <><label>Email for your ticket<input type="email" value={email} autoComplete="email" required onChange={ev=>setEmail(ev.target.value)}/></label>
+          <details><summary>Add Telegram handle (optional)</summary><label>Telegram handle<input value={telegram} onChange={ev=>setTelegram(ev.target.value)} /></label></details></>}
+        {sent && <><label>Enter the six digits sent to {email}<input autoFocus required maxLength={6} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" value={code} onChange={ev=>setCode(ev.target.value)}/></label>
+          <button type="button" className="pass-link" onClick={()=>{setSent(false);setCode('');}}>Change email or resend</button></>}
+        {error && <p role="alert" className="pass-error">{error}</p>}
+        <button className="pass-primary" disabled={busy}>{busy?'Just a moment…':needsCode && !sent?'Email me a code':!left?'Join waitlist':free?'Get my ticket':'Continue'} <ArrowRight weight="duotone"/></button>
+        <p className="pass-muted text-center">{left ? left+' of '+e.capacity+' seats available' : counts.waitlisted_count+' waiting'}</p>
+      </form>
+    </>}
+    {closed && <Link className="pass-link" href="/#events">Browse events</Link>}
+    <details className="mt-4"><summary>Invite someone</summary>
+      {share && <QRCodeSVG value={share} className="pass-qr" size={144}/>}
+      <button className="pass-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(share);setCopied(true)}catch{setError('Copy the event address from your browser.')}}}>
+        {copied?<Check weight="duotone"/>:<Copy weight="duotone"/>}{copied?'Link copied':'Copy invite link'}</button>
+      <a className="pass-link" href={'/embed/'+slug}><QrCode weight="duotone"/>Preview event widget</a>
+      <details><summary>Embed on your site</summary><textarea readOnly aria-label="Embed code" value={'<iframe src="'+share.replace('/events/','/embed/')+'" width="100%" height="520" title="Event invitation"></iframe>'}/></details>
+    </details>
+  </PassLayout>;
 }

@@ -48,7 +48,7 @@ export function AppShell({
   }
 
   return (
-    <div className="flex min-h-screen flex-col hasp-gradient-mesh">
+    <div className="flex min-h-screen flex-col">
       <header
         style={{
           backgroundColor: 'rgba(255, 255, 255, 0.92)',

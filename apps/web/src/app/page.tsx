@@ -304,7 +304,7 @@ export default function HomePage() {
                         alt=""
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#11131A]/80 via-[#11131A]/30 to-transparent" />
+                      <div className="absolute inset-0 bg-[#11131A]/55" />
                       <div className="absolute inset-x-4 top-3 flex items-center justify-between">
                         <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#171A21]">
                           {ev.event_type}

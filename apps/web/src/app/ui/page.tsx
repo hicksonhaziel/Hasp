@@ -60,7 +60,7 @@ export default function DesignSystemShowcasePage() {
             Driven by Framer Motion spring physics matching commitment state transitions.
           </p>
           <div className="mt-6 flex items-center gap-6">
-            <HaspMarkA framed state={markState} size={84} className="rounded-3xl" />
+            <HaspMarkA state={markState} size={84} className="rounded-3xl" />
             <div className="flex items-center gap-3">
               <HaspAvatar role="organiser" size={48} />
               <HaspAvatar role="attendee" size={48} />

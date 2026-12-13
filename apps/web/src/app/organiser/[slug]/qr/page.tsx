@@ -44,7 +44,7 @@ export default function DoorQrKioskPage() {
   }, [refreshQr]);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-between hasp-gradient-mesh px-6 py-8">
+    <main className="flex min-h-screen flex-col items-center justify-between px-6 py-8">
       {/* Ultra-minimal unobtrusive kiosk corner bar */}
       <div className="flex w-full max-w-4xl items-center justify-between">
         <Link
