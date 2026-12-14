@@ -1,5 +1,5 @@
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+  process.env.NEXT_PUBLIC_API_URL === 'same-origin' ? '' : process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 const SESSION_KEY = 'hasp-organiser-session';
 const STAFF_KEY = 'hasp-staff-token';
