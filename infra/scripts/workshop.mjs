@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const sharp=createRequire(new URL('../../apps/api/package.json',import.meta.url))('sharp');
-const base='http://127.0.0.1:4000/api/';
+const base=process.env.HASP_PHONE==='true'?'http://127.0.0.1:4180/api/':'http://127.0.0.1:4000/api/';
 let token;
 async function call(path,body){
   const response=await fetch(base+path,{redirect:'error',method:body?'POST':'GET',
@@ -27,6 +27,6 @@ const {event}=await call('events',{requestId,demo:true,organisationName:name,
   description:'One bench, one kit. Wire a tiny keyboard, patch your first bass line and take the synth home. All parts provided.',
   flyer:'data:image/webp;base64,'+flyer.toString('base64'),
   startsAtIso:start.toISOString(),endsAtIso:new Date(+start+90*60000).toISOString(),
-  capacity:1,mode:'lock_at_rsvp',cancelCutoffHours:1,asset:'HUSD',depositCkb:'2'});
+  capacity:process.env.HASP_PHONE==='true'?4:1,mode:'lock_at_rsvp',cancelCutoffHours:1,asset:'HUSD',depositCkb:'2'});
 assert.ok(event.is_demo && event.cover_image_url);
-console.log(start.toISOString(),'http://localhost:3000/events/'+event.slug,'http://localhost:3000/organiser/'+event.slug);
+if(process.env.HASP_PHONE==='true')console.log(event.slug);else console.log(start.toISOString(),'http://localhost:3000/events/'+event.slug,'http://localhost:3000/organiser/'+event.slug);

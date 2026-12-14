@@ -1,0 +1,17 @@
+# Private phone rehearsal
+
+Keep the laptop awake, PostgreSQL, the three Fiber nodes and the tunnel online. Use sample names only. The production alias hosts a temporary test frontend. This is separate from the local recording event.
+
+1. On the laptop open http://127.0.0.1:4178/ and scan the single-use QR using the phone camera. Keep the same browser open. The invitation grants access to one reservation for 12 hours. Reload the laptop page for another tester.
+2. Choose a nickname and continue. Use demo funds for the first pass. Once the phone has a ticket, open the venue screen on the laptop and choose **Scan the venue code** in Hasp. Allow camera access. Confirm the receipt.
+3. For a separate wallet run, use a new pairing in another browser. Choose **Use my Fiber wallet**. Only proceed if the wallet supports Fiber testnet hold invoices and the exact [HUSD asset](../packages/engine/src/udt.ts), and has a funded route. Match the 2 HUSD amount. Never use real funds or retry an uncertain payment. Retain the ticket until the hold is released. Record the phone model, browser, wallet version and outcome without recording private codes.
+
+## Operator notes
+
+The Next.js project root is apps/web. Build @hasp/ui before the web app. Set NEXT_PUBLIC_API_URL to same-origin and HASP_API_ORIGIN to the HTTPS origin returned by cloudflared. Update the latter and rebuild when the temporary URL changes.
+
+Run the API on 127.0.0.1:4180 with a dedicated local PostgreSQL schema, isolated persistent keys and local demo flags. Disable all external delivery. Keep its origin equal to the Vercel alias. Use a separate schema from the preview. Keep port 4180 private.
+
+Run `HASP_PHONE=true node infra/scripts/workshop.mjs` with a future UTC start as the argument, saving the printed slug to ~/.local/state/hasp-phone/slug. Run `node infra/scripts/phone.mjs` with PUBLIC_WEB_URL set to the Vercel alias. The gateway requires qrencode. Tunnel only 127.0.0.1:4179. The separate 4178 interface is laptop-only. Never tunnel an unrestricted demo API or node RPC. The gateway keeps session bindings in memory. Finish open holds before stopping or restarting it. On interruption the operator must reconcile using the isolated API and its original keys.
+
+The deployed Chrome rehearsal used a Hasp-operated testnet payer and manual venue code entry. It confirmed an RSVP, hold, check-in and receipt. This does not establish physical camera or independent wallet compatibility.

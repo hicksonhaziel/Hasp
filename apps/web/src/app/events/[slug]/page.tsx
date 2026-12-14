@@ -10,6 +10,7 @@ import {deviceProfile} from '@/components/ProfileEditor';
 import { PassLayout, dateLabel } from '@/components/PassLayout';
 
 interface EventDetail {
+  phonePairRequired?:boolean;
   localDemo: boolean;
   event: {
     is_demo: boolean;
@@ -122,7 +123,8 @@ function Invitation({slug}:{slug:string}){
     caption={e.event_type.replaceAll('_',' ')} location={e.location_or_url} mood={closed?'closed':'invite'} demo={e.is_demo}>
     <h2>{closed ? e.status==='cancelled'?'Event cancelled':'This event is over' : left ? 'Save your seat' : 'Join the waitlist'}</h2>
     {e.description && <p className="mb-4 whitespace-pre-line">{e.description}</p>}
-    {!closed && <>
+    {!closed && detail.phonePairRequired && <p className="mt-4">This is a private phone test. Scan the pairing QR on the host’s laptop to reserve your seat.</p>}
+    {!closed && !detail.phonePairRequired && <>
       <p>{!left ? 'We’ll offer you a spot if one opens up. No deposit is needed to join the queue.' :
         free ? 'Free entry. Bring your ticket to check in.' :
         'Check in to release your deposit, or cancel early to pass your seat to someone waiting.'}</p>

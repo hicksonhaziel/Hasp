@@ -13,11 +13,11 @@ export default function SignIn(){
   const [sent,setSent]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const [config,setConfig]=useState<{localDemo:boolean;emailConfigured:boolean}>();
+  const [config,setConfig]=useState<{localDemo:boolean;emailConfigured:boolean;phoneTest?:boolean}>();
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
     setCreate(params.get('create')==='1');
-    apiFetch<{localDemo:boolean;emailConfigured:boolean}>('/api/auth/session')
+    apiFetch<{localDemo:boolean;emailConfigured:boolean;phoneTest?:boolean}>('/api/auth/session')
       .then(data=>setConfig({...data,localDemo:data.localDemo && params.get('returnTo')!=='me' && !params.has('ticket')}))
       .catch(()=>setError('Couldn’t reach Hasp. Refresh to try again.'));
   },[]);
@@ -40,6 +40,10 @@ export default function SignIn(){
     } catch(err){setError(err instanceof Error?err.message:'Try again.');setBusy(false)}
     finally{if(!sent&&!demo)setBusy(false)}
   }
+  if(config?.phoneTest)return <main className="host host-login"><HaspWordmark/><section className="pass-notice">
+    <h1 className="pass-title">Guest preview</h1><p>Host controls stay on the workshop laptop. Scan the pairing QR there to try a guest ticket.</p>
+    <a className="pass-primary" href="/#events">View workshop</a>
+  </section></main>;
   const demoOnly=config?.localDemo&&!config.emailConfigured;
   return <main className="host host-login">
     <HaspWordmark/>
