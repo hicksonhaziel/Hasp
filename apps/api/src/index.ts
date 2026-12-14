@@ -1,9 +1,14 @@
+import { deploymentIssues } from "./deployment.js";
 import { createPool, runMigrations } from '@hasp/db';
 import { FiberClient, JsonlEvidenceSink } from '@hasp/fiber-client';
 import { loadConfig } from './config.js';
 import { buildServer } from './server.js';
 
 const config = loadConfig();
+if (process.env.HASP_HOSTED === "true") {
+  const issues = deploymentIssues(process.env);
+  if (issues.length) throw new Error(issues.join("\n"));
+}
 const pool = createPool(config.databaseUrl);
 await runMigrations(pool);
 
@@ -11,16 +16,19 @@ const evidenceSink = new JsonlEvidenceSink(config.evidenceFilePath);
 const hubNode = new FiberClient({
   rpcUrl: config.hubRpcUrl,
   nodeLabel: 'hub',
+  authToken: process.env.FIBER_HUB_AUTH_TOKEN?.trim() || undefined,
   evidenceSink,
 });
 const organiserNode = new FiberClient({
   rpcUrl: config.organiserRpcUrl,
   nodeLabel: 'organiser',
+  authToken: process.env.FIBER_ORGANISER_AUTH_TOKEN?.trim() || undefined,
   evidenceSink,
 });
 const attendeeSandboxNode = new FiberClient({
   rpcUrl: config.attendeeSandboxRpcUrl,
   nodeLabel: 'attendee-sandbox',
+  authToken: process.env.FIBER_ATTENDEE_AUTH_TOKEN?.trim() || undefined,
   evidenceSink,
 });
 
