@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="840" viewBox="0 0 800 560">
+ <defs>
+  <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1.6" fill="#11131a" opacity=".33"/></pattern>
+  <g id="dial" stroke="#11131a" stroke-width="5"><circle r="32" fill="#11131a"/><circle cy="-5" r="30" fill="#d4eaff"/><path d="M0 -31V-15" stroke-linecap="round"/></g>
+  <path id="spark" d="M0 -56 Q4 -4 48 0 Q4 4 0 56 Q-4 4 -48 0 Q-4 -4 0 -56" fill="#f6f9ff" stroke="#11131a" stroke-width="4"/>
+ </defs>
+ <path fill="#c9d5ff" d="M0 0h800v560H0z"/>
+ <path fill="url(#dots)" d="M0 0h800v560H0z"/>
+ <circle cx="388" cy="295" r="255" fill="#d4eaff"/>
+ <g fill="none" stroke-linecap="round">
+  <path id="cord" d="M-30 366C180 430 87 50 250 86S427 178 493 60S786 21 710 206S647 500 855 452" stroke="#11131a" stroke-width="31"/>
+  <path d="M-30 366C180 430 87 50 250 86S427 178 493 60S786 21 710 206S647 500 855 452" stroke="#c997fa" stroke-width="20"/>
+ </g>
+ <g transform="translate(394 287) rotate(-12)">
+  <rect x="-245" y="-134" width="510" height="310" rx="37" fill="#11131a"/>
+  <rect x="-255" y="-155" width="510" height="310" rx="37" fill="#d7b2ff" stroke="#11131a" stroke-width="7"/>
+  <rect x="-222" y="-122" width="165" height="84" rx="16" fill="#11131a"/>
+  <path d="M-207 -80h19l8 -22 16 46 15 -46 16 46 14 -46 12 22h34" fill="none" stroke="#c5e4ff" stroke-width="6" stroke-linejoin="round"/>
+  <use href="#dial" transform="translate(5 -75) rotate(38)"/><use href="#dial" transform="translate(91 -75) rotate(-27)"/>
+  <g fill="#11131a"><circle cx="158" cy="-99" r="10"/><circle cx="196" cy="-99" r="10"/><path d="M157 -70q20 31 40 0" stroke="#11131a" stroke-width="7" fill="none" stroke-linecap="round"/></g>
+  <rect x="-224" y="-9" width="448" height="134" rx="11" stroke="#11131a" stroke-width="6" fill="#f6f9ff"/>
+  <path stroke="#11131a" stroke-width="5" d="M-160 -8v132M-96 -8v132M-32 -8v132M32 -8v132M96 -8v132M160 -8v132"/>
+  <path stroke="#11131a" stroke-width="36" d="M-160 -9v77M-96 -9v77M32 -9v77M96 -9v77M160 -9v77"/>
+ </g>
+ <use href="#spark" x="96" y="144"/><use href="#spark" x="684" y="392"/>
+ <use href="#spark" transform="translate(742 330) scale(.46)"/>
+</svg>
