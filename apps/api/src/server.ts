@@ -299,20 +299,20 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
   app.get('/openapi.json', async () => app.swagger());
 
-  app.get('/health', async () => {
-    await deps.pool.query('SELECT 1');
-    const [hubInfo, orgInfo] = await Promise.all([
-      deps.hubNode.nodeInfo(),
-      deps.organiserNode.nodeInfo(),
-    ]);
-    return {
-      ok: true,
-      db: 'connected',
-      nodes: {
-        hub: { version: hubInfo.version, pubkey: hubInfo.pubkey },
-        organiser: { version: orgInfo.version, pubkey: orgInfo.pubkey },
-      },
-    };
+  // Share concurrent probes. Public reads must not write topology snapshots.
+  let probe: Promise<boolean> | undefined;
+  function nodesReachable() {
+    if (!probe) {
+      probe = Promise.all([deps.hubNode.nodeInfo(), deps.organiserNode.nodeInfo()])
+        .then(([hub, organiser]) => Boolean(hub.version && organiser.version))
+        .catch(() => false)
+        .finally(() => { setTimeout(() => { probe = undefined; }, 5000).unref(); });
+    }
+    return probe;
+  }
+  app.get('/health', async (_req, reply) => {
+    const ok = await deps.pool.query('SELECT 1').then(nodesReachable).catch(() => false);
+    return reply.code(ok ? 200 : 503).send({ ok });
   });
 
   // --- P2-01: Magic link auth, session & scoped check-in staff role ---
@@ -1601,28 +1601,10 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   app.get('/api/status', async () => {
-    const [topology, killSwitch, flags, reconRes, latencyRes] = await Promise.all([
-      snapshotNodesAndChannels(deps.pool, [
-        { id: 'hub', label: 'Hasp Hub', rpcUrl: deps.config.hubRpcUrl, client: deps.hubNode },
-        { id: 'organiser', label: 'Organiser / Settlement', rpcUrl: deps.config.organiserRpcUrl, client: deps.organiserNode },
-        { id: 'attendee-sandbox', label: 'Attendee Sandbox', rpcUrl: deps.config.attendeeSandboxRpcUrl, client: deps.attendeeSandboxNode },
-      ]),
-      getKillSwitch(deps.pool),
-      listFeatureFlags(deps.pool),
-      deps.pool.query('SELECT ran_at, checked_commitments, drift_count FROM reconciliation_runs ORDER BY ran_at DESC LIMIT 1'),
-      deps.pool.query<{ avg_ms: string | null; cnt: number }>(
-        `SELECT ROUND(AVG(release_latency_ms))::text AS avg_ms, COUNT(*)::int AS cnt FROM commitments WHERE release_latency_ms IS NOT NULL`,
-      ),
-    ]);
-    return {
-      status: topology.nodes.every((n) => n.healthy) && !killSwitch.enabled ? 'operational' : 'degraded',
-      nodes: topology.nodes,
-      channelsCount: topology.channels.length,
-      killSwitch,
-      featureFlags: flags,
-      latestReconciliation: reconRes.rows[0] ?? null,
-      releaseStats: latencyRes.rows[0] ?? { avg_ms: null, cnt: 0 },
-    };
+    const available = await getKillSwitch(deps.pool)
+      .then(async pause => !pause.enabled && await nodesReachable())
+      .catch(() => false);
+    return { status: available ? 'operational' : 'degraded' };
   });
 
   app.get('/api/admin/liquidity', async () => {

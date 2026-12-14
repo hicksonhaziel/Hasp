@@ -124,3 +124,6 @@ An unresolved transfer is held for reconciliation by payment hash. The scheduler
 
 ### D15-02 · Scheduled work
 After building the API, run `node tests/e2e/retry-jobs.mjs` on the local stack. Two retry requests and two workers produced one reconciliation for one failed job. The Phase 2 test also runs two scheduler ticks two hours before the event. Each confirmed guest received one simulated three-hour reminder, with none for the waitlist. External delivery remains unverified. Investigate interrupted RUNNING jobs against the delivery log before retrying. Resolve active deposits through the engine before a demo reset.
+
+### D14-05b · Public service checks
+The production startup rehearsal checks that /health returns just a boolean and /api/status returns a single service state. Database access and hub and organiser reachability are checked. Concurrent probes share a result for five seconds. These endpoints do not guarantee a payable route. Raw provider error bodies are excluded from RPC evidence.

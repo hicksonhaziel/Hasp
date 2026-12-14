@@ -46,7 +46,8 @@ try{
     backend=await start(['apps/api/dist/index.js'],process.cwd(),api+'/api/auth/session');
     frontend=await start(['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3141'],webDir,web);
     const health=await (await fetch(api+'/health')).json();
-    assert.equal(health.ok,true);
+    assert.deepEqual(health,{ok:true});
+    assert.deepEqual(await (await fetch(api+'/api/status')).json(),{status:'operational'});
     const {authenticated,localDemo,emailConfigured}=await (await fetch(api+'/api/auth/session')).json();
     assert.equal(authenticated,false);
     assert.equal(localDemo,false);

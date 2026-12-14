@@ -94,16 +94,15 @@ export class FiberClient {
       });
 
       if (!res.ok) {
-        const bodyText = await res.text().catch(() => '');
-        throw new Error(`HTTP ${res.status} ${res.statusText}: ${bodyText}`);
+        await res.body?.cancel().catch(() => undefined);
+        throw new Error(`Fiber service returned HTTP ${res.status}`);
       }
 
       const json = (await res.json()) as JsonRpcResponse<TResult>;
       if (json.error) {
         errorInfo = {
           code: json.error.code,
-          message: json.error.message,
-          data: json.error.data,
+          message: 'Fiber RPC rejected the request',
         };
         throw new FiberRpcError(method, json.error.code, json.error.message, json.error.data);
       }
@@ -122,7 +121,7 @@ export class FiberClient {
     } catch (err) {
       if (!errorInfo) {
         errorInfo = {
-          message: err instanceof Error ? err.message : String(err),
+          message: controller.signal.aborted ? 'Fiber RPC timeout' : 'Fiber RPC unavailable',
         };
       }
       throw err;

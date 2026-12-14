@@ -94,6 +94,7 @@ describe('FiberClient', () => {
     expect(sink.entries[1]?.durationMs).toBeGreaterThanOrEqual(0);
     expect(JSON.stringify(sink.entries[1])).not.toContain('0xsupersecretpreimage');
     expect(sink.entries[2]?.ok).toBe(false);
+    expect(JSON.stringify(sink.entries[2])).not.toContain('Method not found');
     expect(sink.entries[2]?.error?.code).toBe(-32601);
   });
 });
