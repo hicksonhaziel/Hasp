@@ -73,13 +73,25 @@ export async function seedDemoData(pool: pg.Pool, opts?: { resetDemoEvent?: bool
 
   const eventSlug = 'fiber-demo-meetup';
   if (opts?.resetDemoEvent) {
-    await pool.query('DELETE FROM events WHERE slug = $1', [eventSlug]);
+    await pool.query(
+      `DELETE FROM events e WHERE e.slug=$1 AND e.organisation_id=$2 AND e.is_demo
+       AND NOT EXISTS (
+         SELECT 1 FROM registrations r JOIN commitments c ON c.registration_id=r.id
+         LEFT JOIN invoices i ON i.commitment_id=c.id WHERE r.event_id=e.id
+         AND (c.state IN ('LOCKED','LOCK_PENDING','RELEASING','NO_SHOW','SETTLING','CANCELLED_EARLY','CHECKED_IN','DISPUTED')
+           OR i.fiber_status IN ('Open','Received'))
+       )`,[eventSlug,orgId],
+    );
   }
 
   const existingEv = await pool.query<{ id: string }>(
     'SELECT id FROM events WHERE slug = $1',
     [eventSlug],
   );
+  if(existingEv.rows[0] && opts?.resetDemoEvent)throw new Error('Resolve open deposits before resetting the demo.');
+  if(existingEv.rows[0] && !(await pool.query(
+    'SELECT 1 FROM events WHERE id=$1 AND organisation_id=$2 AND is_demo',[existingEv.rows[0].id,orgId],
+  )).rowCount)throw new Error('The demo event name is in use.');
   const now = Date.now();
   const startsAt = new Date(now + 4 * 3600_000);
   const endsAt = new Date(now + 6 * 3600_000);

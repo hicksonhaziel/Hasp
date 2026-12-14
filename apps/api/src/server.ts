@@ -12,7 +12,7 @@ import {
   parseAssetAmount,
   validateEventCommitmentSettings,
 } from '@hasp/engine';
-import { ckbToShannons, type FiberClient, type HexString } from '@hasp/fiber-client';
+import { ckbToShannons, type FiberClient } from '@hasp/fiber-client';
 import { z } from 'zod';
 import {
   hashSecretToken,
@@ -130,9 +130,9 @@ const VerifyTokenSchema = z.object({
 const PayoutSchema = z.object({
   organisationId: z.string().uuid().optional(),
   eventId: z.string().uuid().optional(),
-  destinationInvoice: z.string().optional(),
+  destinationInvoice: z.string().trim().min(1).max(8192).optional(),
   sandboxPayout: z.boolean().default(false),
-  amountCkb: z.string().optional(),
+  amountCkb: z.string().max(40).optional(),
 });
 
 const KillSwitchSchema = z.object({
@@ -969,8 +969,12 @@ export async function buildServer(deps: ServerDeps): Promise<{
         overrideReason?: string;
       }>;
     };
+    if(!Array.isArray(body?.items)||!body.items.length||body.items.length>500||
+       body.items.some(i=>!i||typeof i!=='object'||(i.personalToken!==undefined&&typeof i.personalToken!=='string'))){
+      return reply.code(400).send({error:'Send between 1 and 500 ticket scans.'});
+    }
     const results = [];
-    for (const item of body.items ?? []) {
+    for (const item of body.items) {
       let cmtId = item.commitmentId;
       if (!cmtId && item.personalToken?.startsWith('hasp1.')) {
         cmtId = item.personalToken.split('.')[1];
@@ -1325,7 +1329,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
   app.post('/api/admin/jobs/:id/retry', async (req) => {
     const { id } = req.params as { id: string };
     const changed = await deps.pool.query(
-      `UPDATE jobs SET status = 'PENDING', last_error = NULL, run_at = NOW() WHERE id = $1 AND status = 'FAILED'`,
+      `UPDATE jobs SET status = 'PENDING', last_error = NULL, run_at = NOW() WHERE id = $1 AND status = 'FAILED' AND job_type IN ('reconcile','lock_reminder_24h','lock_reminder_3h')`,
       [id],
     );
     return { queued: changed.rowCount === 1 };
@@ -1333,25 +1337,11 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
   app.post('/api/sandbox/reset', async (_req, reply) => {
     try {
-      // Cancel any Received sandbox invoices for fiber-demo-meetup cleanly on node so channels stay clear
-      const openInv = await deps.pool.query<{ payment_hash: string }>(
-        `SELECT i.payment_hash
-         FROM invoices i
-         JOIN commitments c ON c.id = i.commitment_id
-         JOIN registrations r ON r.id = c.registration_id
-         JOIN events e ON e.id = r.event_id
-         WHERE e.slug = 'fiber-demo-meetup' AND i.fiber_status IN ('Open', 'Received')`,
-      );
-      for (const row of openInv.rows) {
-        await deps.organiserNode
-          .cancelInvoice({ payment_hash: row.payment_hash as HexString })
-          .catch(() => undefined);
-      }
-
+      // Reset is not a payment operation. Resolve all outstanding holds through the engine first.
       const seed = await seedDemoData(deps.pool, { resetDemoEvent: true });
       return { reset: true, seed };
-    } catch (err) {
-      return reply.status(500).send({ error: err instanceof Error ? err.message : String(err) });
+    } catch {
+      return reply.code(409).send({error:'Demo reset unavailable. Check for unresolved deposits.'});
     }
   });
 
@@ -1389,7 +1379,9 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const { slug } = req.params as { slug: string };
     const ev = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [slug]);
     if (!ev.rows[0]) return reply.status(404).send({ error: 'Event not found' });
-    const donationInvoice = (req.body as { donationInvoice?: string } | undefined)?.donationInvoice;
+    const parsed=z.object({donationInvoice:z.string().trim().max(8192).optional()}).safeParse(req.body??{});
+    if(!parsed.success)return reply.code(400).send({error:'Check the community payment request.'});
+    const {donationInvoice}=parsed.data;
     try {
       return await executePolicySettlementPayouts({
         allowDemo:deps.config.enableSandbox && deps.config.enableSandboxAuth,
@@ -1468,7 +1460,9 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const ev = await deps.pool.query<{ id: string }>('SELECT id FROM events WHERE slug = $1', [slug]);
     if (!ev.rows[0]) return reply.status(404).send({ error: 'Event not found' });
     const analytics = await getEventAnalytics(deps.pool, ev.rows[0].id);
-    const recipientEmail = (req.body as { email?: string } | undefined)?.email ?? access.actorId;
+    const recipient = z.string().trim().email().max(254).safeParse((req.body as {email?:string}|undefined)?.email ?? access.actorId);
+    if(!recipient.success)return reply.code(400).send({error:'Enter a valid email.'});
+    const recipientEmail = recipient.data;
     return sendPostEventDigest({
       pool: deps.pool,
       mailer,

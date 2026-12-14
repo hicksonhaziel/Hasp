@@ -92,7 +92,7 @@ export async function sendNotificationEmail(
       status = 'SENT';
     } catch (err) {
       status = 'FAILED';
-      errorMsg = err instanceof Error ? err.message : String(err);
+      errorMsg = 'Mail delivery failed';
     }
   }
 

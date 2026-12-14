@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { rehearse } from './rehearsal.mjs';
 
-await rehearse(async ({config}) => {
+await rehearse(async ({config,pool,service}) => {
 const API_BASE = process.env.API_BASE;
 
 async function req(path, method = 'GET', body, headers = {}) {
@@ -100,6 +100,15 @@ assert(alice.data.registrationStatus === 'REGISTERED', 'Alice should be register
 assert(bob.data.registrationStatus === 'REGISTERED', 'Bob should be registered');
 assert(charlie.data.registrationStatus === 'WAITLISTED', 'Charlie should be waitlisted');
 assert(diana.data.registrationStatus === 'WAITLISTED', 'Diana should be waitlisted');
+
+await service.runSchedulerTick();
+await service.runSchedulerTick();
+const reminders = await pool.query(
+  "SELECT DISTINCT registration_id,template,COUNT(*) AS copies FROM notifications WHERE template LIKE 'lock_reminder_%' GROUP BY registration_id,template",
+);
+assert(reminders.rowCount === 2 && reminders.rows.every(row => row.template === 'lock_reminder_3h' && Number(row.copies) === 1),
+  'Two ticks should send one current reminder per confirmed seat');
+report.steps.reminders = 'PASS';
 
 // Concurrent drop by Alice & Bob triggers atomic FOR UPDATE SKIP LOCKED waitlist promotion
 const [dropA, dropB] = await Promise.all([

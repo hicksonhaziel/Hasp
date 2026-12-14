@@ -1402,6 +1402,48 @@ export class CommitmentService {
     for (const row of vacancies.rows) await this.promoteNextWaitlisted(row.id);
   }
 
+  async runQueuedJobs() {
+    // Claim one at a time. Never replay a payment or an ambiguous mail delivery.
+    for (let n=0;n<30;n++) {
+      const {rows:[job]}=await this.pool.query<{
+        id:string;job_type:'reconcile'|'lock_reminder_24h'|'lock_reminder_3h';idempotency_key:string
+      }>(`UPDATE jobs SET status='RUNNING',attempts=attempts+1,updated_at=NOW()
+          WHERE id=(SELECT id FROM jobs WHERE status='PENDING' AND run_at<=NOW()
+            AND job_type IN ('reconcile','lock_reminder_24h','lock_reminder_3h')
+            ORDER BY run_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
+          RETURNING id,job_type,idempotency_key`);
+      if(!job)break;
+      try {
+        if(job.job_type==='reconcile'){
+          await reconcilePayouts(this.pool,this.organiserNode,this);
+          await runReconciliation(this.pool,this.organiserNode);
+        }else{
+          const id=job.idempotency_key.split(':')[1];
+          if(!id)throw new Error('Missing reservation');
+          const eligible=await this.pool.query(
+            `SELECT 1 FROM commitments c JOIN registrations r ON r.id=c.registration_id
+             JOIN events e ON e.id=r.event_id
+             LEFT JOIN notification_preferences p ON p.subject_key=LOWER(r.attendee_email)
+             WHERE c.id=$1 AND e.status='published' AND e.mode<>'baseline_off'
+               AND c.state IN ('REGISTERED','INVITED_TO_LOCK') AND NOW()<e.starts_at
+               AND ($2='lock_reminder_3h' OR NOW()<e.starts_at-interval '3 hours')
+               AND COALESCE(p.reminders_enabled,true) AND COALESCE(p.email_enabled,true)
+               AND NOT COALESCE(r.deposit_waived,false)
+               AND COALESCE(r.experiment_arm,'deposit')<>'reminder_only'
+               AND NOT EXISTS (SELECT 1 FROM notifications WHERE registration_id=r.id
+                 AND template=$2 AND status IN ('SENT','SIMULATED'))`,[id,job.job_type]);
+          if(eligible.rowCount){
+            const result=await this.notifyCommitmentLifecycle(id,job.job_type);
+            if(result?.status==='FAILED')throw new Error('Reminder delivery failed');
+          }
+        }
+        await this.pool.query("UPDATE jobs SET status='DONE',updated_at=NOW(),last_error=NULL WHERE id=$1",[job.id]);
+      } catch {
+        await this.pool.query("UPDATE jobs SET status='FAILED',updated_at=NOW(),last_error='Review delivery or reconciliation before retrying' WHERE id=$1",[job.id]);
+      }
+    }
+  }
+
   async runSchedulerTick(): Promise<void> {
     const now = new Date();
     const nowMs = now.getTime();
@@ -1469,16 +1511,11 @@ export class CommitmentService {
       );
       for (const row of due.rows) {
         const key = `${win.template}:${row.id}`;
-        const jobIns = await this.pool.query<{ id: string }>(
+        await this.pool.query(
           `INSERT INTO jobs (id, job_type, run_at, idempotency_key, status)
-           VALUES ($1, $2, NOW(), $3, 'DONE')
-           ON CONFLICT (idempotency_key) DO NOTHING
-           RETURNING id`,
-          [randomUUID(), win.template, key],
+           VALUES ($1,$2,NOW(),$3,'PENDING') ON CONFLICT (idempotency_key) DO NOTHING`,
+          [randomUUID(),win.template,key],
         );
-        if ((jobIns.rowCount ?? 0) > 0) {
-          await this.notifyCommitmentLifecycle(row.id, win.template).catch(() => undefined);
-        }
       }
     }
 
@@ -1494,16 +1531,11 @@ export class CommitmentService {
 
     // 7. Periodic reconciliation drift audit (every 60s deduplicated via minute bucket)
     const minuteBucket = Math.floor(nowMs / 60_000);
-    const recJob = await this.pool.query<{ id: string }>(
-      `INSERT INTO jobs (id, job_type, run_at, idempotency_key, status)
-       VALUES ($1, 'reconcile', NOW(), $2, 'DONE')
-       ON CONFLICT (idempotency_key) DO NOTHING
-       RETURNING id`,
-      [randomUUID(), `reconcile:${minuteBucket}`],
+    await this.pool.query(
+      `INSERT INTO jobs (id,job_type,run_at,idempotency_key,status)
+       VALUES ($1,'reconcile',NOW(),$2,'PENDING') ON CONFLICT (idempotency_key) DO NOTHING`,
+      [randomUUID(),`reconcile:${minuteBucket}`],
     );
-    if ((recJob.rowCount ?? 0) > 0) {
-      await reconcilePayouts(this.pool,this.organiserNode,this);
-      await runReconciliation(this.pool, this.organiserNode, nowMs).catch(() => undefined);
-    }
+    await this.runQueuedJobs();
   }
 }
