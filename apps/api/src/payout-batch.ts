@@ -68,6 +68,11 @@ export async function reconcilePayouts(pool:DbPool,node:FiberClient,service:Comm
   }
 }
 
+export function checkDailyLimit(limit:string,asset:string,used:bigint,requested:bigint) {
+  if(asset !== 'HUSD' || !/^[1-9][0-9]{0,8}$/.test(limit) || used + requested > BigInt(limit)*100_000_000n)
+    throw new Error('This payment is outside the organisation’s 24-hour HUSD limit.');
+}
+
 export async function payBatch(ctx:Context,org:string,event:string|undefined,ids:string[],shares:Share[]){
   const {pool,organiserNode:node}=ctx;
   const sources=await pool.query<{asset:string;payment_hash:HexString;amount_raw:string;is_demo:boolean}>(
@@ -109,6 +114,15 @@ export async function payBatch(ctx:Context,org:string,event:string|undefined,ids
     const membership=await client.query(`SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id
       WHERE m.organisation_id=$1 AND u.email=$2 AND m.role IN ('owner','admin') FOR SHARE OF m`,[org,ctx.actor.id]);
     if(!membership.rowCount)throw new Error('Only a current organisation manager can send a payout.');
+    const limit=process.env.HASP_PAYOUT_LIMIT_HUSD;
+    if(limit || process.env.HASP_HOSTED==='true'){
+      // Serialize different events in one organisation before reading the rolling total.
+      await client.query('SELECT id FROM organisations WHERE id=$1 FOR UPDATE',[org]);
+      const total=await client.query(`SELECT COALESCE(SUM(amount_raw::numeric),0)::text AS used
+        FROM payouts WHERE organisation_id=$1 AND status<>'FAILED' AND asset='HUSD'
+          AND (created_at>NOW()-interval '24 hours' OR status IN ('PENDING','SUBMITTED'))`,[org]);
+      checkDailyLimit(limit??'',first.asset,BigInt(total.rows[0].used),shares.reduce((sum,s)=>sum+s.amount,0n));
+    }
     const claims=await client.query(`INSERT INTO payout_sources(commitment_id,batch_id)
       SELECT id,$2 FROM commitments WHERE id=ANY($1::uuid[]) AND state='FORFEITED'
       ORDER BY id ON CONFLICT DO NOTHING`,[ids,batch]);

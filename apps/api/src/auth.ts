@@ -231,6 +231,7 @@ export async function resolveSessionFromHeader(params: {
   pool: DbPool;
   config: ApiConfig;
   headerToken?: string;
+  recentForPayment?: boolean;
 }): Promise<AuthUser | null> {
   if (!params.headerToken?.trim()) return null;
   const raw = params.headerToken.replace(/^Bearer\s+/i, '').trim();
@@ -249,8 +250,9 @@ export async function resolveSessionFromHeader(params: {
      JOIN users u ON u.id = s.user_id
      LEFT JOIN memberships m ON m.user_id = u.id
      WHERE s.token_hash = $1 AND s.expires_at > NOW()
+       AND (NOT $2::boolean OR s.created_at > NOW() - interval '15 minutes')
      LIMIT 1`,
-    [sessionHash],
+    [sessionHash, params.recentForPayment === true],
   );
   const row = res.rows[0];
   if (!row) return null;

@@ -127,3 +127,6 @@ After building the API, run `node tests/e2e/retry-jobs.mjs` on the local stack. 
 
 ### D14-05b · Public service checks
 The production startup rehearsal checks that /health returns just a boolean and /api/status returns a single service state. Database access and hub and organiser reachability are checked. Concurrent probes share a result for five seconds. These endpoints do not guarantee a payable route. Raw provider error bodies are excluded from RPC evidence.
+
+### D14-05b · Payout checks
+Run `node tests/e2e/payout-session.mjs` for the 15-minute sign-in gate and `HASP_PAYOUT_LIMIT_HUSD=10 node tests/e2e/phase2-full.mjs` for the local payment rehearsal. The older session retained account access but both payout routes required a new sign-in. The funded run reconciled six commitments without drift or outstanding holds. The budget test covers the exact limit, one base unit over, an unset value and an incorrect asset. The 10 HUSD value is a local fixture only.

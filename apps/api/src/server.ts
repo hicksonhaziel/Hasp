@@ -153,7 +153,10 @@ export async function buildServer(deps: ServerDeps): Promise<{
   service: CommitmentService;
   rateLimiter: SlidingWindowRateLimiter;
 }> {
-  const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
+  const app = Fastify({
+    logger: false, bodyLimit: 256 * 1024,
+    trustProxy: process.env.HASP_LOOPBACK_PROXY === 'true' ? ['127.0.0.1', '::1'] : false,
+  });
   await app.register(cors, { credentials: true, origin: new URL(deps.config.publicWebUrl).origin });
   await app.register(swagger, {
     openapi: {
@@ -270,10 +273,14 @@ export async function buildServer(deps: ServerDeps): Promise<{
     if (!eventRoute && !commitmentRoute && !orgRoute && !payout) return;
     const staffToken = req.headers['x-hasp-staff-token'] as string | undefined;
     if (staffToken && !door) return reply.code(403).send({ error: 'Organiser access required' });
+    const sending = req.method === 'POST' && (payout || path.endsWith('/policy-payout'));
     const user = staffToken ? null : await resolveSessionFromHeader({
+      recentForPayment: sending,
       pool: deps.pool, config: deps.config, headerToken: (req.headers['x-hasp-session'] as string | undefined) ?? req.headers.authorization,
     });
-    if (!staffToken && !user) return reply.code(401).send({ error: 'Sign in first' });
+    if (!staffToken && !user) return reply.code(401).send({
+      error: sending ? 'Sign out and sign in again to confirm this payment.' : 'Sign in first',
+    });
     const event = eventRoute ? (await deps.pool.query('SELECT id, organisation_id FROM events WHERE slug=$1', [params.slug])).rows[0]
       : commitmentRoute ? (await deps.pool.query(
         'SELECT e.id,e.organisation_id FROM events e JOIN registrations r ON r.event_id=e.id JOIN commitments c ON c.registration_id=r.id WHERE c.id=$1', [params.id])).rows[0]

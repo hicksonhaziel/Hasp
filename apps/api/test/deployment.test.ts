@@ -4,7 +4,7 @@ import {deploymentIssues} from '../src/deployment.js';
 
 function fixture(){
   return {
-    HASP_HOSTED:'true',NODE_ENV:'production',PUBLIC_WEB_URL:'https://events.example.invalid',NEXT_PUBLIC_API_URL:'https://api.example.invalid',
+    HASP_PAYOUT_LIMIT_HUSD:'10',HASP_HOSTED:'true',NODE_ENV:'production',PUBLIC_WEB_URL:'https://events.example.invalid',NEXT_PUBLIC_API_URL:'https://api.example.invalid',
     DATABASE_URL:'postgresql://db/hasp',FIBER_HUB_RPC_URL:'http://hub:8227',FIBER_ORGANISER_RPC_URL:'http://host:8327',
     FIBER_ATTENDEE_RPC_URL:'http://payer:8427',HASP_PREIMAGE_KEY_HEX:randomBytes(32).toString('hex'),
     HASP_SESSION_SECRET:randomBytes(32).toString('hex'),HASP_CHECKIN_HMAC_SECRET:randomBytes(32).toString('hex'),

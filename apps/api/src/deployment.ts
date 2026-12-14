@@ -23,6 +23,10 @@ export function deploymentIssues(env:NodeJS.ProcessEnv):string[] {
     if(url.origin!==env[key]||['localhost','127.0.0.1','[::1]'].includes(url.hostname))
       issues.push(key+' must be a hosted origin with no path or trailing slash');
   }
+  if(!/^[1-9][0-9]{0,8}$/.test(env.HASP_PAYOUT_LIMIT_HUSD??''))
+    issues.push('HASP_PAYOUT_LIMIT_HUSD needs a positive whole HUSD amount for each organisation per 24 hours');
+  if(env.HASP_LOOPBACK_PROXY==='true' && !['127.0.0.1','::1'].includes(env.HOST??'127.0.0.1'))
+    issues.push('Bind HOST to loopback when using HASP_LOOPBACK_PROXY');
   address('DATABASE_URL',['postgres:','postgresql:']);
   for(const key of ['FIBER_HUB_RPC_URL','FIBER_ORGANISER_RPC_URL','FIBER_ATTENDEE_RPC_URL']){
     const endpoint=address(key,['http:','https:']);
