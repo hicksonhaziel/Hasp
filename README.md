@@ -3,6 +3,8 @@
 
 A free workshop fills up. One guest cancels early. Hasp cancels their conditional Fiber payment and promotes the next guest. The organiser can see whether the replacement actually arrives.
 
+[Walk through the one-seat workshop](docs/JUDGE_WALKTHROUGH.md) · [Run the verification checks](docs/QA.md)
+
 ## What works locally
 [Local test results](docs/QA.md) cover a real Fiber testnet release, no-show settlement and [one-seat handoff](tests/e2e/seat-recovery.mjs). HUSD is a simulated testnet asset. The demo node is operated by Hasp. Native CKB was unavailable on the tested route. No public pilot or production deployment is claimed.
 

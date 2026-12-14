@@ -12,6 +12,9 @@ import {TicketArt} from '@/components/TicketArt';
 type Venue={token:string;expiresAtMs:number};
 export default function DoorQrKioskPage(){
   const {slug}=useParams<{slug:string}>();
+  return <VenueScreen key={slug} slug={slug}/>;
+}
+function VenueScreen({slug}:{slug:string}){
   const [title,setTitle]=useState('');
   const [qr,setQr]=useState<Venue>();
   const [demo,setDemo]=useState(false);
@@ -21,7 +24,7 @@ export default function DoorQrKioskPage(){
   const [closed,setClosed]=useState(false);
   const running=useRef(false);
   const refresh=useCallback(async()=>{
-    if(running.current)return;
+    if(document.hidden || running.current || closed)return;
     running.current=true;
     try {
       const path='/api/events/'+slug;
@@ -34,14 +37,15 @@ export default function DoorQrKioskPage(){
       setQr(next);setFailed(false);setNow(Date.now());
     }catch{setFailed(true);setQr(undefined)}
     finally{running.current=false}
-  },[slug]);
+  },[slug,closed]);
   useEffect(()=>{
     void refresh();
-    const tick=setInterval(()=>setNow(Date.now()),500);
+    if(closed)return;
+    const tick=setInterval(()=>{if(!document.hidden)setNow(Date.now())},1000);
     const poll=setInterval(()=>void refresh(),10000);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{clearInterval(tick);clearInterval(poll);document.removeEventListener('visibilitychange',refresh)};
-  },[refresh]);
+  },[refresh,closed]);
   useEffect(()=>{
     if(!qr)return;
     const id=setTimeout(()=>void refresh(),Math.max(500,qr.expiresAtMs-Date.now()+50));

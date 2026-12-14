@@ -19,6 +19,9 @@ type Details={
 };
 export default function EventReport(){
   const {slug}=useParams<{slug:string}>();
+  return <ReportScreen key={slug} slug={slug}/>;
+}
+function ReportScreen({slug}:{slug:string}){
   const path='/api/events/'+slug;
   const [data,setData]=useState<{info:Details;stats:Summary;guests:Guest[];at:string}>();
   const [failed,setFailed]=useState(false);

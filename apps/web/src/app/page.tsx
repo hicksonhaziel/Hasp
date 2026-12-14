@@ -73,7 +73,7 @@ export default function HomePage() {
   return (
     <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       {/* Hero section */}
-      <section className="grid items-center gap-10 pt-10 pb-16 sm:pt-16 sm:pb-24 lg:grid-cols-12 lg:gap-14 lg:pt-20 lg:pb-28">
+      <section className="grid items-center gap-5 pt-6 pb-4 sm:pt-16 sm:pb-24 lg:grid-cols-12 lg:gap-14 lg:pt-20 lg:pb-28">
         <FadeInView className="lg:col-span-7">
           <h1 className="font-display text-4xl leading-[1.1] tracking-tight sm:text-5xl lg:text-[3.5rem]">
             Lock your spot.{' '}
@@ -102,17 +102,17 @@ export default function HomePage() {
             Check in to release it, or cancel early so someone on the waitlist can join.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3.5">
+          <div className="mt-6 flex flex-wrap items-center gap-2 sm:gap-3.5">
             <a
               href="#events"
               style={{
                 backgroundColor: 'var(--hasp-primary)',
                 color: 'var(--hasp-primary-text)',
               }}
-              className="inline-flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-semibold shadow-sm transition-transform hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2 rounded-2xl px-3 sm:px-6 py-3.5 text-sm font-semibold shadow-sm transition-transform hover:-translate-y-0.5"
             >
               <Compass size={18} weight="duotone" />
-              Browse open events
+              Find an event
             </a>
 
             <Link
@@ -122,13 +122,13 @@ export default function HomePage() {
                 borderColor: 'var(--hasp-border)',
                 color: 'var(--hasp-text)',
               }}
-              className="inline-flex items-center gap-2 rounded-2xl border px-6 py-3.5 text-sm font-semibold transition-transform hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2 rounded-2xl border px-3 sm:px-6 py-3.5 text-sm font-semibold transition-transform hover:-translate-y-0.5"
             >
               Host an event <ArrowRight size={15} weight="duotone" />
             </Link>
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center gap-4">
+          <div className="mt-6 sm:mt-10 flex flex-wrap items-center gap-3">
             <div className="flex -space-x-2.5">
               <HaspAvatar role="organiser" size={38} alt="Community host" />
               <HaspAvatar role="attendee" size={38} alt="Verified attendee" />
@@ -151,7 +151,7 @@ export default function HomePage() {
             <div
               aria-hidden="true"
               style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-              className="absolute h-72 w-72 rounded-full sm:h-80 sm:w-80"
+              className="absolute h-48 w-48 rounded-full sm:h-80 sm:w-80"
             />
             <motion.img
               src="/brand/hero-attendee-phone.png"
@@ -163,14 +163,14 @@ export default function HomePage() {
                 scale: { duration: 0.45 },
                 y: { duration: 5, repeat: Infinity, ease: 'easeInOut' },
               }}
-              className="relative z-10 h-auto w-full max-w-[360px] object-contain drop-shadow-sm sm:max-w-[400px]"
+              className="relative z-10 h-auto w-full max-w-[240px] object-contain drop-shadow-sm sm:max-w-[400px]"
             />
           </div>
         </FadeInView>
       </section>
 
       {/* Public Events Directory */}
-      <section id="events" className="mt-12">
+      <section id="events" className="mt-6 scroll-mt-24">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <h2 className="font-display text-4xl tracking-tight">What’s on</h2>
@@ -198,7 +198,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="mt-6 border-t border-[#c9d5ff]">
+        <div key={filter} className="host-enter mt-6 border-t border-[#c9d5ff]">
           {loading ? <div className="pass-loading" aria-label="Loading events" role="status"/> :
             failed ? <p role="alert" className="py-7">We couldn’t load the schedule. <button className="underline" onClick={()=>location.reload()}>Try again</button></p> :
             !filteredEvents.length ? <p className="py-7">No upcoming events here yet. {filter!=='all' && <button className="underline" onClick={()=>setFilter('all')}>Show all</button>}</p> :

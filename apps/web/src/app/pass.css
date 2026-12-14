@@ -56,7 +56,9 @@
 .pass-notice .pass-art{width:210px}
 .pass-notice p{margin:12px auto}
 .pass-act{display:grid;gap:12px;margin-top:22px}
-.pass-loading{height:3px;background:#9EB3F7;width:8rem;margin:20vh auto}
+.pass-loading{display:grid;justify-items:center;gap:14px;margin:clamp(48px,14vh,140px) auto;color:var(--hasp-text-muted);font:500 14px var(--font-sans)}
+.pass-loading:before{content:"";width:42px;height:42px;background:center/contain no-repeat url(/brand/hasp-mark-64.png)}
+.pass-loading:after{content:attr(aria-label) "…"}
 @media (max-width:760px){
  .pass-page{padding:8px 20px 30px;max-width:520px}
  .pass-spread{display:block;margin-top:12px}
@@ -81,8 +83,8 @@
  @keyframes pass-print{from{opacity:0;transform:rotate(-3deg) translateY(14px)}to{opacity:1;transform:none}}
  @keyframes pass-sparks{from{transform:scale(.7);opacity:0}}
  @keyframes pass-enter{from{opacity:0;transform:translateY(10px)}}
- @keyframes pass-loading{50%{transform:scaleX(.3)}}
- .pass-loading{animation:pass-loading 1.3s ease-in-out infinite}
+ @keyframes pass-loading{45%{transform:translateY(-6px) rotate(-7deg)}70%{transform:translateY(1px) rotate(2deg)}}
+ .pass-loading:before{animation:pass-loading 1.3s ease-in-out infinite}
 }
 .pass-when{grid-column:1/-1;margin-top:14px;font-weight:550}
 .pass-action summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none}

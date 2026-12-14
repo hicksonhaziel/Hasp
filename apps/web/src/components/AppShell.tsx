@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -41,6 +41,13 @@ export function AppShell({
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
+  useEffect(()=>setMenuOpen(false),[pathname]);
+  useEffect(()=>{
+    if(!menuOpen)return;
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setMenuOpen(false)};
+    document.addEventListener('keydown',close);
+    return ()=>document.removeEventListener('keydown',close);
+  },[menuOpen]);
   const focusedRoute = hideChrome || isFocusedRoutePath(pathname);
 
   if (focusedRoute) {
@@ -100,7 +107,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMenuOpen((o) => !o)}
-              aria-label="Toggle navigation menu"
+              aria-expanded={menuOpen} aria-label="Toggle navigation menu"
               style={{
                 borderColor: 'var(--hasp-border)',
                 backgroundColor: 'var(--hasp-surface-muted)',

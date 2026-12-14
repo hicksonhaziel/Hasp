@@ -111,8 +111,11 @@ export default function OrganiserDashboardPage() {
     const [evs,teams]=await Promise.all([apiFetch<{events:EventItem[]}>('/api/events'),apiFetch<{organisations:OrgRow[]}>('/api/organisations')]);
     const id=new URLSearchParams(location.search).get('org');
     setOrgs(teams.organisations);
-    select(current=>teams.organisations.find(o=>o.id===(current||id))?.id??teams.organisations[0]?.id??'');
-    setEvents(evs.events.filter(e=>teams.organisations.some(o=>o.id===e.organisation_id)));
+    const managed=new Set(teams.organisations.map(o=>o.id));
+    const schedule=evs.events.filter(e=>managed.has(e.organisation_id));
+    const next=schedule.find(e=>e.status==='published'&&Date.parse(e.ends_at)>Date.now());
+    select(current=>managed.has(current)?current:id&&managed.has(id)?id:next?.organisation_id??teams.organisations[0]?.id??'');
+    setEvents(schedule);
     setRefresh(n=>n+1);
     setReady(true);
   },[]);

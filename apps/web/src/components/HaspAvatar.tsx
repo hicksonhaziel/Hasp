@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { motion } from 'framer-motion';
 
 export type HaspAvatarRole = 'organiser' | 'attendee' | 'builder';
@@ -28,7 +29,7 @@ export function HaspAvatar({
       style={{ width: size, height: size }}
       className={`relative shrink-0 overflow-hidden rounded-full bg-white p-[2px] ${className}`}
     >
-      <img
+      <Image
         src={AVATAR_SRC[role]}
         alt={alt ?? `${role} avatar`}
         width={size}

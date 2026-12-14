@@ -40,12 +40,14 @@ export default function SignIn(){
     } catch(err){setError(err instanceof Error?err.message:'Try again.');setBusy(false)}
     finally{if(!sent&&!demo)setBusy(false)}
   }
+  const demoOnly=config?.localDemo&&!config.emailConfigured;
   return <main className="host host-login">
     <HaspWordmark/>
     <div className="host-split">
       <aside className="host-cover"><HostArt/><h2>Bring people<br/>together.</h2></aside>
-      <form className="host-stack" onSubmit={e=>{e.preventDefault();void enter()}}>
-        <h1>{sent?'Check your inbox':create?'Create your account':'Welcome back'}</h1>
+      <form className="host-stack" onSubmit={e=>{e.preventDefault();if(config?.emailConfigured&&!busy)void enter()}}>
+        <h1>{demoOnly?'Host a demo workshop':sent?'Check your inbox':create?'Create your account':'Welcome back'}</h1>
+        {demoOnly?<p>Try the live room, manage the waitlist and check in guests using test funds.</p>:config?.emailConfigured?<>
         {!sent && <div className="host-tabs">
           {['Sign in','Create account'].map((v,i)=><button key={v} type="button" aria-pressed={create===!!i} disabled={busy} onClick={()=>{setCreate(!!i);setError('')}}>{v}</button>)}
         </div>}
@@ -56,11 +58,14 @@ export default function SignIn(){
           <label>Email address<input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
           <p className="hint">{create?'Verify your email to host events and manage your tickets. Existing accounts keep their details.':'We’ll email a code. Verifying a new address creates an account.'}</p>
         </>}
+        </>:null}
         {error&&<p className="pass-error" role="alert">{error}</p>}
-        {config && !config.emailConfigured?<p className="host-note">Email delivery is off on this server. Account verification needs a connected inbox.</p>:
+        {!config&&!error&&<div role="status" aria-label="Opening sign-in" className="pass-loading"/>}
+        {config&&!config.emailConfigured&&!demoOnly&&<p className="host-note">Email sign-in is unavailable. Try again later or <a className="underline" href="/me">view saved tickets</a>.</p>}
+        {config?.emailConfigured&&
           <button className="ink" disabled={busy||!config}>{busy?'One moment…':sent?create?'Verify and continue':'Sign in':'Email me a code'}</button>}
         {sent&&<button type="button" className="pass-link" disabled={busy} onClick={()=>{setSent(false);setCode('');setError('')}}>Change email or resend</button>}
-        {config?.localDemo&&!sent&&<><button className={config.emailConfigured?'line':'ink'} type="button" disabled={busy} onClick={()=>enter(true)}>Open as demo host</button>
+        {config?.localDemo&&!sent&&<><button className={config.emailConfigured?'line':'ink'} type="button" disabled={busy} onClick={()=>enter(true)}>{busy?'Opening your workspace…':'Open as demo host'}</button>
           <p className="hint">Shared local workspace · Real Fiber testnet activity. Use sample guest details only.</p></>}
       </form>
     </div>
