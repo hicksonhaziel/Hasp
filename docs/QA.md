@@ -115,3 +115,9 @@ The updated scripts run only against new isolated schemas and local HUSD nodes. 
 ### D15-02 · Route and timeout checks
 
 `node tests/e2e/routing.mjs` compares a 2 HUSD route with a request exceeding the payer's combined local HUSD liquidity. Fiber dry-run found the former and declined the latter. Both invoices stayed open until deliberately cancelled. A separate unpaid invoice reached Expired naturally. No test payment was sent in this route diagnostic.
+
+### D15-02 · Settlement reservations
+
+Migration 009 records source commitments and a batch identifier before payment. For host collections the payment request must match the complete balance, network and original asset. The organisation balance excludes event policies distributed separately. Only explicitly local demo events can use generated test recipients. The account must still hold an owner or admin membership when reserving funds.
+
+An unresolved transfer is held for reconciliation by payment hash. The scheduler checks submitted payouts without resending. A wholly failed batch may release its reservation. A partially sent batch or interruption before submission needs manual review. Keep the original invoice and evidence and do not create a replacement transfer while its status is unknown. Separate real recipient delivery is still unverified.

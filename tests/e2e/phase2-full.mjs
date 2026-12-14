@@ -185,13 +185,15 @@ const orgId = evB.data.event.organisation_id;
 const paySummary = await req(`/api/organiser/payouts?orgId=${orgId}`, 'GET', undefined, sessionHeaders);
 assert(BigInt(paySummary.data.availableBalanceRaw) >= 200_000_000n, 'Available balance missing after forfeit');
 
-const payout = await req(
-  '/api/organiser/payouts',
-  'POST',
-  { organisationId: orgId, eventId: evB.data.event.id, sandboxPayout: true },
-  sessionHeaders,
-);
-assert(payout.status === 200 && payout.data.status === 'SETTLED', `Payout failed: ${payout.status}`);
+const payOut = () => req('/api/organiser/payouts','POST',
+  { organisationId: orgId, eventId: evB.data.event.id, sandboxPayout: true },sessionHeaders);
+const attempts=await Promise.all([payOut(),payOut()]);
+const settled=attempts.filter(r=>r.status===200 && r.data.status==='SETTLED');
+assert(settled.length===1,'Expected exactly one confirmed payout: '+attempts.map(r=>r.status).join(','));
+const payout=settled[0];
+assert((await payOut()).status===400,'Already distributed funds must stay unavailable');
+const ledger=await req(`/api/organiser/payouts?orgId=${orgId}`,'GET',undefined,sessionHeaders);
+assert(ledger.data.availableBalanceRaw==='0'&&ledger.data.payouts.length===1,'Unexpected remaining balance or payout count');
 report.steps.batchSettleAndPayout = { status: 'PASS', payoutHash: payout.data.fiberPaymentHash };
 
 // 6. Cancel event releasing multiple active holds at once (`P2-08`)

@@ -1,3 +1,4 @@
+import { reconcilePayouts } from './payout-batch.js';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import {
@@ -1501,6 +1502,7 @@ export class CommitmentService {
       [randomUUID(), `reconcile:${minuteBucket}`],
     );
     if ((recJob.rowCount ?? 0) > 0) {
+      await reconcilePayouts(this.pool,this.organiserNode,this);
       await runReconciliation(this.pool, this.organiserNode, nowMs).catch(() => undefined);
     }
   }

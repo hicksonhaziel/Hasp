@@ -1246,17 +1246,12 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const parsed = PayoutSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.status(400).send({ error: parsed.error.flatten() });
 
-    let orgId = parsed.data.organisationId;
-    if (!orgId) {
-      const org = await deps.pool.query<{ id: string }>(
-        'SELECT id FROM organisations ORDER BY created_at ASC LIMIT 1',
-      );
-      orgId = org.rows[0]?.id;
-    }
-    if (!orgId) return reply.status(404).send({ error: 'Organisation not found' });
+    const orgId=parsed.data.organisationId;
+    if (!orgId) return reply.status(400).send({error:'Select an organisation.'});
 
     try {
       return await executeOrganiserPayout({
+        allowDemo:deps.config.enableSandbox && deps.config.enableSandboxAuth,
         pool: deps.pool,
         organiserNode: deps.organiserNode,
         attendeeSandboxNode: deps.attendeeSandboxNode,
@@ -1397,6 +1392,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const donationInvoice = (req.body as { donationInvoice?: string } | undefined)?.donationInvoice;
     try {
       return await executePolicySettlementPayouts({
+        allowDemo:deps.config.enableSandbox && deps.config.enableSandboxAuth,
         pool: deps.pool,
         organiserNode: deps.organiserNode,
         attendeeSandboxNode: deps.attendeeSandboxNode,

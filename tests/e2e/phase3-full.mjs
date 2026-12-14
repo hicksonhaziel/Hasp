@@ -168,6 +168,9 @@ const report = { ranAt: new Date().toISOString(), steps: {} };
     policyPayoutRes.status === 200 && policyPayoutRes.data.payoutsCreated.length === 3,
     `Split payout failed: ${policyPayoutRes.status}`,
   );
+  const summary=await req('/api/organiser/payouts?orgId='+ev.organisation_id,'GET',undefined,hdrs);
+  assert(summary.data.availableBalanceRaw==='0','Distributed shares must stay out of the host balance');
+  assert((await req(`/api/events/${slug}/policy-payout`,'POST',{},hdrs)).status===400,'Split replay should not pay twice');
   report.steps.splitPolicyMultiPayout = {
     status: 'PASS',
     payoutHashes: policyPayoutRes.data.payoutsCreated.map((p) => `${p.kind}:${p.fiberPaymentHash}`),

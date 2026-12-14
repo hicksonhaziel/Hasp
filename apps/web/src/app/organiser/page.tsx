@@ -39,6 +39,7 @@ interface EventItem {
 }
 
 interface PayoutSummary {
+  pending:boolean;
   primaryAsset:string;
   mixedAssets:boolean;
   settledTotalRaw: string;
@@ -136,7 +137,9 @@ export default function OrganiserDashboardPage() {
   }
 
   async function handlePayout(sandboxPayout: boolean) {
-    if(!window.confirm('Send the available testnet balance to '+(sandboxPayout?'the demo payer':'the supplied wallet invoice')+'?'))return;
+    if(!payouts||payouts.pending||!org)return;
+    const amount=formatAssetAmount(payouts.availableBalanceRaw,payouts.primaryAsset);
+    if(!window.confirm('Send '+amount+' from '+org.name+' to '+(sandboxPayout?'the demo payer':'the supplied wallet invoice')+'?'))return;
     setBusy('payout');
     setError(null);
     setMsg(null);
@@ -150,8 +153,10 @@ export default function OrganiserDashboardPage() {
       setMsg(`Paid out ${formatAssetAmount(res.amountRaw, payouts?.primaryAsset)} via Fiber (${shortHash(res.fiberPaymentHash)}).`);
       setDestInvoice('');
       await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch {
+      setDestInvoice('');
+      setError('We couldn’t confirm that payment. Check payout history and your wallet before trying again.');
+      await loadAll().catch(()=>setPayouts(null));
     } finally {
       setBusy(null);
     }
@@ -336,20 +341,24 @@ export default function OrganiserDashboardPage() {
         payouts?<div className="host-panels">
           <div className="host-stack settings-sheet">
             <p className="serial">Available · Fiber testnet</p>
-            {payouts.mixedAssets?<p>Several assets are recorded. Payouts are paused until balances are separated.</p>:payouts.settledTotalRaw==='0' && !payouts.payouts.length?<>
+            {payouts.pending?<div role="status" className="host-stack">
+              <h2>Checking your payout</h2>
+              <p>We’re waiting for the payment result. Keep the original request and check your wallet before sending another.</p>
+              <button className="line" onClick={()=>setRefresh(n=>n+1)}>Refresh history</button>
+            </div>:payouts.mixedAssets?<p>Several assets are recorded. Payouts are paused until balances are separated.</p>:payouts.settledTotalRaw==='0' && !payouts.payouts.length?<>
               <h2>No collections yet</h2>
-              <p>Deposits held for guests stay out of your balance. Only collected deposits count towards a payout.</p>
+              <p>Deposits held for guests stay out of your balance. Only the host’s collections appear here. Shared deposits are handled in the event room.</p>
             </>:<>
               <h2>{formatAssetAmount(payouts.availableBalanceRaw,payouts.primaryAsset)}</h2>
               <p>Collected {formatAssetAmount(payouts.settledTotalRaw,payouts.primaryAsset)} · Paid out {formatAssetAmount(payouts.paidOutTotalRaw,payouts.primaryAsset)}</p>
-              <label>Wallet payment request<textarea rows={3} value={destInvoice} onChange={e=>setDestInvoice(e.target.value)}/></label>
+              <label>Wallet request for the full amount<textarea maxLength={8192} rows={3} value={destInvoice} onChange={e=>setDestInvoice(e.target.value)}/></label>
               <button className="ink" disabled={!!busy||!destInvoice.trim()||BigInt(payouts.availableBalanceRaw)<=0n} onClick={()=>handlePayout(false)}>Pay out available balance</button>
               {demo&&<button className="line" disabled={!!busy||BigInt(payouts.availableBalanceRaw)<=0n} onClick={()=>handlePayout(true)}>Send to demo payer</button>}
             </>}
           </div>
           <div className="host-stack"><h2>Payout history</h2>
             {!payouts.payouts.length&&<p className="hint">No payouts for {org.name} yet.</p>}
-            {payouts.payouts.map(p=><div key={p.id}><strong>{formatAssetAmount(p.amount_raw,p.asset)}</strong> · {p.status}
+            {payouts.payouts.map(p=><div key={p.id}><strong>{formatAssetAmount(p.amount_raw,p.asset)}</strong> · {p.status==='SETTLED'?'Sent':p.status==='FAILED'?'Failed':'Awaiting confirmation'}
               <p className="hint">{formatDateRange(p.created_at)} · {shortHash(p.fiber_payment_hash)}</p></div>)}
           </div>
         </div>:!error&&<p>Loading payments…</p>}

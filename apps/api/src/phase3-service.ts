@@ -1,5 +1,7 @@
+import {payBatch} from './payout-batch.js';
+import {getKillSwitch} from './operations-service.js';
 import { compareAttendance, type Assignment } from './attendance.js';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import {
   assessChannelLiquidity,
@@ -7,12 +9,11 @@ import {
   computeKickbackDistribution,
   computeReliabilityProfile,
   computeSplitDistribution,
-  getUdtScriptForAsset,
   hashReliabilitySubject,
   selectShardedChannelPlan,
   type TransitionActor,
 } from '@hasp/engine';
-import { fromHex, toHex, type FiberClient } from '@hasp/fiber-client';
+import { fromHex, type FiberClient } from '@hasp/fiber-client';
 import type { ApiConfig } from './config.js';
 import { sendNotificationEmail, type MailTransporter } from './mailer.js';
 import type { CommitmentService } from './commitment-service.js';
@@ -205,6 +206,7 @@ export async function executePolicySettlementPayouts(params: {
   commitmentService: CommitmentService;
   eventId: string;
   donationInvoice?: string;
+  allowDemo:boolean;
   actor: TransitionActor;
 }) {
   const evRes = await params.pool.query<{
@@ -218,6 +220,8 @@ export async function executePolicySettlementPayouts(params: {
   const ev = evRes.rows[0];
   if (!ev) throw new Error('Event not found');
 
+  if ((await getKillSwitch(params.pool)).enabled) throw new Error('Payments are paused.');
+  if (ev.forfeit_policy==='organiser') throw new Error('Use organisation payments for this event.');
   const forfeitedRows = await params.pool.query<{ id: string; amount_raw: string }>(
     `SELECT c.id, i.amount_raw
      FROM commitments c
@@ -236,7 +240,8 @@ export async function executePolicySettlementPayouts(params: {
     `SELECT r.id AS reg_id, r.attendee_name
      FROM commitments c
      JOIN registrations r ON r.id = c.registration_id
-     WHERE r.event_id = $1 AND c.state IN ('CHECKED_IN', 'RELEASING', 'RELEASED')`,
+     JOIN checkins ch ON ch.id=c.checkin_id AND ch.commitment_id=c.id
+     WHERE r.event_id = $1 ORDER BY r.created_at,r.id`,
     [params.eventId],
   );
   const eligibleIds = attendeesShowed.rows.map((r) => r.reg_id);
@@ -268,94 +273,14 @@ export async function executePolicySettlementPayouts(params: {
     organiserRaw = totalForfeitedRaw;
   }
 
-  const udtScript = getUdtScriptForAsset(ev.asset);
-
-  const sendFiberPayment = async (amountRaw: bigint, desc: string, explicitInvoice?: string) => {
-    let invoice = explicitInvoice?.trim();
-    if (!invoice) {
-      const inv = await params.attendeeSandboxNode.newInvoice({
-        amount: toHex(amountRaw),
-        currency: 'Fibt',
-        description: desc,
-        payment_preimage: `0x${randomBytes(32).toString('hex')}`,
-        hash_algorithm: 'sha256',
-        ...(udtScript ? { udt_type_script: udtScript } : {}),
-        allow_mpp: false,
-      });
-      invoice = inv.invoice_address;
-    }
-    const pay = await params.organiserNode.sendPayment({ invoice });
-    const deadline = Date.now() + 20_000;
-    let status = pay;
-    while (Date.now() < deadline && (status.status === 'Created' || status.status === 'Inflight')) {
-      await new Promise((r) => setTimeout(r, 150));
-      status = await params.organiserNode.getPayment(pay.payment_hash);
-    }
-    if (status.status !== 'Success') {
-      throw new Error(`Policy payout failed: ${status.failed_error ?? status.status}`);
-    }
-    return status.payment_hash;
-  };
-
-  const payoutsCreated = [];
-
-  for (const k of kickbacks) {
-    if (k.amountRaw <= 0n) continue;
-    const hash = await sendFiberPayment(k.amountRaw, `Hasp kickback share for event ${ev.id.slice(0, 8)}`);
-    const id = randomUUID();
-    await params.pool.query(
-      `INSERT INTO payouts (id, organisation_id, event_id, kind, recipient_registration_id, destination, amount_raw, asset, status, fiber_payment_hash, note)
-       VALUES ($1, $2, $3, 'kickback', $4, 'attendee-kickback (Fiber)', $5, $6, 'SETTLED', $7, 'POL-02 automatic attendee kickback share')`,
-      [id, ev.organisation_id, ev.id, k.recipientId, k.amountRaw.toString(), ev.asset, hash],
-    );
-    payoutsCreated.push({ id, kind: 'kickback', amountRaw: k.amountRaw.toString(), fiberPaymentHash: hash });
-  }
-
-  if (donationRaw > 0n) {
-    const hash = await sendFiberPayment(
-      donationRaw,
-      `Hasp donation pot for ${ev.donation_destination || 'Community Pool'}`,
-      params.donationInvoice,
-    );
-    const id = randomUUID();
-    await params.pool.query(
-      `INSERT INTO payouts (id, organisation_id, event_id, kind, destination, amount_raw, asset, status, fiber_payment_hash, note)
-       VALUES ($1, $2, $3, 'donation', $4, $5, $6, 'SETTLED', $7, 'POL-03 donation/prize pool payout')`,
-      [
-        id,
-        ev.organisation_id,
-        ev.id,
-        ev.donation_destination || 'community-donation-pool (Fiber)',
-        donationRaw.toString(),
-        ev.asset,
-        hash,
-      ],
-    );
-    payoutsCreated.push({ id, kind: 'donation', amountRaw: donationRaw.toString(), fiberPaymentHash: hash });
-  }
-
-  if (organiserRaw > 0n) {
-    const hash = await sendFiberPayment(organiserRaw, `Hasp organiser settlement share`);
-    const id = randomUUID();
-    await params.pool.query(
-      `INSERT INTO payouts (id, organisation_id, event_id, kind, destination, amount_raw, asset, status, fiber_payment_hash, note)
-       VALUES ($1, $2, $3, 'organiser_payout', 'organiser-settlement (Fiber)', $4, $5, 'SETTLED', $6, 'Policy settlement share')`,
-      [id, ev.organisation_id, ev.id, organiserRaw.toString(), ev.asset, hash],
-    );
-    payoutsCreated.push({ id, kind: 'organiser_payout', amountRaw: organiserRaw.toString(), fiberPaymentHash: hash });
-  }
-
-  for (const row of forfeitedRows.rows) {
-    await params.commitmentService
-      .applyTransition(row.id, {
-        action: 'MARK_PAID_OUT',
-        idempotencyKey: `policy-payout:${ev.id}:${row.id}`,
-        actor: params.actor,
-        nowMs: Date.now(),
-      })
-      .catch(() => undefined);
-  }
-
+  const payoutsCreated = await payBatch(params,ev.organisation_id,ev.id,
+    forfeitedRows.rows.map(row=>row.id),[
+      ...kickbacks.filter(k=>k.amountRaw>0n).map(k=>({
+        kind:'kickback' as const,amount:k.amountRaw,recipient:k.recipientId,
+      })),
+      ...(donationRaw>0n?[{kind:'donation' as const,amount:donationRaw,invoice:params.donationInvoice}]:[]),
+      ...(organiserRaw>0n?[{kind:'organiser_payout' as const,amount:organiserRaw}]:[]),
+    ]);
   return {
     policy: ev.forfeit_policy,
     totalForfeitedRaw: totalForfeitedRaw.toString(),

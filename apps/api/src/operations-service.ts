@@ -1,15 +1,16 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import {payBatch} from './payout-batch.js';
+import { randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import {
   computeOrganiserBalance,
   detectCommitmentDrift,
-  getUdtScriptForAsset,
+  parseAssetAmount,
   type CommitmentState,
   type NodeInvoiceStatus,
   type ReconciliationDrift,
   type TransitionActor,
 } from '@hasp/engine';
-import { ckbToShannons, fromHex, toHex, type FiberClient, type HexString } from '@hasp/fiber-client';
+import { fromHex, type FiberClient, type HexString } from '@hasp/fiber-client';
 import type { CommitmentService } from './commitment-service.js';
 
 export interface KillSwitchState {
@@ -302,15 +303,16 @@ export async function getEventAnalytics(pool: DbPool, eventId: string) {
   };
 }
 
-export async function getOrganisationPayoutSummary(pool: DbPool, orgId: string) {
+export async function getOrganisationPayoutSummary(pool: DbPool, orgId: string, eventId?: string) {
   const forfeitedRes = await pool.query<{ id: string; amount_raw: string; asset: string; state: CommitmentState }>(
     `SELECT c.id, i.amount_raw, i.asset, c.state
      FROM commitments c
      JOIN registrations r ON r.id = c.registration_id
      JOIN events e ON e.id = r.event_id
-     JOIN invoices i ON i.commitment_id = c.id
-     WHERE e.organisation_id = $1 AND c.state IN ('FORFEITED', 'PAID_OUT')`,
-    [orgId],
+     JOIN invoices i ON i.commitment_id = c.id AND i.payment_hash=c.payment_hash
+     WHERE e.organisation_id = $1 AND c.state IN ('FORFEITED', 'PAID_OUT')
+       AND e.forfeit_policy='organiser' AND ($2::uuid IS NULL OR e.id=$2)`,
+    [orgId,eventId??null],
   );
 
   const payoutsRes = await pool.query<{
@@ -326,19 +328,24 @@ export async function getOrganisationPayoutSummary(pool: DbPool, orgId: string) 
     `SELECT id, kind, destination, amount_raw, asset, status, fiber_payment_hash, created_at
      FROM payouts
      WHERE organisation_id = $1 AND kind = 'organiser_payout'
+       AND ($2::uuid IS NULL OR event_id=$2)
+       AND (event_id IS NULL OR EXISTS (SELECT 1 FROM events e WHERE e.id=payouts.event_id AND e.forfeit_policy='organiser'))
      ORDER BY created_at DESC`,
-    [orgId],
+    [orgId,eventId??null],
   );
 
   const balance = computeOrganiserBalance({
     settledForfeitAmountsRaw: forfeitedRes.rows.map((r) => r.amount_raw),
     paidOutAmountsRaw: payoutsRes.rows
-      .filter((p) => p.status === 'SETTLED' || p.status === 'SUBMITTED')
+      .filter((p) => p.status === 'SETTLED')
       .map((p) => p.amount_raw),
   });
 
+  const pending = payoutsRes.rows.some(p=>p.status==='SUBMITTED'||p.status==='PENDING');
   return {
     ...balance,
+    pending,
+    availableBalanceRaw:pending?'0':balance.availableBalanceRaw,
     mixedAssets: new Set([...forfeitedRes.rows, ...payoutsRes.rows].map(row=>row.asset)).size > 1,
     primaryAsset: forfeitedRes.rows[0]?.asset ?? payoutsRes.rows[0]?.asset ?? 'CKB',
     forfeitedUnpaidIds: forfeitedRes.rows.filter((r) => r.state === 'FORFEITED').map((r) => r.id),
@@ -358,6 +365,7 @@ export async function executeOrganiserPayout(params: {
   eventId?: string;
   destinationInvoice?: string;
   sandboxPayout?: boolean;
+  allowDemo: boolean;
   amountCkb?: string;
   actor: TransitionActor;
 }) {
@@ -366,83 +374,16 @@ export async function executeOrganiserPayout(params: {
     throw new Error(`Payouts paused by kill switch: ${killSwitch.reason || 'maintenance'}`);
   }
 
-  const summary = await getOrganisationPayoutSummary(params.pool, params.orgId);
+  const summary = await getOrganisationPayoutSummary(params.pool,params.orgId,params.eventId);
   if (summary.mixedAssets) throw new Error('Separate balances by asset before paying out.');
-  const payoutAsset = summary.primaryAsset ?? 'CKB';
-  const udtScript = getUdtScriptForAsset(payoutAsset);
-  const available = BigInt(summary.availableBalanceRaw);
-  const requested = params.amountCkb ? ckbToShannons(params.amountCkb) : available;
-  if (requested <= 0n || available <= 0n) {
-    throw new Error('No settled forfeit balance available for payout yet.');
-  }
-  if (requested > available) {
-    throw new Error('Requested payout exceeds settled available balance.');
-  }
-
-  let targetInvoice = params.destinationInvoice?.trim();
-  let destinationLabel = targetInvoice ?? 'sandbox-payout';
-
-  if (!targetInvoice) {
-    if (!params.sandboxPayout) {
-      throw new Error('Provide a Fiber destination invoice or select Sandbox Testnet Payout.');
-    }
-    const inv = await params.attendeeSandboxNode.newInvoice({
-      amount: toHex(requested),
-      currency: 'Fibt',
-      description: `Hasp organiser settlement payout (${payoutAsset})`,
-      payment_preimage: `0x${randomBytes(32).toString('hex')}`,
-      hash_algorithm: 'sha256',
-      ...(udtScript ? { udt_type_script: udtScript } : {}),
-      allow_mpp: false,
-    });
-    targetInvoice = inv.invoice_address;
-    destinationLabel = `sandbox-treasury-node (2-hop Fiber ${payoutAsset})`;
-  }
-
-  const payRes = await params.organiserNode.sendPayment({ invoice: targetInvoice });
-  // Poll until terminal Success/Failed
-  const deadline = Date.now() + 20_000;
-  let terminal = payRes;
-  while (Date.now() < deadline && (terminal.status === 'Created' || terminal.status === 'Inflight')) {
-    await new Promise((r) => setTimeout(r, 150));
-    terminal = await params.organiserNode.getPayment(payRes.payment_hash);
-  }
-  if (terminal.status !== 'Success') {
-    throw new Error(`Payout failed on Fiber: ${terminal.failed_error ?? terminal.status}`);
-  }
-
-  const payoutId = randomUUID();
-  await params.pool.query(
-    `INSERT INTO payouts (id, organisation_id, event_id, kind, destination, amount_raw, asset, status, fiber_payment_hash)
-     VALUES ($1, $2, $3, 'organiser_payout', $4, $5, $6, 'SETTLED', $7)`,
-    [
-      payoutId,
-      params.orgId,
-      params.eventId ?? null,
-      destinationLabel,
-      requested.toString(),
-      payoutAsset,
-      terminal.payment_hash,
-    ],
-  );
-
-  // Advance FORFEITED commitments -> PAID_OUT via @hasp/engine
-  for (const cmtId of summary.forfeitedUnpaidIds) {
-    await params.commitmentService
-      .applyTransition(cmtId, {
-        action: 'MARK_PAID_OUT',
-        idempotencyKey: `payout:${payoutId}:${cmtId}`,
-        actor: params.actor,
-        nowMs: Date.now(),
-      })
-      .catch(() => undefined);
-  }
-
-  return {
-    payoutId,
-    amountRaw: requested.toString(),
-    fiberPaymentHash: terminal.payment_hash,
-    feeHex: terminal.fee,
-    status: 'SETTLED',
-  };
+  if (summary.pending) throw new Error('An earlier payment is awaiting confirmation.');
+  const amount=BigInt(summary.availableBalanceRaw);
+  if(amount<=0n)throw new Error('No settled deposits available.');
+  if(params.amountCkb && parseAssetAmount(params.amountCkb,summary.primaryAsset)!==amount)
+    throw new Error('Request the full available balance.');
+  if(!params.sandboxPayout&&!params.destinationInvoice?.trim())throw new Error('Provide a payment request.');
+  const [payment]=await payBatch(params,params.orgId,params.eventId,summary.forfeitedUnpaidIds,[
+    {kind:'organiser_payout',amount,invoice:params.destinationInvoice},
+  ]);
+  return {...payment,payoutId:payment!.id,status:'SETTLED'};
 }
