@@ -59,7 +59,7 @@ try {
     await scanner.waitFor({timeout:12000});
     await guest.goto(origin+'/'+base);
     await guest.getByPlaceholder('Choose a nickname').fill('Rehearsal');
-    await guest.getByRole('button',{name:'Continue',exact:true}).click();
+    await guest.getByRole('button',{name:'Continue to deposit',exact:true}).click();
     await guest.getByRole('button',{name:'Use demo funds'}).click();
     const code=guest.locator('svg.pass-qr');
     await code.waitFor({timeout:30000});

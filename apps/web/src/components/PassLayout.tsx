@@ -2,9 +2,9 @@
 
 import {artworkUrl} from '@/lib/artwork';
 
-import { ArrowLeft, CalendarBlank, MapPin, ArrowUpRight, Check, ShareNetwork } from '@phosphor-icons/react';
+import { ArrowLeft, CalendarBlank, MapPin, X, ArrowUpRight, Check, ShareNetwork } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { TicketArt } from './TicketArt';
 import { API_BASE } from '@/lib/api';
 
@@ -16,6 +16,7 @@ export function PassLayout({ children, title, slug, host, flyer, logo, start, en
   flyer?:string|null;logo?:string|null;title:string; slug:string; start:string; end:string; host?:string; guest?:string;
   caption:string; location:string; mood:ComponentProps<typeof TicketArt>['mood']; children:ReactNode; demo?:boolean;
 }) {
+  const poster=useRef<HTMLDialogElement>(null);
   const [shared, setShared] = useState('');
   const date = new Date(start);
   const time = (value:string) => new Date(value).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
@@ -38,10 +39,14 @@ export function PassLayout({ children, title, slug, host, flyer, logo, start, en
       <article className="pass-print" data-mood={mood}>
         <div className="pass-poster" data-flyer={!!artworkUrl(flyer)}>
           <div className="pass-meta"><span>{caption}</span><span>{demo ? 'Demo' : 'Testnet'}</span></div>
-          {artworkUrl(flyer)?<a className="flyer-open" href={artworkUrl(flyer)} target="_blank" rel="noreferrer" aria-label="View full flyer">
+          {artworkUrl(flyer)?<><button type="button" className="flyer-open" onClick={()=>poster.current?.showModal()} aria-label="View full flyer">
             <img className="event-flyer" alt={title+' flyer'} src={artworkUrl(flyer)}/>
             <ArrowUpRight weight="duotone"/>
-          </a>:<TicketArt mood={mood}/>}
+          </button>
+          <dialog ref={poster} className="poster-view" aria-label={title+' flyer'} onClick={ev=>{if(ev.target===ev.currentTarget)poster.current?.close()}}>
+            <button type="button" aria-label="Close flyer" onClick={()=>poster.current?.close()}><X weight="duotone" size={22}/></button>
+            <img alt={title+' flyer'} src={artworkUrl(flyer)}/>
+          </dialog></>:<TicketArt mood={mood}/>}
           <h1>{title}</h1>
           <p className="pass-when">{date.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} · {time(start)}</p>
         </div>

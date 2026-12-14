@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { apiFetch, formatAssetAmount } from '@/lib/api';
+import { AccessError, apiFetch, formatAssetAmount } from '@/lib/api';
 import { ticketHeadings, ticketStage, type TicketData } from '@/lib/ticket';
 import { PassLayout, dateLabel } from '@/components/PassLayout';
 import { PaymentChoice } from '@/components/PaymentChoice';
@@ -34,8 +34,11 @@ function GuestTicket({id}:{id:string}) {
       if (sync) await apiFetch(path+'/sync',{method:'POST',body:'{}'});
       const next = await apiFetch<TicketData>(path);
       if (sequence.current===run) {setData(next);setOffline(false);}
-    } catch {
-      if (sequence.current===run) setOffline(true);
+    } catch (error) {
+      if (sequence.current===run) {
+        if(error instanceof AccessError)setData(undefined);
+        setOffline(true);
+      }
     }
   },[path]);
   const stage = data && ticketStage(data.commitment);
@@ -78,7 +81,7 @@ function GuestTicket({id}:{id:string}) {
   if (!data || !stage) return offline ? <main className="pass-notice">
     <h1 className="pass-title">Can’t open your ticket?</h1>
     <p>Check your connection and sign in with the email you used to reserve.</p>
-    <Link className="pass-primary" href="/organiser/login?returnTo=me">Sign in to my tickets</Link>
+    <Link className="pass-primary" href={'/organiser/login?ticket='+encodeURIComponent(id)}>Sign in for this ticket</Link>
     <button className="pass-link" onClick={()=>refresh()}>Try again</button>
   </main> : <div className="pass-loading" role="status" aria-label="Opening ticket"/>;
 
@@ -120,8 +123,5 @@ function GuestTicket({id}:{id:string}) {
       </div> : <button className="pass-link" disabled={!!busy} onClick={()=>setCancel(true)}>Cancel my reservation</button>}
       {paid && <p className="pass-muted">Cancel by {dateLabel(c.cancel_cutoff_at)} to release your deposit.</p>}
     </div>}
-    {stage==='ready' && c.localDemo && <details><summary>Try the host side</summary>
-      <p>Open the demo venue display on a second device or browser window. Scan its code to check in.</p>
-      <a className="pass-link" href={'/organiser/'+c.event_slug+'/qr?demo=1'} target="_blank" rel="noreferrer">Open demo display</a></details>}
   </PassLayout>;
 }

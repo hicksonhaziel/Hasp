@@ -8,7 +8,7 @@ export function RoomBoard({room:r,capacity}:{room:RoomCounts;capacity:number}){
     ['Here',r.checkedInReleasedCount,'#171a21'],['Held',r.currentlyLocked,'#bd89ec'],
     ['Reserved',r.pendingSeats,'#9eb3f7'],['Open',Math.max(0,capacity-taken),'#fff'],
   ] as const;
-  const columns=capacity<=24?6:capacity<=48?8:capacity<=80?10:12;
+  const columns=capacity<=24?Math.min(capacity,6):capacity<=48?8:capacity<=80?10:12;
   return <section className="auditorium" aria-label="Attendance overview">
     <div className="house">
       <div className="stage-label"><span>Room for {capacity}</span></div>

@@ -65,9 +65,15 @@ export function shortHash(hash: string | null | undefined, head = 8, tail = 6): 
   return `${hash.slice(0, head)}…${hash.slice(-tail)}`;
 }
 
+export class AccessError extends Error {
+  constructor(readonly status:401|403) {
+    super(status===401?'Sign in to continue.':'This account does not have access.');
+  }
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(init?.body ? {'Content-Type': 'application/json'} : {}),
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
 
@@ -78,6 +84,9 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     cache: 'no-store',
   });
 
+  if ((!init?.method || init.method==='GET') && (res.status===401 || res.status===403)) {
+    throw new AccessError(res.status);
+  }
   const text = await res.text();
   let data: Record<string, unknown> = {};
   try {

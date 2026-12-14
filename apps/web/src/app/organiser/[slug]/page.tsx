@@ -4,7 +4,8 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useParams} from 'next/navigation';
 import {ArrowLeft,ArrowUpRight,Copy,DownloadSimple,Printer,QrCode,ArrowsClockwise,Check,UsersThree,ChartBar,SlidersHorizontal} from '@phosphor-icons/react';
-import {apiFetch,API_BASE,formatAssetAmount,formatDateRange} from '@/lib/api';
+import {artworkUrl} from '@/lib/artwork';
+import {AccessError,apiFetch,API_BASE,formatAssetAmount,formatDateRange} from '@/lib/api';
 import {guestStatus,type Guest} from '@/lib/guest';
 import {remainingScans} from '@/lib/door';
 import {RoomBoard,type RoomCounts} from '@/components/RoomBoard';
@@ -67,7 +68,14 @@ function Room({slug}:{slug:string}){
       if(id!==request.current)return;
       setData({event:detail.event,guests:roster.attendees,code:roster.event.online_checkin_code,stats,updated:new Date().toLocaleTimeString()});
       setFailed(false);
-    }catch{if(id===request.current)setFailed(true)}
+    }catch(error){
+      if(id!==request.current)return;
+      if(error instanceof AccessError){
+        setData(undefined);setAsk(undefined);setPending([]);setStaff('');setPass('');
+        if(error.status===401)location.replace('/organiser/login?room='+encodeURIComponent(slug));
+      }
+      setFailed(true);
+    }
   },[path,search]);
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>;
@@ -111,7 +119,7 @@ function Room({slug}:{slug:string}){
     setPass('');return batch.length===1?'Checked in. The guest can view their receipt.':'Saved check-ins confirmed.';
   }
   if(!data)return <main className="pass-notice">{failed?<><h1 className="pass-title">Can’t open this room</h1><p>Check your connection or sign in with the account that manages this event.</p>
-    <Link href={'/organiser/login?room='+encodeURIComponent(slug)} className="pass-primary">Sign in</Link><button className="pass-link" onClick={()=>refresh()}>Retry</button></>:<div className="pass-loading" role="status" aria-label="Opening live room"/>}</main>;
+    <Link href={'/organiser/login?room='+encodeURIComponent(slug)} className="pass-primary">Sign in</Link><Link href="/organiser" className="pass-link">My events</Link><button className="pass-link" onClick={()=>refresh()}>Retry</button></>:<div className="pass-loading" role="status" aria-label="Opening live room"/>}</main>;
   const {event:e,guests,stats,code,updated}=data;
   const a=stats.analytics;
   const closed=e.status==='cancelled';
@@ -156,14 +164,16 @@ function Room({slug}:{slug:string}){
     </nav>
     {published&&<div className="host-note host-row host-space" role="status">Published · Your invitation is ready.<button onClick={()=>{setPublished(false);history.replaceState(null,'',url)}}>Dismiss</button></div>}
     <header className="room-heading host-row host-space">
-      <div><p className="serial">{closed?'Cancelled':Date.now()>grace?'Check-in ended':Date.now()<Date.parse(e.starts_at)?'Upcoming':'In progress'} · {e.is_demo?'Demo · ':''}Fiber testnet</p>
-        <h1>{e.title}</h1><p className="hint">{formatDateRange(e.starts_at,e.ends_at)} · {e.location_or_url}</p>
+      <div className="room-identity">
+        {artworkUrl(e.cover_image_url)&&<Link href={'/events/'+slug} aria-label="View guest invitation"><img className="room-flyer" alt="" src={artworkUrl(e.cover_image_url)}/></Link>}
+        <div><p className="serial">{closed?'Cancelled':Date.now()>grace?'Check-in ended':Date.now()<Date.parse(e.starts_at)?'Upcoming':'In progress'} · {e.is_demo?'Demo · ':''}Fiber testnet</p>
+        <h1>{e.title}</h1><p className="hint">{formatDateRange(e.starts_at,e.ends_at)} · {e.location_or_url}</p></div>
       </div>
       <div className="host-row">
         <FlyerEditor path={path} existing={e.cover_image_url} onSave={refresh}/>
         <button className="line" onClick={async()=>{try{await navigator.clipboard.writeText(link);setCopied(true);setTimeout(()=>setCopied(false),2000)}catch{setError('Copy the guest link from Guest view.')}}}>
           {copied?<Check weight="duotone"/>:<Copy weight="duotone"/>}{copied?'Copied':'Copy invite'}</button>
-        {!closed&&<Link href={url+'/qr'} className="ink"><QrCode weight="duotone"/>Venue screen</Link>}
+        {!closed&&Date.now()<grace&&<Link href={url+'/qr'} className="ink"><QrCode weight="duotone"/>Venue screen</Link>}
       </div>
     </header>
     {failed&&<p role="alert" className="pass-error">The room hasn’t refreshed. Showing the previous counts.</p>}
@@ -226,6 +236,10 @@ function Room({slug}:{slug:string}){
       </div>:<div className="host-panels">
         <div className="host-stack">
           <h2>Event tools</h2>
+          <details><summary>Embed on your site</summary>
+            <textarea className="w-full mt-3" readOnly aria-label="Embed code" onFocus={ev=>ev.target.select()} value={'<iframe src="'+link.replace('/events/','/embed/')+'" width="100%" height="520" title="Event invitation"></iframe>'}/>
+            <a className="bare" href={'/embed/'+slug} target="_blank" rel="noreferrer">Preview invitation <ArrowUpRight weight="duotone"/></a>
+          </details>
           <Link className="line" href={'/events/'+slug}>Guest view <ArrowUpRight weight="duotone"/></Link>
           <button className="line" onClick={()=>setAsk({title:'Repeat next week?',description:'Publish a new session seven days after this one with the same settings.',action:async()=>{
             const next=await post<{slug:string}>(path+'/clone',{shiftDays:7});location.assign('/organiser/'+next.slug);return 'Session created.';

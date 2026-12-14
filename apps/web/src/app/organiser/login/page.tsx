@@ -18,7 +18,7 @@ export default function SignIn(){
     const params=new URLSearchParams(location.search);
     setCreate(params.get('create')==='1');
     apiFetch<{localDemo:boolean;emailConfigured:boolean}>('/api/auth/session')
-      .then(data=>setConfig({...data,localDemo:data.localDemo && params.get('returnTo')!=='me'}))
+      .then(data=>setConfig({...data,localDemo:data.localDemo && params.get('returnTo')!=='me' && !params.has('ticket')}))
       .catch(()=>setError('Couldn’t reach Hasp. Refresh to try again.'));
   },[]);
   async function enter(demo=false){
@@ -34,7 +34,9 @@ export default function SignIn(){
       clearSessionToken();
       const to=new URLSearchParams(location.search).get('returnTo');
       const room=new URLSearchParams(location.search).get('room');
-      location.assign(room&&/^[a-z0-9-]+$/.test(room)?'/organiser/'+room:to==='me'?'/me':to==='new'?'/organiser/new':'/organiser');
+      const ticket=new URLSearchParams(location.search).get('ticket');
+      if(ticket&&/^[0-9a-f-]{36}$/.test(ticket)){location.replace('/commitments/'+ticket);return}
+      location.replace(room&&/^[a-z0-9-]+$/.test(room)?'/organiser/'+room:to==='me'?'/me':to==='new'?'/organiser/new':'/organiser');
     } catch(err){setError(err instanceof Error?err.message:'Try again.');setBusy(false)}
     finally{if(!sent&&!demo)setBusy(false)}
   }

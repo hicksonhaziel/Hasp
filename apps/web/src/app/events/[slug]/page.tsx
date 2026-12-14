@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { ArrowRight, Check, Copy, LockSimple, QrCode } from '@phosphor-icons/react';
+import { useParams,useRouter } from 'next/navigation';
+import { ArrowRight, Check, Copy, LockSimple } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiFetch, formatAssetAmount } from '@/lib/api';
 import {deviceProfile} from '@/components/ProfileEditor';
@@ -46,6 +46,11 @@ interface EventDetail {
 
 export default function EventRsvpPage() {
   const {slug} = useParams<{slug:string}>();
+  return <Invitation key={slug} slug={slug}/>;
+}
+
+function Invitation({slug}:{slug:string}){
+  const router=useRouter();
   const [detail, setDetail] = useState<EventDetail>();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -60,12 +65,18 @@ export default function EventRsvpPage() {
   const requestId = useRef('');
   useEffect(() => {
     setShare(window.location.origin+'/events/'+slug);
-    apiFetch<EventDetail>('/api/events/'+slug).then(setDetail).catch(() => setError('We couldn’t open this event. Check the link or try again.'));
+    let live=true;
+    const update=()=>{if(!document.hidden)void apiFetch<EventDetail>('/api/events/'+slug)
+      .then(result=>{if(live)setDetail(result)})
+      .catch(()=>{if(live)setError('We couldn’t open this event. Check the link or try again.')})};
+    update();
+    document.addEventListener('visibilitychange',update);
     apiFetch<{user?: {email:string;displayName:string};localDemo:boolean}>('/api/auth/session').then(({user,localDemo}) => {
       const suggested=localDemo&&(!user||user.email==='organiser@hasp.local')?deviceProfile('attendee')?.displayName:user?.displayName;
       if(suggested)setName(old=>old||suggested);
       if (user) { setVerified(user.email); setEmail(user.email); }
     }).catch(() => undefined);
+    return ()=>{live=false;document.removeEventListener('visibilitychange',update)};
   },[slug]);
 
   if (!detail) return error ? <main className="pass-notice"><p>{error}</p><Link href="/" className="pass-link">Find another event</Link></main>
@@ -89,7 +100,7 @@ export default function EventRsvpPage() {
     try {
       if (needsCode) {
         await apiFetch(sent ? '/api/auth/code/verify':'/api/auth/code',{method:'POST',body:JSON.stringify({email:email.trim(),code})});
-        if (!sent) {setSent(true);return;}
+        if (!sent) {setSent(true);setBusy(false);return;}
         setVerified(email.trim().toLowerCase()); setSent(false);
       }
       requestId.current ||= crypto.randomUUID();
@@ -100,10 +111,11 @@ export default function EventRsvpPage() {
       if (localDemo) {
         try { localStorage.setItem('hasp-demo:'+commitment.id,slug); } catch { /* Ticket URL still works. */ }
       }
-      window.location.assign('/commitments/'+commitment.id);
+      router.replace('/commitments/'+commitment.id);
     } catch(err) {
+      setBusy(false);
       setError(err instanceof Error && /code|email|wait before/i.test(err.message) ? err.message : 'We couldn’t confirm your place. Try again with the same details.');
-    } finally { setBusy(false); }
+    }
   }
 
   return <PassLayout slug={slug} start={e.starts_at} end={e.ends_at} title={e.title} host={e.organisation_name} logo={e.organisation_logo} flyer={e.cover_image_url}
@@ -116,7 +128,7 @@ export default function EventRsvpPage() {
         'Check in to release your deposit, or cancel early to pass your seat to someone waiting.'}</p>
       <div className="pass-line"><span className="inline-flex items-center gap-2"><LockSimple weight="duotone" size={19}/>{free?'Admission':'Refundable deposit'}</span>
         <b>{free?'Free':amount}</b></div>
-      <p className="pass-muted mt-1">{localDemo ? 'Demo funds provided by Hasp. No wallet needed.' : e.asset==='HUSD'?'HUSD is a test token with no cash value.':'Fiber testnet funds only.'}</p>
+      {!free && <p className="pass-muted mt-1">{localDemo ? 'Demo funds provided by Hasp. No wallet needed.' : e.asset==='HUSD'?'HUSD is a test token with no cash value.':'Fiber testnet funds only.'}</p>}
       {!free && <details><summary>Cancellation and no-show policy</summary>
         <p>{deadline.getTime()>Date.now() ? 'Cancel by '+dateLabel(deadline.toISOString())+' to release the deposit.' : 'The early cancellation window has closed.'} If you miss check-in and the {e.grace_minutes}-minute grace period, the deposit may be collected. {destination}</p>
         {e.experiment_enabled && <p>Some guests receive reminders without a deposit as part of an attendance comparison.</p>}
@@ -131,8 +143,8 @@ export default function EventRsvpPage() {
         {sent && <><label>Enter the six digits sent to {email}<input autoFocus required maxLength={6} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" value={code} onChange={ev=>setCode(ev.target.value)}/></label>
           <button type="button" className="pass-link" onClick={()=>{setSent(false);setCode('');}}>Change email or resend</button></>}
         {error && <p role="alert" className="pass-error">{error}</p>}
-        <button className="pass-primary" disabled={busy}>{busy?'Just a moment…':needsCode && !sent?'Email me a code':!left?'Join waitlist':free?'Get my ticket':'Continue'} <ArrowRight weight="duotone"/></button>
-        <p className="pass-muted text-center">{left ? left+' of '+e.capacity+' seats available' : counts.waitlisted_count+' waiting'}</p>
+        <button className="pass-primary" disabled={busy}>{busy?'Just a moment…':needsCode && !sent?'Email me a code':!left?'Join waitlist':free?'Get my ticket':'Continue to deposit'} <ArrowRight weight="duotone"/></button>
+        <p className="pass-muted text-center">{left ? left===1?'One seat available':left+' seats available' : counts.waitlisted_count+' waiting'}</p>
       </form>
     </>}
     {closed && <Link className="pass-link" href="/#events">Browse events</Link>}
@@ -141,8 +153,6 @@ export default function EventRsvpPage() {
       {share && <QRCodeSVG value={share} className="pass-qr" size={144}/>}
       <button className="pass-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(share);setCopied(true)}catch{setError('Copy the event address from your browser.')}}}>
         {copied?<Check weight="duotone"/>:<Copy weight="duotone"/>}{copied?'Link copied':'Copy invite link'}</button>
-      <a className="pass-link" href={'/embed/'+slug}><QrCode weight="duotone"/>Preview event widget</a>
-      <details><summary>Embed on your site</summary><textarea readOnly aria-label="Embed code" value={'<iframe src="'+share.replace('/events/','/embed/')+'" width="100%" height="520" title="Event invitation"></iframe>'}/></details>
     </details>
   </PassLayout>;
 }
