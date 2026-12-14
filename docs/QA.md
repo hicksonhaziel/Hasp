@@ -111,3 +111,7 @@ Migration 008 labels attendance digests without a tip as OFFCHAIN_ONLY, includin
 ### D15-02 · Phase 2 and Phase 3
 
 The updated scripts run only against new isolated schemas and local HUSD nodes. Phase 2 passed promotions, staff check-in, forgiveness, settlement, test payout, three-hold event cancellation, pause and demo reset. Phase 3 passed the online, credit, waiver, split payout, experiment, liquidity, CSV, digest and alert paths with external delivery disabled. The first CKB reference was unavailable. A run with CKB_TESTNET_RPC_URL set to https://testnet.ckb.dev/ returned a live block reference. The reports reconciled six and four commitments respectively without drift. Telegram delivery and real recipient wallets were not tested. Test split payments route back to the sandbox node.
+
+### D15-02 · Route and timeout checks
+
+`node tests/e2e/routing.mjs` compares a 2 HUSD route with a request exceeding the payer's combined local HUSD liquidity. Fiber dry-run found the former and declined the latter. Both invoices stayed open until deliberately cancelled. A separate unpaid invoice reached Expired naturally. No test payment was sent in this route diagnostic.
