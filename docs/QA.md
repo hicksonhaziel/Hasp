@@ -130,3 +130,6 @@ The production startup rehearsal checks that /health returns just a boolean and 
 
 ### D14-05b · Payout checks
 Run `node tests/e2e/payout-session.mjs` for the 15-minute sign-in gate and `HASP_PAYOUT_LIMIT_HUSD=10 node tests/e2e/phase2-full.mjs` for the local payment rehearsal. The older session retained account access but both payout routes required a new sign-in. The funded run reconciled six commitments without drift or outstanding holds. The budget test covers the exact limit, one base unit over, an unset value and an incorrect asset. The 10 HUSD value is a local fixture only.
+
+### D14-05b · Judging rehearsal
+The [organiser criteria](https://talk.nervos.org/t/show-me-the-use-case-fiber-network-product-hackathon-announcement/11371) cover user experience, usefulness, technical quality, Fiber relevance, market viability, documentation and future development. Lead with the one-seat workshop story. Show the original guest cancelling, the next guest accepting, the live deposit, the door scan and the release receipt. Show the host the recovered attendance count. Identify the Hasp-operated test payer on screen. Demonstrate the no-show outcome separately. Keep scripted results separate from workshop interviews or adoption evidence. Provide private repository access and a tested setup path for judges.

@@ -1,0 +1,21 @@
+{$HASP_DOMAIN} {
+	bind {$HASP_BIND:0.0.0.0}
+	header {
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		-Server
+	}
+	@private path /api/admin /api/admin/* /api/notifications/preview /api/sandbox/* /openapi.json
+	handle @private {
+		respond 404
+	}
+	@backend path /api/* /health
+	handle @backend {
+		reverse_proxy 127.0.0.1:4000
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

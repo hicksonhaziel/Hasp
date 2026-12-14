@@ -14,3 +14,4 @@ All third-party libraries, tools, and reference examples used in Hasp are attrib
 
 - **sharp** (Apache-2.0, 0.33.5) and **libvips** (LGPL-2.1-or-later) handle uploaded image decoding, resizing and conversion to WebP.
 - **Playwright** (Apache-2.0, 1.62.1) drives the optional Chrome door rehearsal from the external test runner.
+- **Caddy** (Apache-2.0, 2.10.2 in the local rehearsal) provides the optional HTTPS reverse proxy.
