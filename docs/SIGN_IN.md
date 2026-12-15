@@ -2,6 +2,12 @@
 
 Open [organiser sign-in](https://hasp-workshops.vercel.app/organiser/login) in a browser that allows popups. Use test accounts. The laptop and third-party TLS relay are part of the trust boundary. Keep real funds and sensitive guest information off this site.
 
+## Guided setup for Gmail
+
+Run `python3 infra/scripts/setup-organiser.py` in the repository on the configured laptop. Enter a Google Web client ID and a personal Gmail sender. Press Enter at either prompt to leave that provider unchanged. Use a dedicated test Gmail account with [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification) and generate a [Google app password](https://myaccount.google.com/apppasswords) named Hasp. Paste it only at the hidden password prompt.
+
+The helper checks SMTP authentication without sending mail, saves private settings and restarts only the organiser API behind Vercel. An SMTP failure leaves both settings unchanged. Verify each provider in the live browser. Localhost uses separate development settings.
+
 ## Provider setup
 
 Edit `~/.local/state/hasp-phone/organiser.env` on the laptop. Keep this file private with mode 600. Restart with `systemctl --user restart hasp-organiser-api` after changes. Refresh sign-in. The frontend reads availability from the API at runtime.
