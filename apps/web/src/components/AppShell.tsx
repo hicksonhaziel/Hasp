@@ -38,7 +38,7 @@ export function AppShell({
   children: React.ReactNode;
   hideChrome?: boolean;
 }) {
-  const {mode,toggle}=useTheme();
+  const {ready,mode,toggle}=useTheme();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -97,7 +97,7 @@ export function AppShell({
           </nav>
 
           <div className="flex items-center gap-2">
-            <button type="button" className="theme-switch"
+            <button type="button" className="theme-switch" disabled={!ready}
               aria-label={mode==='dark'?'Switch to light theme':'Switch to dark theme'}
               onClick={event=>toggle(event.currentTarget)}>
               <MoonStars weight="duotone" size={21}/><Sun weight="duotone" size={22}/>

@@ -4,16 +4,18 @@ import {createContext,useContext,useEffect,useState} from 'react';
 import {flushSync} from 'react-dom';
 import type {ThemeMode} from '@hasp/ui';
 
-type Theme = {mode:ThemeMode;setMode:(mode:ThemeMode)=>void;toggle:(button:HTMLElement)=>void};
-const ThemeContext=createContext<Theme>({mode:'light',setMode:()=>{},toggle:()=>{}});
+type Theme = {ready:boolean;mode:ThemeMode;setMode:(mode:ThemeMode)=>void;toggle:(button:HTMLElement)=>void};
+const ThemeContext=createContext<Theme>({ready:false,mode:'light',setMode:()=>{},toggle:()=>{}});
 
 export function ThemeProvider({children}:{children:React.ReactNode}){
+  const [ready,setReady]=useState(false);
   const [mode,update]=useState<ThemeMode>('light');
   useEffect(()=>{
     const sync=()=>{
       try{apply(localStorage.getItem('hasp-theme')==='dark'?'dark':'light')}catch{}
     };
     sync();
+    setReady(true);
     const changed=(e:StorageEvent)=>{if(!e.key||e.key==='hasp-theme')sync()};
     window.addEventListener('storage',changed);
     return ()=>window.removeEventListener('storage',changed);
@@ -40,6 +42,6 @@ export function ThemeProvider({children}:{children:React.ReactNode}){
     root.style.setProperty('--theme-radius',Math.ceil(radius)+'px');
     document.startViewTransition(()=>flushSync(()=>setMode(next)));
   }
-  return <ThemeContext.Provider value={{mode,setMode,toggle}}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={{ready,mode,setMode,toggle}}>{children}</ThemeContext.Provider>;
 }
 export const useTheme=()=>useContext(ThemeContext);
