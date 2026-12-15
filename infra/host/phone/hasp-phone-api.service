@@ -1,0 +1,19 @@
+[Unit]
+Description=Hasp isolated phone test API
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/Hasp
+EnvironmentFile=%h/.local/state/hasp-phone/env
+Environment=HOST=127.0.0.1 PORT=4180 "PGOPTIONS=-c search_path=hasp_phone_preview"
+Environment=ENABLE_DEV_ROUTES=true ENABLE_SANDBOX_AUTH=true ENABLE_SANDBOX=true ENABLE_REFUND_FALLBACK=false
+Environment=SMTP_URL= TELEGRAM_BOT_TOKEN= OPS_ALERT_WEBHOOK_URL=
+Environment=PUBLIC_WEB_URL=https://hasp-workshops.vercel.app
+ExecStart=/usr/bin/node apps/api/dist/index.js
+Restart=always
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Hasp phone HTTPS tunnel to restricted guest gateway
+After=hasp-phone-gateway.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/ssh -F /dev/null -T -o BatchMode=yes -o IdentityAgent=none -o IdentitiesOnly=yes -i %h/.local/state/hasp-phone/tunnel_key -o UserKnownHostsFile=%h/.local/state/hasp-phone/known_hosts -o StrictHostKeyChecking=yes -o ConnectTimeout=12 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -R 1:127.0.0.1:4179 nomatch@srv.us
+Restart=always
+RestartSec=6
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

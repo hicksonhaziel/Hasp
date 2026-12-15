@@ -1,0 +1,16 @@
+[Unit]
+Description=Hasp restricted phone gateway and local QR display
+After=hasp-phone-api.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/Hasp
+Environment=PUBLIC_WEB_URL=https://hasp-workshops.vercel.app
+ExecStart=/usr/bin/node infra/scripts/phone.mjs
+Restart=always
+RestartSec=8
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

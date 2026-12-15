@@ -8,7 +8,11 @@ Keep the laptop awake, PostgreSQL, the three Fiber nodes and the tunnel online. 
 
 ## Operator notes
 
-The Next.js project root is apps/web. Build @hasp/ui before the web app. Set NEXT_PUBLIC_API_URL to same-origin and HASP_API_ORIGIN to the HTTPS origin returned by cloudflared. Update the latter and rebuild when the temporary URL changes.
+The Next.js project root is apps/web. Build @hasp/ui before the web app. Set NEXT_PUBLIC_API_URL to same-origin and HASP_API_ORIGIN to the HTTPS origin returned by [srv.us](https://docs.srv.us/). The dedicated local key and tunnel number 1 determine the address. Ordinary reconnects keep the same URL. A replacement key requires updating the origin and rebuilding.
+
+The [Linux user services](../infra/host/phone/) assume the repository lives in ~/Hasp. Install the three unit files under ~/.config/systemd/user and run systemctl --user daemon-reload. The API expects persistent keys in ~/.local/state/hasp-phone/env. The tunnel expects a dedicated Ed25519 tunnel_key and pinned known_hosts in that private directory. Never commit these files. After configuring the API and workshop below, enable the units with `systemctl --user enable --now hasp-phone-{api,gateway,tunnel}.service`. Use a single API scheduler for this schema.
+
+Check status with `systemctl --user status hasp-phone-{api,gateway,tunnel}`. Stop public access with `systemctl --user stop hasp-phone-tunnel`. Keep the laptop awake, signed in and connected with Docker running. This is a third-party TLS relay for synthetic testing only. A stable address does not guarantee uptime. The local QR interface remains private.
 
 Run the API on 127.0.0.1:4180 with a dedicated local PostgreSQL schema, isolated persistent keys and local demo flags. Disable all external delivery. Keep its origin equal to the Vercel alias. Use a separate schema from the preview. Keep port 4180 private.
 
