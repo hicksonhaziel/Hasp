@@ -1,0 +1,65 @@
+:root{--nav-glass:#fffffff0}
+:root.dark{color-scheme:dark;--nav-glass:#11131ae8}
+.theme-switch{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--hasp-surface-muted);color:var(--hasp-locked);border:1px solid var(--hasp-border);overflow:hidden}
+.theme-switch svg{grid-area:1/1;transition:transform .38s cubic-bezier(.21,.85,.32,1.25),opacity .2s}
+.theme-switch svg:last-child,.dark .theme-switch svg:first-child{transform:translateY(28px) rotate(80deg);opacity:0}
+.dark .theme-switch svg:last-child{transform:none;opacity:1;color:#d4eaff}
+.theme-switch:hover{background:var(--hasp-locked-soft)}
+@media(prefers-reduced-motion:no-preference){
+ ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+ ::view-transition-new(root){animation:open-night .48s cubic-bezier(.4,0,.15,1) both}
+ @keyframes open-night{
+  from{clip-path:circle(0 at var(--theme-origin))}
+  to{clip-path:circle(var(--theme-radius) at var(--theme-origin))}
+ }
+}
+@media(prefers-reduced-motion:reduce){.theme-switch svg{transition:none}}
+/* Ticket artwork keeps ink on tinted paper. The cutouts reveal the page. */
+.dark :is(.pass-print,.pocket-ticket,.listing-art,.desk-feature,.house,.turnout,.door-stub,.venue-poster,.guide-stub,.report-banner,.monogram,.bill-main small,.seat-guide svg){
+ color:#11131a;--ink:#11131a;--hasp-text-muted:#424d64;--hasp-locked:#5634a6
+}
+.dark :is(.pass-print,.pocket-ticket,.desk-feature){box-shadow:0 12px 32px #05061138}
+.dark :is(.pass-perf,.pocket-ticket>span,.desk-stub):before,
+.dark :is(.pass-perf,.pocket-ticket>span,.desk-stub):after{background:var(--hasp-bg)}
+.dark .pass-primary,.dark .host .ink,.dark .guide-choices button[aria-pressed=true]{background:var(--hasp-primary);color:var(--hasp-primary-text);border-color:transparent}
+.dark :is(.pass-primary,.host .ink):hover:not(:disabled){background:#c9d5ff}
+.dark :is(.pass-page input,.pass-page textarea,.host .line,.host-dialog,.drop-image,.editor-actions),
+.dark .host :is(input,textarea,select):not([type=checkbox],[type=radio],[type=color]){
+ background:var(--hasp-surface);color:var(--hasp-text);border-color:var(--hasp-border)
+}
+.dark :is(.pass-page,.host) input::placeholder{color:#97a1b9}
+.dark .pass-error,.dark .host .danger{color:#ffb8c4;background:#421c2a}
+.dark .pass-qr{background:white;border:8px solid white;border-radius:14px}
+.dark .host{--ink:#f6f9ff;--rule:var(--hasp-border);--paper:#202532}
+.dark :is(.host .hint,.host-facts dt,.guest-status,.empty-room p,.profile-open small,.pick-image small,.guide-questions p,.auth-rule,.story figcaption,.seat-guide p,.seat-faq p){color:var(--hasp-text-muted)}
+.dark :is(.host-tabs button:not([aria-pressed=true]),.story button){color:#c9d5ff}
+.dark .guest-status[data-here=true]{color:var(--hasp-released)}
+.dark :is(.profile-open>span>span,.seat-faq a){color:var(--hasp-locked)}
+.dark :is(.editor .choice,.door-sheet,.ticket-book>.profile-entry,.team-person,.listing,.seat-faq details,.story button,#events>div.border-t){border-color:var(--hasp-border)}
+.dark .editor .choice[data-on=true],.dark .drop-image:is(:hover,[data-over=true]){background:#222e48;border-color:#9eb3f7}
+.dark .host-cover{background:#252b43;color:#d4eaff;border:1px solid #383f5c}
+.dark .host-cover .host-art{filter:drop-shadow(0 9px 0 #171a21)}
+.dark .host-login .serial{color:#d7b2ff}
+.dark .google-seat{outline:1px solid var(--hasp-border);outline-offset:-1px}
+.dark .host .desk-feature .ink,.dark .host .venue-poster .ink{background:#171a21;color:#f6f9ff}
+.dark .door-stub,.dark .guide-stub .pass-perf{border-color:var(--hasp-bg)}
+.dark .stage-label:before{border-color:currentColor}
+.dark .story-orbit{background:#202637;animation-name:night-orbit}
+@keyframes night-orbit{0%,11%,100%{transform:scale(.9)}28%,83%{background:#303650;transform:scale(1)}}
+.dark .story button:hover{background:#282d42}
+.dark .seat-guide li:not(:last-child):after{border-color:#46516f}
+@media print{
+ :root.dark{color-scheme:light;--hasp-text:#11131a;--hasp-bg:white;--hasp-text-muted:#414960}
+ .dark .host{--ink:#11131a;--paper:#f6f9ff}
+}
+.dark .story-burst{stroke:#c9d5ff}
+.dark .story-frame{border-radius:24px}
+.dark .host-login .host-art .sound{stroke:#9eb3f7}
+.dark .host-login .host-art .sound path[fill]{stroke:#11131a}
+.dark .host .host-dialog{box-shadow:0 28px 90px #050609a8;border:1px solid var(--hasp-border)}
+.dark .host .profile-open>span>span{color:var(--hasp-locked)}
+.dark .host .auth-options button{color:var(--hasp-text)}
+.dark .host .auth-options small{background:transparent}
+.dark .host .line:hover{border-color:#9eb3f7}
+.dark .host .team-person{border-color:var(--rule)}
+.dark .host .desk-feature .hint,.dark .host .guide-stub .hint{color:#424d64}

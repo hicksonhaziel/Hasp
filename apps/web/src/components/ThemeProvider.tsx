@@ -1,51 +1,45 @@
 'use client';
 
-import { createContext, useContext, useEffect } from 'react';
-import { getThemeStyleVars, type ThemeMode } from '@hasp/ui';
+import {createContext,useContext,useEffect,useState} from 'react';
+import {flushSync} from 'react-dom';
+import type {ThemeMode} from '@hasp/ui';
 
-interface ThemeContextValue {
-  mode: ThemeMode;
-  setMode: (mode: ThemeMode) => void;
-  toggle: () => void;
-}
+type Theme = {mode:ThemeMode;setMode:(mode:ThemeMode)=>void;toggle:(button:HTMLElement)=>void};
+const ThemeContext=createContext<Theme>({mode:'light',setMode:()=>{},toggle:()=>{}});
 
-const ThemeContext = createContext<ThemeContextValue>({
-  mode: 'light',
-  setMode: () => undefined,
-  toggle: () => undefined,
-});
-
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const mode: ThemeMode = 'light';
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = 'light';
-    root.classList.remove('dark');
-    const vars = getThemeStyleVars('light');
-    for (const [k, v] of Object.entries(vars)) {
-      root.style.setProperty(k, v);
+export function ThemeProvider({children}:{children:React.ReactNode}){
+  const [mode,update]=useState<ThemeMode>('light');
+  useEffect(()=>{
+    const sync=()=>{
+      try{apply(localStorage.getItem('hasp-theme')==='dark'?'dark':'light')}catch{}
+    };
+    sync();
+    const changed=(e:StorageEvent)=>{if(!e.key||e.key==='hasp-theme')sync()};
+    window.addEventListener('storage',changed);
+    return ()=>window.removeEventListener('storage',changed);
+  },[]);
+  function apply(next:ThemeMode){
+    document.documentElement.dataset.theme=next;
+    document.documentElement.classList.toggle('dark',next==='dark');
+    update(next);
+  }
+  function setMode(next:ThemeMode){
+    apply(next);
+    try{localStorage.setItem('hasp-theme',next)}catch{}
+  }
+  function toggle(button:HTMLElement){
+    const next=mode==='light'?'dark':'light';
+    if(!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches){
+      setMode(next);return;
     }
-    try {
-      window.localStorage.setItem('hasp-theme', 'light');
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  return (
-    <ThemeContext.Provider
-      value={{
-        mode,
-        setMode: () => undefined,
-        toggle: () => undefined,
-      }}
-    >
-      {children}
-    </ThemeContext.Provider>
-  );
+    const rect=button.getBoundingClientRect();
+    const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+    const radius=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+    const root=document.documentElement;
+    root.style.setProperty('--theme-origin',x+'px '+y+'px');
+    root.style.setProperty('--theme-radius',Math.ceil(radius)+'px');
+    document.startViewTransition(()=>flushSync(()=>setMode(next)));
+  }
+  return <ThemeContext.Provider value={{mode,setMode,toggle}}>{children}</ThemeContext.Provider>;
 }
-
-export function useTheme() {
-  return useContext(ThemeContext);
-}
+export const useTheme=()=>useContext(ThemeContext);

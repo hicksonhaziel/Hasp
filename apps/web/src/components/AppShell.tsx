@@ -8,11 +8,11 @@ import {
   CalendarCheck,
   Compass,
   List,
-  Sparkle,
+  Sun, MoonStars, Sparkle,
   Ticket,
   X,
 } from '@phosphor-icons/react';
-import { AccountAvatar } from './ProfileEditor';
+import {useTheme} from './ThemeProvider';
 import { HaspWordmark } from './HaspWordmark';
 
 const NAV_LINKS = [
@@ -38,6 +38,7 @@ export function AppShell({
   children: React.ReactNode;
   hideChrome?: boolean;
 }) {
+  const {mode,toggle}=useTheme();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -58,7 +59,7 @@ export function AppShell({
     <div className="flex min-h-screen flex-col">
       <header
         style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.92)',
+          backgroundColor: 'var(--nav-glass)',
           borderColor: 'var(--hasp-border)',
         }}
         className="sticky top-0 z-40 border-b backdrop-blur-lg"
@@ -96,14 +97,11 @@ export function AppShell({
           </nav>
 
           <div className="flex items-center gap-2">
-            <Link
-              href="/me"
-              title="My tickets"
-              className="inline-flex items-center gap-2 rounded-full pr-1"
-            >
-              <AccountAvatar/>
-            </Link>
-
+            <button type="button" className="theme-switch"
+              aria-label={mode==='dark'?'Switch to light theme':'Switch to dark theme'}
+              onClick={event=>toggle(event.currentTarget)}>
+              <MoonStars weight="duotone" size={21}/><Sun weight="duotone" size={22}/>
+            </button>
             <button
               type="button"
               onClick={() => setMenuOpen((o) => !o)}

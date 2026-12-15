@@ -1,5 +1,6 @@
 @import './host.css';
 @import './pass.css';
+@import './night.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -33,12 +34,12 @@
 
 [data-theme='dark'],
 .dark {
-  --hasp-bg: #000000;
-  --hasp-surface: #11131a;
-  --hasp-surface-muted: #181c26;
+  --hasp-bg: #11131a;
+  --hasp-surface: #171a21;
+  --hasp-surface-muted: #202532;
   --hasp-text: #f6f9ff;
   --hasp-text-muted: #a1aac2;
-  --hasp-border: #272d40;
+  --hasp-border: #363d51;
   --hasp-accent-blue: #d4eaff;
   --hasp-accent-periwinkle: #9eb3f7;
   --hasp-accent-orchid: #d99bff;
@@ -64,7 +65,7 @@ body {
   color: var(--hasp-text);
   font-family: var(--font-sans);
   font-feature-settings: 'cv02', 'cv03', 'cv04';
-  transition: background-color 200ms ease, color 200ms ease;
+
 }
 
 .hasp-spectrum-bar {background:var(--hasp-accent-periwinkle)}

@@ -39,6 +39,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{__html:"try{if(localStorage.getItem('hasp-theme')==='dark'){const root=document.documentElement;root.dataset.theme='dark';root.classList.add('dark')}}catch{}"}}/>
+      </head>
       <body className="min-h-screen font-sans antialiased">
         <ThemeProvider>
           <MotionProvider>
