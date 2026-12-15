@@ -20,7 +20,7 @@ const hash=createHash('sha256').update('patch-club:'+start.toISOString()).digest
 const requestId=[hash.slice(0,8),hash.slice(8,12),'4'+hash.slice(13,16),'a'+hash.slice(17,20),hash.slice(20,32)].join('-');
 const {organisations}=await call('organisations');
 const name='Patch Club Lagos';
-const flyer=await sharp(new URL('./patch-club.svg',import.meta.url).pathname).webp({quality:92}).toBuffer();
+const flyer=await sharp(new URL('../../apps/web/public/brand/patch-club.svg',import.meta.url).pathname).webp({quality:92}).toBuffer();
 const {event}=await call('events',{requestId,demo:true,organisationName:name,
   organisationId:organisations.find(o=>o.name===name)?.id,
   title:'Build a pocket synth',eventType:'workshop',locationOrUrl:'Studio 02, Yaba, Lagos',

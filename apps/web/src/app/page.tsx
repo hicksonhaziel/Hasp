@@ -5,7 +5,9 @@ import {artworkUrl} from '@/lib/artwork';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import {ArrowRight, Compass} from '@phosphor-icons/react';
+import './story.css';
+import {PhoneStory} from '@/components/PhoneStory';
+import {ArrowRight, Compass,Ticket,Scan,LockOpen,Plus} from '@phosphor-icons/react';
 import {TicketArt} from '@/components/TicketArt';
 import { apiFetch, formatAssetAmount, formatDateRange } from '@/lib/api';
 import { HaspAvatar } from '@/components/HaspAvatar';
@@ -73,7 +75,7 @@ export default function HomePage() {
   return (
     <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       {/* Hero section */}
-      <section className="grid items-center gap-5 pt-6 pb-4 sm:pt-16 sm:pb-24 lg:grid-cols-12 lg:gap-14 lg:pt-20 lg:pb-28">
+      <section className="grid items-center gap-5 pt-6 pb-4 sm:pt-16 sm:pb-12 lg:grid-cols-12 lg:gap-14 lg:pt-20 lg:pb-16">
         <FadeInView className="lg:col-span-7">
           <h1 className="font-display text-4xl leading-[1.1] tracking-tight sm:text-5xl lg:text-[3.5rem]">
             Lock your spot.{' '}
@@ -96,10 +98,10 @@ export default function HomePage() {
 
           <p
             style={{ color: 'var(--hasp-text-muted)' }}
-            className="mt-6 max-w-xl text-base leading-relaxed sm:text-lg"
+            className="mt-6 max-w-xl text-pretty text-base leading-relaxed sm:text-lg"
           >
-            Keep free workshops full. Confirm a seat with a refundable deposit.
-            Check in to release it, or cancel early so someone on the waitlist can join.
+            Reserve a workshop seat with a refundable deposit.
+            Check in to release it, or cancel early to pass your seat to someone waiting.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-2 sm:gap-3.5">
@@ -145,27 +147,8 @@ export default function HomePage() {
           </div>
         </FadeInView>
 
-        {/* Right Hero Character Illustration */}
-        <FadeInView delay={0.12} className="lg:col-span-5">
-          <div className="relative mx-auto flex max-w-md items-center justify-center">
-            <div
-              aria-hidden="true"
-              style={{ backgroundColor: 'var(--hasp-surface-muted)' }}
-              className="absolute h-48 w-48 rounded-full sm:h-80 sm:w-80"
-            />
-            <motion.img
-              src="/brand/hero-attendee-phone.png"
-              alt="Attendee holding smartphone showing verified check-in lock pass"
-              initial={{ opacity: 0, scale: 0.96, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: [0, -6, 0] }}
-              transition={{
-                opacity: { duration: 0.45 },
-                scale: { duration: 0.45 },
-                y: { duration: 5, repeat: Infinity, ease: 'easeInOut' },
-              }}
-              className="relative z-10 h-auto w-full max-w-[240px] object-contain drop-shadow-sm sm:max-w-[400px]"
-            />
-          </div>
+        <FadeInView delay={0.12} className="lg:col-span-5 min-w-0">
+          <PhoneStory/>
         </FadeInView>
       </section>
 
@@ -219,6 +202,25 @@ export default function HomePage() {
               </Link>
             })}
         </div>
+      </section>
+      <section className="seat-guide" aria-labelledby="seat-title">
+        <h2 id="seat-title">From booking to check-in</h2>
+        <ol>
+          <li><Ticket weight="duotone"/><h3>Save a seat</h3><p>Pick a workshop and check its cancellation deadline. If a deposit is required, confirm it to get your ticket.</p></li>
+          <li><Scan weight="duotone"/><h3>Show your ticket</h3><p>Open My Tickets at the door. Show your QR to the host or scan the venue code yourself.</p></li>
+          <li><LockOpen weight="duotone"/><h3>Get it back</h3><p>Check-in releases the hold. Your ticket turns into a receipt, and the funds are available in the paying wallet again.</p></li>
+        </ol>
+      </section>
+      <section className="seat-faq">
+        <div><h2>Common questions</h2><Link href="/trust">How deposits work <ArrowRight weight="duotone"/></Link></div>
+        <div>{[
+          ['Is the deposit a ticket fee?', 'No. Fiber holds the amount until you check in or cancel on time. If you miss check-in and the grace period ends, the host may collect it under the event policy.'],
+          ['Do I need a wallet?', 'Events without deposits don’t require a wallet. For a deposit, use a Fiber testnet wallet that supports the event’s token. In private tests, Hasp can provide the test funds. HUSD has no cash value.'],
+          ['What if I can’t make it?', 'Open My Tickets, select your reservation and cancel before the deadline. Your deposit is released and the next person on the waitlist can take the seat.'],
+          ['When do I pay on the waitlist?', 'Joining the waitlist costs nothing. If a seat opens up, confirm it before the deadline on your ticket. Otherwise the invitation passes to the next guest.'],
+          ['What happens if my camera won’t work?', 'Show your ticket QR to the host or enter the venue code on your ticket. Wait for the check-in receipt before leaving.'],
+          ['How do I host a workshop?', 'Choose Host an event and sign in with a verified account. Hosts choose the capacity, deposit and cancellation window. The current phone preview is for invited guests only.'],
+        ].map(([q,a])=><details key={q}><summary>{q}<Plus weight="duotone"/></summary><p>{a}</p></details>)}</div>
       </section>
     </main>
   );
