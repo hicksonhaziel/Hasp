@@ -9,7 +9,7 @@ const access = {
     'GET /health','GET /api/artwork/{digest}','GET /api/events','GET /api/events/{slug}','GET /api/events/{slug}/calendar.ics',
     'GET /api/status','GET /api/telegram/status',
   ],
-  signIn: ['POST /api/auth/code','POST /api/auth/code/verify','GET /api/auth/session','POST /api/auth/logout'],
+  signIn: ['POST /api/auth/identity/challenge','POST /api/auth/identity/complete','POST /api/auth/code','POST /api/auth/code/verify','GET /api/auth/session','POST /api/auth/logout'],
   development: ['GET /openapi.json','POST /api/auth/magic-link','POST /api/auth/verify','POST /api/auth/sandbox-login'],
   account: ['GET /api/profile','PUT /api/profile','GET /api/attendees/dashboard','PUT /api/attendees/preferences','GET /api/organisations','POST /api/events'],
   guestOrLocalDemo: [

@@ -1,3 +1,4 @@
+import {providers,challengeFor,clientId,consume,googleIdentity,joyIdentity,finishIdentity} from './identity.js';
 import { permits } from './organisation-access.js';
 import { imageLimit, picture, storeArtwork } from './artwork.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -120,7 +121,7 @@ const ForgiveSchema = z.object({
 });
 
 const MagicLinkSchema = z.object({
-  email: z.string().email(),
+  email: z.string().email().refine(email=>!/@(?:wallet\.invalid|hasp\.local)$/i.test(email)),
 });
 
 const VerifyTokenSchema = z.object({
@@ -324,6 +325,39 @@ export async function buildServer(deps: ServerDeps): Promise<{
 
   // --- P2-01: Magic link auth, session & scoped check-in staff role ---
   const cookieFlags = 'Path=/; HttpOnly; SameSite=Lax' + (deps.config.publicWebUrl.startsWith('https:') ? '; Secure' : '');
+  const providerRequest=z.object({provider:providers,link:z.boolean().default(false),proof:z.unknown().optional()});
+  for(const action of ['challenge','complete']){
+    app.post('/api/auth/identity/'+action,async(req,reply)=>{
+      if(!enforceRateLimit(req,reply,'identity-'+action,60,600000))return;
+      const parsed=providerRequest.safeParse(req.body);
+      if(!parsed.success)return reply.code(400).send({error:'Choose a sign-in method.'});
+      const {provider,link,proof}=parsed.data;
+      if(provider==='google'&&(!clientId()||link))return reply.code(400).send({error:'Google sign-in is unavailable.'});
+      const secret=deps.config.authSessionSecret;
+      const origin=deps.config.publicWebUrl;
+      const key='hasp_'+provider;
+      const user=link?await resolveSessionFromHeader({pool:deps.pool,config:deps.config,recentForPayment:true,
+        headerToken:req.headers['x-hasp-session'] as string|undefined}):null;
+      if(link&&!user)return reply.code(401).send({error:'Sign in again before linking a wallet.'});
+      if(action==='challenge'){
+        const result=await challengeFor(deps.pool,secret,provider,origin,user?.id);
+        reply.header('Set-Cookie',key+'='+result.cookie+'; '+cookieFlags+'; Max-Age=300');
+        return {challenge:result.challenge};
+      }
+      try{
+        const cookie=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1);
+        if(!cookie)throw Error();
+        const nonce=await consume(deps.pool,secret,provider,origin,cookie,user?.id);
+        const identity=provider==='google'?await googleIdentity(z.string().max(10000).parse(proof),nonce):await joyIdentity(proof,nonce);
+        const auth=await finishIdentity(deps.pool,identity,secret,user?.id);
+        if(!auth)return {linked:true};
+        reply.header('Set-Cookie', 'hasp_session='+auth.sessionToken+'; '+cookieFlags+'; Max-Age=604800');
+        return {user:auth.user};
+      }catch{
+        return reply.code(401).send({error:link?'Could not link this wallet. Check whether it belongs to another account.':'Could not verify sign-in. Please try again.'});
+      }
+    });
+  }
   app.post('/api/auth/code', async (req, reply) => {
     const parsed = MagicLinkSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Enter a valid email' });
@@ -430,7 +464,8 @@ export async function buildServer(deps: ServerDeps): Promise<{
       config: deps.config,
       headerToken,
     });
-    return { authenticated: Boolean(user), user, emailConfigured: Boolean(mailer), localDemo: deps.config.enableSandboxAuth && deps.config.enableSandbox };
+    const walletLinked=user?!!(await deps.pool.query("SELECT 1 FROM account_identities WHERE user_id=$1 AND provider='joyid'",[user.id])).rowCount:false;
+    return { authenticated: Boolean(user), user, walletLinked, googleClientId:clientId(), emailConfigured: Boolean(mailer), localDemo: deps.config.enableSandboxAuth && deps.config.enableSandbox };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {

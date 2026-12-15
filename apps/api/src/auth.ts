@@ -147,34 +147,9 @@ export async function verifyMagicLinkToken(params: {
       userRow = { id: uid, email: link.email, display_name: displayName };
     }
 
-    const memRes = await client.query<{ role: StaffRole; organisation_id: string }>(
-      "SELECT role, organisation_id FROM memberships WHERE user_id = $1 ORDER BY CASE WHEN role IN ('owner','admin') THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
-      [userRow.id],
-    );
-    const role: StaffRole = memRes.rows[0]?.role ?? 'owner';
-    const organisationId = memRes.rows[0]?.organisation_id;
-
-    const sessionToken = randomBytes(32).toString('hex');
-    const sessionHash = hashSecretToken(sessionToken, params.config.authSessionSecret);
-    const sessionExpiresAt = new Date(Date.now() + 7 * 24 * 3600_000);
-
-    await client.query(
-      `INSERT INTO user_sessions (id, user_id, token_hash, role, expires_at)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [randomUUID(), userRow.id, sessionHash, role, sessionExpiresAt],
-    );
-
+    const result=await issueSession(client,userRow,params.config.authSessionSecret);
     await client.query('COMMIT');
-    return {
-      sessionToken,
-      user: {
-        id: userRow.id,
-        email: userRow.email,
-        displayName: userRow.display_name ?? userRow.email,
-        role,
-        organisationId,
-      },
-    };
+    return result;
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -299,4 +274,35 @@ export async function resolveStaffCheckinToken(params: {
   );
   const row = res.rows[0];
   return row ? { eventId: row.event_id, label: row.label } : null;
+}
+
+export async function issueSession(client:Pick<DbPool,'query'>,userRow:{id:string;email:string;display_name:string|null},secret:string){
+    const memRes = await client.query<{ role: StaffRole; organisation_id: string }>(
+      "SELECT role, organisation_id FROM memberships WHERE user_id = $1 ORDER BY CASE WHEN role IN ('owner','admin') THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
+      [userRow.id],
+    );
+    const role: StaffRole = memRes.rows[0]?.role ?? 'owner';
+    const organisationId = memRes.rows[0]?.organisation_id;
+
+    const sessionToken = randomBytes(32).toString('hex');
+    const sessionHash = hashSecretToken(sessionToken, secret);
+    const sessionExpiresAt = new Date(Date.now() + 7 * 24 * 3600_000);
+
+    await client.query(
+      `INSERT INTO user_sessions (id, user_id, token_hash, role, expires_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [randomUUID(), userRow.id, sessionHash, role, sessionExpiresAt],
+    );
+
+
+    return {
+      sessionToken,
+      user: {
+        id: userRow.id,
+        email: userRow.email,
+        displayName: userRow.display_name ?? userRow.email,
+        role,
+        organisationId,
+      },
+    };
 }
