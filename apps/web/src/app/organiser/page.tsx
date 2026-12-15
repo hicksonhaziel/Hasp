@@ -306,7 +306,7 @@ export default function OrganiserDashboardPage() {
           <div className="team-list">{members.map(m=>{
             const self=m.email===user.email;
             return <div key={m.id} className="team-person">
-              <div><strong>{m.display_name}{self?' (you)':''}</strong><p className="hint">{m.email}</p></div>
+              <div><strong>{m.display_name}{self?' (you)':''}</strong><p className="hint">{m.email.endsWith('@wallet.invalid')?'JoyID wallet':m.email}</p></div>
               <span>{roleName[m.role]}</span>
               {org.role==='owner'&&!self&&<button className="bare" aria-label={'Edit access for '+m.email} disabled={!!busy} onClick={()=>{
                 setEditingMember(true);setMemberEmail(m.email);setMemberRole(m.role);setError(null);setMsg(null);

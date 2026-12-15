@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
+import {WalletButton} from './Identity';
 import {PencilSimple} from '@phosphor-icons/react';
 import {apiFetch} from '@/lib/api';
 import {HaspAvatar} from './HaspAvatar';
@@ -8,23 +9,23 @@ import {ImagePicker} from './ImagePicker';
 
 type Role='organiser'|'attendee';
 type Profile={displayName:string;photo:string|null};
-type Session={user?:{email:string;displayName:string};localDemo:boolean};
+type Session={walletLinked?:boolean;user?:{email:string;displayName:string};localDemo:boolean};
 export function deviceProfile(role:Role):Profile|null{
   try{return JSON.parse(localStorage.getItem('hasp:local-profile:'+role)||'null')}catch{return null}
 }
 function useProfile(role:Role){
-  const [info,setInfo]=useState<{profile:Profile;device:boolean}>();
+  const [info,setInfo]=useState<{profile:Profile;device:boolean;walletLinked?:boolean}>();
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
     let current=true;
     async function load(){
       try{
-        const {user,localDemo}=await apiFetch<Session>('/api/auth/session');
+        const {user,localDemo,walletLinked}=await apiFetch<Session>('/api/auth/session');
         const device=localDemo&&(!user||user.email==='organiser@hasp.local');
         if(!user&&!device){if(current)setInfo(undefined);return}
         const profile=device?(deviceProfile(role)??{displayName:role==='organiser'?user?.displayName||'Demo organiser':'',photo:null}):
           await apiFetch<Profile>('/api/profile');
-        if(current){setInfo({profile,device});setFailed(false)}
+        if(current){setInfo({profile,device,walletLinked});setFailed(false)}
       }catch{if(current)setFailed(true)}
     }
     void load();
@@ -69,7 +70,7 @@ export function ProfileEditor({role,email}:{role:Role;email?:string}){
     <button className="profile-open" type="button" onClick={()=>{setError('');setPhoto(undefined);setName(profile.displayName);setSaved(false);dialog.current?.showModal()}}>
       {profile.photo?<img className="account-photo" width={52} height={52} src={profile.photo} alt="Profile"/>:<HaspAvatar role={role} size={52}/>}
       <span><strong>{profile.displayName||'Attendee profile'}</strong>
-        <small>{device?(host?'Shared demo · Fiber testnet':'Local guest · This browser'):email||'My account'}</small>
+        <small>{device?(host?'Shared demo · Fiber testnet':'Local guest · This browser'):email?.endsWith('@wallet.invalid')?'JoyID wallet':email||'My account'}</small>
         <span><PencilSimple weight="duotone"/>Edit profile</span>
       </span>
     </button>
@@ -81,7 +82,13 @@ export function ProfileEditor({role,email}:{role:Role;email?:string}){
         <ImagePicker kind="photo" value={photo===undefined?profile.photo:photo} onChange={setPhoto} onBusy={setProcessing}/>
         <label>Display name<input value={name} required autoComplete="name" maxLength={80} onChange={e=>setName(e.target.value)}/></label>
         <p className="hint">{host?'Edit the public organisation name and logo under Team.':'Changes won’t rename existing tickets.'}</p>
-        {error&&<p role="alert" className="pass-error">{error}</p>}
+        {host&&!device&&<div className="auth-options">
+          {info.walletLinked?<p>CKB wallet linked · JoyID</p>:<>
+            <WalletButton link onDone={()=>window.dispatchEvent(new Event('hasp-profile'))}/>
+            <p className="hint">Link a wallet for sign-in only. Your payout destination stays the same.</p>
+          </>}
+        </div>}
+        {error&&<p role="alert"  className="pass-error">{error}</p>}
         <div className="host-row"><button type="button" className="line" disabled={busy} onClick={()=>dialog.current?.close()}>Cancel</button>
           <button className="ink" disabled={processing||busy||!name.trim()}>{busy?'Saving…':'Save profile'}</button></div>
       </form>

@@ -75,7 +75,7 @@ function Invitation({slug}:{slug:string}){
     apiFetch<{user?: {email:string;displayName:string};localDemo:boolean}>('/api/auth/session').then(({user,localDemo}) => {
       const suggested=localDemo&&(!user||user.email==='organiser@hasp.local')?deviceProfile('attendee')?.displayName:user?.displayName;
       if(suggested)setName(old=>old||suggested);
-      if (user) { setVerified(user.email); setEmail(user.email); }
+      if (user&&!user.email.endsWith('@wallet.invalid')) { setVerified(user.email); setEmail(user.email); }
     }).catch(() => undefined);
     return ()=>{live=false;document.removeEventListener('visibilitychange',update)};
   },[slug]);
