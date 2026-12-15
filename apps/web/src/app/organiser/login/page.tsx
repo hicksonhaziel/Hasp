@@ -17,15 +17,15 @@ export default function SignIn(){
   const [sent,setSent]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const [config,setConfig]=useState<{emailConfigured:boolean;emailTestOnly?:boolean;googleClientId?:string}>();
+  const [config,setConfig]=useState<{emailConfigured:boolean;googleClientId?:string}>();
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
     setGuest(params.get('returnTo')==='me'||params.has('ticket'));
-    apiFetch<{emailConfigured:boolean;emailTestOnly?:boolean;googleClientId?:string}>('/api/auth/session')
+    apiFetch<{emailConfigured:boolean;googleClientId?:string}>('/api/auth/session')
       .then(setConfig)
       .catch(()=>setError('Couldn’t reach Hasp. Refresh to try again.'));
   },[]);
-  const canEmail=config?.emailConfigured&&!config.emailTestOnly;
+  const canEmail=config?.emailConfigured;
   function done(){
       clearSessionToken();
       const to=new URLSearchParams(location.search).get('returnTo');

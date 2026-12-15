@@ -56,7 +56,7 @@ function Invitation({slug}:{slug:string}){
   const [detail, setDetail] = useState<EventDetail>();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [auth,setAuth]=useState<{googleClientId?:string;emailConfigured:boolean;emailTestOnly?:boolean}>();
+  const [auth,setAuth]=useState<{googleClientId?:string;emailConfigured:boolean}>();
   const [scenario,setScenario]=useState(0);
   const [identify,setIdentify]=useState(false);
   const [verified, setVerified] = useState('');
@@ -76,7 +76,7 @@ function Invitation({slug}:{slug:string}){
       .catch(()=>{if(live)setError('We couldn’t open this event. Check the link or try again.')})};
     update();
     document.addEventListener('visibilitychange',update);
-    apiFetch<{user?: {email:string;displayName:string};localDemo:boolean;googleClientId?:string;emailConfigured:boolean;emailTestOnly?:boolean}>('/api/auth/session').then(session => {
+    apiFetch<{user?: {email:string;displayName:string};localDemo:boolean;googleClientId?:string;emailConfigured:boolean}>('/api/auth/session').then(session => {
       if(!live)return;
       setAuth(session);
       const {user,localDemo}=session;
@@ -96,7 +96,7 @@ function Invitation({slug}:{slug:string}){
   const deadline = new Date(Date.parse(e.starts_at)-e.cancel_cutoff_hours*3600000);
   const closed = e.status!=='published' || Date.parse(e.ends_at)<=Date.now();
   const needsCode = !localDemo && (!verified || verified !== email.trim().toLowerCase());
-  const canEmail=auth?.emailConfigured&&!auth.emailTestOnly;
+  const canEmail=auth?.emailConfigured;
   const choosing=needsCode&&identify;
   const policy = e.forfeit_split_json;
   const grace=new Date(Date.parse(e.ends_at)+e.grace_minutes*60000);
