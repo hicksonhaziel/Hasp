@@ -358,10 +358,14 @@ export async function buildServer(deps: ServerDeps): Promise<{
       }
     });
   }
+  const emailTestOnly = /@resend\.dev>?$/i.test(deps.config.smtpFrom.trim());
   app.post('/api/auth/code', async (req, reply) => {
     const parsed = MagicLinkSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Enter a valid email' });
     const email = parsed.data.email.trim().toLowerCase();
+    if (emailTestOnly && email !== process.env.RESEND_TEST_RECIPIENT?.trim().toLowerCase()) {
+      return reply.code(403).send({error:'Email codes are limited to the test inbox. Please continue with Google.'});
+    }
     if (!enforceRateLimit(req, reply, 'send-code', 10, 3600_000)) return;
     if (!rateLimiter.check('cooldown:' + email, 1, 30_000).allowed ||
         !rateLimiter.check('send:' + email, 3, 600_000).allowed) {
@@ -465,7 +469,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       headerToken,
     });
     const walletLinked=user?!!(await deps.pool.query("SELECT 1 FROM account_identities WHERE user_id=$1 AND provider='joyid'",[user.id])).rowCount:false;
-    return { authenticated: Boolean(user), user, walletLinked, googleClientId:clientId(), emailConfigured: Boolean(mailer), localDemo: deps.config.enableSandboxAuth && deps.config.enableSandbox };
+    return { authenticated: Boolean(user), user, walletLinked, googleClientId:clientId(), emailTestOnly, emailConfigured: Boolean(mailer) && (!emailTestOnly || !!process.env.RESEND_TEST_RECIPIENT?.trim()), localDemo: deps.config.enableSandboxAuth && deps.config.enableSandbox };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {

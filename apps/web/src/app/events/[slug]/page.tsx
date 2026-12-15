@@ -6,6 +6,7 @@ import { useParams,useRouter } from 'next/navigation';
 import { ArrowRight, Check, Copy, LockSimple } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiFetch, formatAssetAmount } from '@/lib/api';
+import {GoogleButton} from '@/components/Identity';
 import {deviceProfile} from '@/components/ProfileEditor';
 import { PassLayout, dateLabel } from '@/components/PassLayout';
 
@@ -55,6 +56,7 @@ function Invitation({slug}:{slug:string}){
   const [detail, setDetail] = useState<EventDetail>();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [auth,setAuth]=useState<{googleClientId?:string;emailConfigured:boolean;emailTestOnly?:boolean}>();
   const [verified, setVerified] = useState('');
   const [telegram, setTelegram] = useState('');
   const [code, setCode] = useState('');
@@ -72,7 +74,10 @@ function Invitation({slug}:{slug:string}){
       .catch(()=>{if(live)setError('We couldn’t open this event. Check the link or try again.')})};
     update();
     document.addEventListener('visibilitychange',update);
-    apiFetch<{user?: {email:string;displayName:string};localDemo:boolean}>('/api/auth/session').then(({user,localDemo}) => {
+    apiFetch<{user?: {email:string;displayName:string};localDemo:boolean;googleClientId?:string;emailConfigured:boolean;emailTestOnly?:boolean}>('/api/auth/session').then(session => {
+      if(!live)return;
+      setAuth(session);
+      const {user,localDemo}=session;
       const suggested=localDemo&&(!user||user.email==='organiser@hasp.local')?deviceProfile('attendee')?.displayName:user?.displayName;
       if(suggested)setName(old=>old||suggested);
       if (user&&!user.email.endsWith('@wallet.invalid')) { setVerified(user.email); setEmail(user.email); }
@@ -96,7 +101,7 @@ function Invitation({slug}:{slug:string}){
     : e.forfeit_policy==='donation' ? 'The deposit goes to the community fund.' : 'The host can collect the deposit.';
   async function reserve(ev:React.FormEvent) {
     ev.preventDefault();
-    if (busy) return;
+    if (busy || (needsCode&&!auth?.emailConfigured)) return;
     setBusy(true); setError('');
     try {
       if (needsCode) {
@@ -139,13 +144,20 @@ function Invitation({slug}:{slug:string}){
         {e.credit_toward_bill && <p>Ask the host about applying your deposit to your bill.</p>}
       </details>}
       <form onSubmit={reserve}>
+        {!localDemo&&!sent&&needsCode&&auth?.googleClientId&&<>
+          <GoogleButton clientId={auth.googleClientId} onDone={user=>{
+            setEmail(user.email);setVerified(user.email);setName(old=>old||user.displayName);
+            setError('');setCode('');setSent(false);
+          }}/>
+          <p className="pass-muted">{auth.emailTestOnly||!auth.emailConfigured?'Sign in with Google to confirm your ticket email.':'Or use an email code below.'}</p>
+        </>}
         {!sent && <label>{localDemo?'Name on your demo ticket':'Your name'}<input value={name} autoComplete={localDemo?'off':'name'} required maxLength={120} onChange={ev=>setName(ev.target.value)} pattern={'.*\\S.*'} placeholder={localDemo?'Choose a nickname':'Full name'}/></label>}
         {!localDemo && !sent && <><label>Email for your ticket<input type="email" value={email} autoComplete="email" required onChange={ev=>setEmail(ev.target.value)}/></label>
           <details><summary>Add Telegram handle (optional)</summary><label>Telegram handle<input value={telegram} onChange={ev=>setTelegram(ev.target.value)} /></label></details></>}
         {sent && <><label>Enter the six digits sent to {email}<input autoFocus required maxLength={6} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" value={code} onChange={ev=>setCode(ev.target.value)}/></label>
           <button type="button" className="pass-link" onClick={()=>{setSent(false);setCode('');}}>Change email or resend</button></>}
         {error && <p role="alert" className="pass-error">{error}</p>}
-        <button className="pass-primary" disabled={busy}>{busy?'Just a moment…':needsCode && !sent?'Email me a code':!left?'Join waitlist':free?'Get my ticket':'Continue to deposit'} <ArrowRight weight="duotone"/></button>
+        <button className="pass-primary" disabled={busy||(needsCode&&!auth?.emailConfigured)}>{busy?'Just a moment…':needsCode && !sent?(auth?.emailTestOnly?'Send code to test inbox':'Email me a code'):!left?'Join waitlist':free?'Get my ticket':'Continue to deposit'} <ArrowRight weight="duotone"/></button>
         <p className="pass-muted text-center">{left ? left===1?'One seat available':left+' seats available' : counts.waitlisted_count+' waiting'}</p>
       </form>
     </>}

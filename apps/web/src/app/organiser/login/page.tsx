@@ -16,11 +16,11 @@ export default function SignIn(){
   const [sent,setSent]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const [config,setConfig]=useState<{emailConfigured:boolean;googleClientId?:string}>();
+  const [config,setConfig]=useState<{emailConfigured:boolean;emailTestOnly?:boolean;googleClientId?:string}>();
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
     setGuest(params.get('returnTo')==='me'||params.has('ticket'));
-    apiFetch<{emailConfigured:boolean;googleClientId?:string}>('/api/auth/session')
+    apiFetch<{emailConfigured:boolean;emailTestOnly?:boolean;googleClientId?:string}>('/api/auth/session')
       .then(setConfig)
       .catch(()=>setError('Couldn’t reach Hasp. Refresh to try again.'));
   },[]);
@@ -52,22 +52,25 @@ export default function SignIn(){
       <form className="host-stack" onSubmit={e=>{e.preventDefault();void enter()}}>
         <p className="serial">{guest?'My tickets':'Organiser account'}</p>
         <h1>{sent?'Check your inbox':guest?'Find your tickets':'Sign in or join'}</h1>
-          {!sent&&!guest&&<>
-            <p className="hint">Use one account to create events, manage guests and run check-in.</p>
+          {!sent&&<>
+            <p className="hint">{guest?'Use the same email you used to reserve your seat.':'Use one account to create events, manage guests and run check-in.'}</p>
             <div className="auth-options">
               <GoogleButton clientId={config?.googleClientId} onDone={done}/>
-              <WalletButton onDone={done}/>
+              {!guest&&<WalletButton onDone={done}/>}
             </div>
-            <p className="hint">JoyID signs a message. No transaction or fees. Already use email? Sign in first and link your wallet in your profile.</p>
-            <div className="auth-rule">or use email</div>
+            {!guest&&<p className="hint">JoyID signs a message. No transaction or fees. Already use email? Sign in first and link your wallet in your profile.</p>}
+            {config?.emailConfigured&&<div className="auth-rule">{config.emailTestOnly?'Test inbox only':'or use email'}</div>}
           </>}
+          {(sent||config?.emailConfigured)&&<>
           {sent?<label>Enter the six digits sent to {email}. Your code lasts ten minutes.
             <input autoFocus required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value)}/>
           </label>:<label>Email address<input disabled={!config?.emailConfigured} required type="email" placeholder="you@example.com" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>}
-          {error&&<p className="pass-error" role="alert">{error}</p>}
+
           <button className="ink" disabled={busy||!config?.emailConfigured}>{busy?'One moment…':sent?'Verify and continue':'Continue with email'}<ArrowRight weight="duotone"/></button>
           {sent?<button type="button" className="pass-link" disabled={busy} onClick={()=>{setSent(false);setCode('');setError('')}}>Change email or resend</button>:
-            <p className="hint">{config&&(!config.emailConfigured)?'Email sign-in is temporarily unavailable.':'No password needed. Verifying a new email creates your account.'}</p>}
+            <p className="hint">{config?.emailTestOnly?'Use Google for other email addresses.':'No password needed. We’ll send a six-digit code.'}</p>}
+          </>}
+          {error&&<p className="pass-error" role="alert">{error}</p>}
       </form>
     </div>
   </main>

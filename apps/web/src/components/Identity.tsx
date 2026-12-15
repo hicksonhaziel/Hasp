@@ -40,7 +40,7 @@ type GoogleId={
   initialize:(options:{client_id:string;nonce:string;callback:(r:{credential:string})=>void})=>void;
   renderButton:(node:HTMLElement,options:Record<string,unknown>)=>void;
 };
-export function GoogleButton({clientId,onDone}:{clientId?:string;onDone:()=>void}){
+export function GoogleButton({clientId,onDone}:{clientId?:string;onDone:(user:{email:string;displayName:string})=>void}){
   const mount=useRef<HTMLDivElement>(null);
   const [error,setError]=useState(false);
   const [retry,setRetry]=useState(0);
@@ -58,7 +58,10 @@ export function GoogleButton({clientId,onDone}:{clientId?:string;onDone:()=>void
         const sdk=(window as unknown as Window & {google:{accounts:{id:GoogleId}}}).google.accounts.id;
         sdk.initialize({client_id:clientId!,nonce:challenge,callback:async({credential})=>{
           if(!live)return;
-          try{await post('complete',{provider,proof:credential});complete.current()}
+          try{
+            const {user}=await post<{user:{email:string;displayName:string}}>('complete',{provider,proof:credential});
+            if(live)complete.current(user);
+          }
           catch{setError(true)}
         }});
         sdk.renderButton(mount.current,{type:'standard',theme:'outline',size:'large',text:'continue_with',width:Math.min(mount.current.clientWidth,400)});
