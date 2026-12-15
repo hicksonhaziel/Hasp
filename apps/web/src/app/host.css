@@ -396,3 +396,18 @@ body:has(.poster-view[open]){overflow:hidden}
 .auth-rule{display:flex;align-items:center;gap:14px;font-size:14px;color:#515c76}
 .auth-rule:before,.auth-rule:after{content:'';height:1px;flex:1;background:var(--rule)}
 @media(max-width:390px){.host .auth-options button{font-size:14px;padding:12px 9px;gap:6px}.auth-options small{font-size:11px}}
+
+/* Keep Google's own control intact and align both sign-in methods. */
+.host-login .auth-options,.google-seat{width:100%;max-width:400px;min-width:0}
+.google-seat{min-height:40px;overflow:hidden;border-radius:30px;transition:transform .2s ease}
+.google-seat:focus-within{outline:3px solid var(--hasp-accent-periwinkle);outline-offset:3px}
+.host-login .auth-options button{min-height:42px;padding:7px 16px;border-radius:32px;font-size:14px;justify-content:center;color:var(--hasp-text);background:var(--hasp-surface-muted);border-color:transparent}
+.host-login .auth-options small{margin:0;padding:0;background:none;color:var(--hasp-text-muted)}
+.auth-wait{height:40px;border-radius:99px;background:var(--hasp-surface-muted)}
+.rsvp-step{display:grid;gap:14px;min-width:0;overflow-wrap:anywhere}
+.rsvp-name{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--hasp-border)}
+.rsvp-name button{flex:none}
+@media(prefers-reduced-motion:no-preference){
+ .rsvp-step{animation:hasp-arrive .25s ease-out both}
+ .google-seat:hover{transform:translateY(-1px)}
+}

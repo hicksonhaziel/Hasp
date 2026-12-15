@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {authWithPopup,openPopup} from '@joyid/common';
 import {GoogleLogo,Wallet} from '@phosphor-icons/react';
+import {useTheme} from './ThemeProvider';
 import {apiFetch} from '@/lib/api';
 
 function post<T>(action:string,data:object){
@@ -41,6 +42,7 @@ type GoogleId={
   renderButton:(node:HTMLElement,options:Record<string,unknown>)=>void;
 };
 export function GoogleButton({clientId,onDone}:{clientId?:string;onDone:(user:{email:string;displayName:string})=>void}){
+  const {mode}=useTheme();
   const mount=useRef<HTMLDivElement>(null);
   const [error,setError]=useState(false);
   const [retry,setRetry]=useState(0);
@@ -62,9 +64,9 @@ export function GoogleButton({clientId,onDone}:{clientId?:string;onDone:(user:{e
             const {user}=await post<{user:{email:string;displayName:string}}>('complete',{provider,proof:credential});
             if(live)complete.current(user);
           }
-          catch{setError(true)}
+          catch{if(live)setError(true)}
         }});
-        sdk.renderButton(mount.current,{type:'standard',theme:'outline',size:'large',text:'continue_with',width:Math.min(mount.current.clientWidth,400)});
+        sdk.renderButton(mount.current,{type:'standard',theme:mode==='dark'?'filled_black':'outline',shape:'pill',logo_alignment:'center',size:'large',text:'continue_with',width:Math.min(mount.current.clientWidth,400)});
       }catch{if(live)setError(true)}
     }
     script.src='https://accounts.google.com/gsi/client';
@@ -73,8 +75,8 @@ export function GoogleButton({clientId,onDone}:{clientId?:string;onDone:(user:{e
     document.head.append(script);
     const node=mount.current;
     return ()=>{live=false;script.remove();node?.replaceChildren()};
-  },[clientId,retry]);
+  },[clientId,retry,mode]);
   if(!clientId)return <button type="button" disabled><GoogleLogo weight="duotone"/>Continue with Google <small>Unavailable</small></button>;
-  return <><div ref={mount} className="min-w-0 min-h-10" hidden={error}/>
+  return <><div ref={mount} className="google-seat" hidden={error}/>
     {error&&<button type="button" onClick={()=>{setError(false);setRetry(n=>n+1)}}>Retry Google sign-in</button>}</>;
 }
