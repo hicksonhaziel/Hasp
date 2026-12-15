@@ -1,0 +1,46 @@
+{
+  "ranAt": "2026-12-15T16:28:39.130Z",
+  "asset": "HUSD",
+  "mode": "testnet rehearsal",
+  "before": {
+    "capacity": 1,
+    "earlyCancellations": 1,
+    "promoted": 1,
+    "confirmedReplacements": 0,
+    "recoveredAttendees": 0,
+    "currentlyLocked": 0,
+    "checkedInReleasedCount": 0,
+    "forfeitCount": 0,
+    "releasedShannons": "200000000",
+    "waitlisted": 0
+  },
+  "confirmed": {
+    "capacity": 1,
+    "earlyCancellations": 1,
+    "promoted": 1,
+    "confirmedReplacements": 1,
+    "recoveredAttendees": 0,
+    "currentlyLocked": 1,
+    "checkedInReleasedCount": 0,
+    "forfeitCount": 0,
+    "releasedShannons": "200000000",
+    "waitlisted": 0
+  },
+  "after": {
+    "capacity": 1,
+    "earlyCancellations": 1,
+    "promoted": 1,
+    "confirmedReplacements": 1,
+    "recoveredAttendees": 1,
+    "currentlyLocked": 0,
+    "checkedInReleasedCount": 1,
+    "forfeitCount": 0,
+    "releasedShannons": "400000000",
+    "waitlisted": 0
+  },
+  "reconciliation": {
+    "checkedCommitments": 2,
+    "driftCount": 0,
+    "unresolved": 0
+  }
+}

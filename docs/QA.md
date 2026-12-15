@@ -136,3 +136,17 @@ The [organiser criteria](https://talk.nervos.org/t/show-me-the-use-case-fiber-ne
 
 ### D15-03 · Workshop guest and host paths
 Chrome on loopback displayed the public flyer, host room, report and venue screen at 390 px. The guest flow also opened and closed the flyer before reserving. A separate rehearsal routed the dev web app to an isolated API and real Fiber nodes, with a virtual camera. The guest locked 2 HUSD, staff scanned offline, and reconnecting confirmed one arrival, a released receipt and zero remaining holds. The local Patch Club invitation was left empty. Public HTTPS, a physical scan and an independent paying wallet still need separate verification.
+
+### December 15 · Hosted interface and seat handoff
+
+- The [aggregate handoff record](../evidence/seat-recovery-dec15.json) came from an isolated database and the local Fiber testnet nodes. Run the command below from the root after the API build. It uses the real HUSD route and releases both holds. The scheduler and payment services share the same node configuration. Run this separately from a live recording.
+- The [wallet handoff check](../tests/e2e/wallet-invoice.mjs) compared the invoice with the booking, decoded the amount, network and payment hash on the payer, checked a dry route and closed the unpaid request. This did not exercise a third-party wallet.
+- Reviewed light and dark host screens, a narrow event editor, the private workshop and ticket sign-in. The isolated RSVP check entered a ticket name, opened the Google step and returned to edit without losing the name. On Vercel the theme persisted into the invitation and across reload, and switched back with reduced motion. Automated checks stopped before Google account selection.
+- The owner reported successful sign-in. Resend recorded delivery to the owner inbox. Public code controls stay hidden while the test sender is active. Event notices to other addresses remain local. Domain delivery, physical phone acceptance, staff permissions on the hosted release and independent wallet import remain separate checks.
+
+```sh
+node --input-type=module <<'JS'
+import {rehearse} from './tests/e2e/rehearsal.mjs';
+await rehearse(async () => { await import('./tests/e2e/seat-recovery.mjs'); });
+JS
+```
