@@ -4,6 +4,7 @@ import {ArrowRight} from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { HaspWordmark } from '@/components/HaspWordmark';
 import {GoogleButton,WalletButton} from '@/components/Identity';
+import {TicketArt} from '@/components/TicketArt';
 import { HostArt } from '@/components/HostArt';
 import { apiFetch, clearSessionToken } from '@/lib/api';
 
@@ -49,7 +50,7 @@ export default function SignIn(){
   return <main className="host host-login">
     <HaspWordmark/>
     <div className="host-split">
-      <aside className="host-cover"><HostArt/><h2>{guest?<>Your plans,<br/>in one place.</>:<>Bring people<br/>together.</>}</h2></aside>
+      <aside className="host-cover">{guest?<TicketArt mood="ready"/>:<HostArt/>}<h2>{guest?<>Your plans,<br/>in one place.</>:<>Bring people<br/>together.</>}</h2></aside>
       <form className="host-stack" onSubmit={e=>{e.preventDefault();void enter()}}>
         <p className="serial">{guest?'My tickets':'Organiser account'}</p>
         <h1>{sent?'Check your inbox':guest?'Find your tickets':'Sign in or join'}</h1>

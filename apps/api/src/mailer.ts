@@ -5,6 +5,15 @@ import type { ApiConfig } from './config.js';
 
 export type MailTransporter = Transporter | null;
 
+export function testSender(from:string){
+  return /@resend\.dev>?$/i.test(from.trim());
+}
+
+export function deliveryAllowed(from:string,to:string,testRecipient=process.env.RESEND_TEST_RECIPIENT){
+  if(/@(hasp\.local|wallet\.invalid)$/i.test(to.trim()))return false;
+  return !testSender(from)||!!testRecipient?.trim()&&to.trim().toLowerCase()===testRecipient.trim().toLowerCase();
+}
+
 export function createMailTransporter(config: ApiConfig): MailTransporter {
   if (!config.smtpUrl) return null;
   return nodemailer.createTransport(config.smtpUrl);
@@ -70,7 +79,7 @@ export async function sendNotificationEmail(
   let status: 'SENT' | 'SIMULATED' | 'FAILED' = 'SIMULATED';
   let errorMsg: string | undefined;
 
-  if (transporter && params.channel === 'email' && !params.recipient.endsWith('@hasp.local')) {
+  if (transporter && params.channel === 'email' && deliveryAllowed(config.smtpFrom,params.recipient)) {
     try {
       await transporter.sendMail({
         from: config.smtpFrom,

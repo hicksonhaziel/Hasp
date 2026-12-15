@@ -171,7 +171,7 @@ function Room({slug}:{slug:string}){
       <div className="room-identity">
         {artworkUrl(e.cover_image_url)&&<Link href={'/events/'+slug} aria-label="View guest invitation"><img className="room-flyer" alt="" src={artworkUrl(e.cover_image_url)}/></Link>}
         <div><p className="serial">{closed?'Cancelled':Date.now()>grace?'Check-in ended':Date.now()<Date.parse(e.starts_at)?'Upcoming':'In progress'} · {e.is_demo?'Demo · ':''}Fiber testnet</p>
-        <h1>{e.title}</h1><p className="hint">{formatDateRange(e.starts_at,e.ends_at)} · {e.location_or_url}</p></div>
+        <h1>{e.title}</h1><p className="hint">{formatDateRange(e.starts_at,e.ends_at)}{e.location_or_url?' · '+e.location_or_url:''}</p></div>
       </div>
       <div className="host-row">
         <FlyerEditor path={path} existing={e.cover_image_url} onSave={refresh}/>

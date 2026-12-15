@@ -29,7 +29,7 @@ import {
 import { createOrGetCkbAttestation } from './ckb-attestation.js';
 import { CommitmentService } from './commitment-service.js';
 import type { ApiConfig } from './config.js';
-import { createMailTransporter, generateIcsEvent } from './mailer.js';
+import { createMailTransporter, generateIcsEvent, testSender, deliveryAllowed } from './mailer.js';
 import {
   executeOrganiserPayout,
   getEventAnalytics,
@@ -358,13 +358,13 @@ export async function buildServer(deps: ServerDeps): Promise<{
       }
     });
   }
-  const emailTestOnly = /@resend\.dev>?$/i.test(deps.config.smtpFrom.trim());
+  const emailTestOnly = testSender(deps.config.smtpFrom);
   app.post('/api/auth/code', async (req, reply) => {
     const parsed = MagicLinkSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Enter a valid email' });
     const email = parsed.data.email.trim().toLowerCase();
-    if (emailTestOnly && email !== process.env.RESEND_TEST_RECIPIENT?.trim().toLowerCase()) {
-      return reply.code(403).send({error:'Email codes are limited to the test inbox. Please continue with Google.'});
+    if (!deliveryAllowed(deps.config.smtpFrom,email)) {
+      return reply.code(403).send({error:'Email sign-in is unavailable for this address. Please continue with Google.'});
     }
     if (!enforceRateLimit(req, reply, 'send-code', 10, 3600_000)) return;
     if (!rateLimiter.check('cooldown:' + email, 1, 30_000).allowed ||

@@ -58,7 +58,7 @@
  .host-split{grid-template-columns:minmax(0,1fr);margin-top:20px;gap:24px}
  .host-cover{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;padding:16px 20px;gap:8px;border-radius:19px}
  .host-cover h2{font-size:clamp(23px,6.4vw,36px)}
- .host-cover .host-art{width:39%}
+ .host-cover :is(.host-art,.pass-art){width:39%;margin:0}
  .host-tabs{gap:0 18px}
  .host-tabs button{font-size:14px}
  .host-row{gap:10px}
