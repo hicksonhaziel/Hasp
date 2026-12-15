@@ -69,11 +69,10 @@ function VenueScreen({slug}:{slug:string}){
             try{await navigator.clipboard.writeText(qr.token);setCopied('Copied · paste into your ticket')}
             catch{setCopied('Copy unavailable. Scan instead.')}
             setTimeout(()=>setCopied(''),2400)
-          }}><Copy weight="duotone"/>{copied||'Copy demo venue code'}</button>}
+          }}><Copy weight="duotone"/>{copied||'Copy venue code'}</button>}
         </>:failed?<><p>Check your connection and host access.</p>
-          {demo?<button className="ink" onClick={async()=>{
-            try{await apiFetch('/api/auth/sandbox-login',{method:'POST',body:'{}'});await refresh()}catch{setFailed(true)}
-          }}>Open as demo host</button>:<button className="line" onClick={refresh}>Retry</button>}
+          <Link href={'/organiser/login?room='+encodeURIComponent(slug)} className="ink">Sign in</Link>
+          <button className="line" onClick={refresh}>Retry</button>
         </>:<p role="status">Refreshing venue code…</p>}
       </div>
     </article>

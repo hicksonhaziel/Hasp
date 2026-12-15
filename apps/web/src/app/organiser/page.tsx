@@ -100,12 +100,10 @@ export default function OrganiserDashboardPage() {
   const [ready,setReady]=useState(false);
   const [selected,select]=useState('');
   const [view,show]=useState('Events');
-  const [demo,setDemo]=useState(false);
   const [refresh,setRefresh]=useState(0);
   const org=orgs.find(o=>o.id===selected);
   const loadAll=useCallback(async()=>{
     const session=await apiFetch<{user:typeof user;localDemo:boolean}>('/api/auth/session');
-    setDemo(session.localDemo && session.user?.email==='organiser@hasp.local');
     setUser(session.user);
     if(!session.user){location.replace('/organiser/login');return}
     const [evs,teams]=await Promise.all([apiFetch<{events:EventItem[]}>('/api/events'),apiFetch<{organisations:OrgRow[]}>('/api/organisations')]);
@@ -139,10 +137,10 @@ export default function OrganiserDashboardPage() {
     }catch{setError('Sign out failed. Please try again.')}
   }
 
-  async function handlePayout(sandboxPayout: boolean) {
+  async function handlePayout() {
     if(!payouts||payouts.pending||!org)return;
     const amount=formatAssetAmount(payouts.availableBalanceRaw,payouts.primaryAsset);
-    if(!window.confirm('Send '+amount+' from '+org.name+' to '+(sandboxPayout?'the demo payer':'the supplied wallet invoice')+'?'))return;
+    if(!window.confirm('Send '+amount+' from '+org.name+' to '+'the supplied wallet invoice'+'?'))return;
     setBusy('payout');
     setError(null);
     setMsg(null);
@@ -150,7 +148,7 @@ export default function OrganiserDashboardPage() {
       const res = await apiFetch<{ fiberPaymentHash: string; amountRaw: string }>('/api/organiser/payouts', {
         method: 'POST',
         body: JSON.stringify(
-          { organisationId: org?.id, ...(sandboxPayout ? { sandboxPayout: true } : { destinationInvoice: destInvoice.trim() }) },
+          { organisationId: org?.id, destinationInvoice: destInvoice.trim() },
         ),
       });
       setMsg(`Paid out ${formatAssetAmount(res.amountRaw, payouts?.primaryAsset)} via Fiber (${shortHash(res.fiberPaymentHash)}).`);
@@ -355,8 +353,7 @@ export default function OrganiserDashboardPage() {
               <h2>{formatAssetAmount(payouts.availableBalanceRaw,payouts.primaryAsset)}</h2>
               <p>Collected {formatAssetAmount(payouts.settledTotalRaw,payouts.primaryAsset)} · Paid out {formatAssetAmount(payouts.paidOutTotalRaw,payouts.primaryAsset)}</p>
               <label>Wallet request for the full amount<textarea maxLength={8192} rows={3} value={destInvoice} onChange={e=>setDestInvoice(e.target.value)}/></label>
-              <button className="ink" disabled={!!busy||!destInvoice.trim()||BigInt(payouts.availableBalanceRaw)<=0n} onClick={()=>handlePayout(false)}>Pay out available balance</button>
-              {demo&&<button className="line" disabled={!!busy||BigInt(payouts.availableBalanceRaw)<=0n} onClick={()=>handlePayout(true)}>Send to demo payer</button>}
+              <button className="ink" disabled={!!busy||!destInvoice.trim()||BigInt(payouts.availableBalanceRaw)<=0n} onClick={()=>handlePayout()}>Pay out available balance</button>
             </>}
           </div>
           <div className="host-stack"><h2>Payout history</h2>

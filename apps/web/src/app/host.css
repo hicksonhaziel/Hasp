@@ -388,3 +388,11 @@ body:has(.poster-view[open]){overflow:hidden}
  @keyframes unfold{from{opacity:0;transform:translateY(15px) scale(.96)}}
  @keyframes tab-in{from{transform:scaleX(.28);opacity:0}}
 }
+
+.auth-options{display:grid;gap:10px}
+.host .auth-options button{display:flex;align-items:center;gap:10px;text-align:left;padding:13px 15px;border:1px solid var(--rule);border-radius:14px;opacity:1;font-weight:600;color:#454d62}
+.auth-options svg{flex:none;font-size:22px}
+.auth-options small{margin-left:auto;font-weight:500;font-size:12px;background:var(--paper);padding:4px 8px;border-radius:10px}
+.auth-rule{display:flex;align-items:center;gap:14px;font-size:14px;color:#515c76}
+.auth-rule:before,.auth-rule:after{content:'';height:1px;flex:1;background:var(--rule)}
+@media(max-width:390px){.host .auth-options button{font-size:14px;padding:12px 9px;gap:6px}.auth-options small{font-size:11px}}
