@@ -16,7 +16,14 @@ const nextConfig = {
       { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
       { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
     ];
+    // Google Identity Services on HTTP localhost requires the page referrer.
+    const googleDevHeaders = process.env.NODE_ENV === 'development'
+      ? ['/organiser/login', '/events/:slug'].map(source => ({
+          source, headers: [{key:'Referrer-Policy', value:'no-referrer-when-downgrade'}],
+        }))
+      : [];
     return [
+      ...googleDevHeaders,
       { source: '/s4-spike', headers: wasmIsolationHeaders },
       { source: '/wallet', headers: wasmIsolationHeaders },
       { source: '/commitments/:path*', headers: wasmIsolationHeaders },
