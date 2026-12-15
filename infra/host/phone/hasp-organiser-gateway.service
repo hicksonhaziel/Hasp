@@ -1,0 +1,15 @@
+[Unit]
+Description=Hasp restricted organiser and phone gateway
+After=hasp-organiser-api.service hasp-phone-gateway.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/Hasp
+Environment=PUBLIC_WEB_URL=https://hasp-workshops.vercel.app
+ExecStart=/usr/bin/node infra/scripts/organiser-gateway.mjs
+Restart=always
+RestartSec=6
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

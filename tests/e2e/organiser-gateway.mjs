@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+const base='http://127.0.0.1:4182/api/';
+const origin='https://hasp-workshops.vercel.app';
+const post={method:'POST',headers:{origin,'content-type':'application/json'},body:'{"provider":"joyid"}'};
+const session=await (await fetch(base+'auth/session')).json();
+assert.equal(session.localDemo,false);
+assert.equal(session.authenticated,false);
+assert.equal((await fetch(base+'profile')).status,401);
+assert.equal((await fetch(base+'admin/overview')).status,403);
+for(const path of ['auth/sandbox-login','auth/magic-link','organiser/payouts'])
+  assert.equal((await fetch(base+path,post)).status,403);
+const path=base+'auth/identity/challenge';
+assert.equal((await fetch(path,{...post,headers:{}})).status,403);
+const response=await fetch(path,post);
+assert.equal(response.status,200);
+const cookie=response.headers.get('set-cookie');
+for(const flag of ['HttpOnly','Secure','SameSite=Lax'])assert.ok(cookie?.includes(flag));
+assert.ok((await response.json()).challenge.includes(origin));
+assert.ok((await (await fetch(base+'events')).json()).events.some(e=>e.slug.startsWith('build-a-pocket-synth-')));
+console.log('Organiser gateway isolation, challenge and phone event checked.');
