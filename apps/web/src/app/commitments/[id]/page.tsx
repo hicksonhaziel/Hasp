@@ -101,7 +101,7 @@ function GuestTicket({id}:{id:string}) {
         <h2 aria-live="polite">{title}</h2>
         {receipt && <GuestReceipt data={data} amount={amount}/>}
         {stage==='ready' && <CheckInPass {...{data,amount,busy,act}}/>}
-        {(stage==='confirm'||stage==='pending') && <PaymentChoice {...{data,amount,busy,act}}/>}
+        {(stage==='confirm'||stage==='pending') && <PaymentChoice {...{data,amount,busy,act,offline}}/>}
         {stage==='queue' && <p>You’re number {c.waitlist_position ?? '–'} in line. {c.localDemo?'Keep this ticket open to see when a seat becomes available.':'Look out for an invitation if a seat opens.'}</p>}
         {stage==='reserved' && <p>Come back here to confirm with {amount} when reservations open. You don’t need to pay yet.</p>}
         {stage==='closed' && <p>{c.event_status==='cancelled'?'The host cancelled the event.':'This seat is no longer reserved.'} {data.invoice?'Check your paying wallet for updates.':'No deposit was taken.'}</p>}

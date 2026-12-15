@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {ticketStage} from '../src/lib/ticket';
+import {confirmationDeadline,ticketStage} from '../src/lib/ticket';
 
 describe('attendee pass',()=>{
   const guest={state:'REGISTERED',registration_status:'REGISTERED',event_status:'published',event_mode:'confirm_to_lock',checkin_id:null,deposit_waived:false,experiment_arm:null};
@@ -16,4 +16,13 @@ describe('attendee pass',()=>{
     expect(ticketStage({...guest,state:'LOCKED'})).toBe('ready');
     expect(ticketStage({...guest,state:'LOCKED',event_status:'cancelled'})).toBe('closed');
   });
+});
+
+it('ends confirmation at the earliest offer, booking or invoice deadline',()=>{
+  const end='2026-12-16T15:00:00Z',offer='2026-12-16T13:00:00Z',expiry='2026-12-16T12:30:00Z';
+  const c={event_ends_at:end,claim_expires_at:offer};
+  expect(confirmationDeadline(c)).toBe(Date.parse(offer));
+  expect(confirmationDeadline(c,expiry)).toBe(Date.parse(expiry));
+  expect(confirmationDeadline({...c,claim_expires_at:null})).toBe(Date.parse(end));
+  expect(confirmationDeadline(c,'invalid')).toBeNaN();
 });

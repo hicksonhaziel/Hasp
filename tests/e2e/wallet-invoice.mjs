@@ -20,7 +20,11 @@ await rehearse(async ({app,attendeeSandboxNode:payer,organiserNode:receiver})=>{
     await payer.nodeInfo();
     await receiver.nodeInfo();
     await call(path+'/lock-invoice',{});
-    const {invoice}=await call(path);
+    const {invoice,commitment:pending}=await call(path);
+    assert.equal(invoice.amount_raw,pending.deposit_amount_shannons);
+    assert.equal(invoice.asset,pending.asset);
+    assert.equal(invoice.fiber_status,"Open");
+    assert.ok(Date.parse(pending.lock_window_closes_at)>Date.now());
     const request=invoice.invoice_address;
     assert.ok(request.startsWith('fibt'));
     const decoded=(await payer.parseInvoice(request)).invoice;

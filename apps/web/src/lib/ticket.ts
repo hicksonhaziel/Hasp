@@ -1,5 +1,5 @@
 export type Ticket = {
-  id:string; state:string; registration_status:string; waitlist_position:number|null; claim_expires_at:string|null;
+  id:string; state:string; registration_status:string; waitlist_position:number|null; claim_expires_at:string|null; lock_window_closes_at?:string;
   demoPayment:boolean; localDemo:boolean; event_mode:string; forfeit_policy:string; attendee_name:string;
   deposit_waived:boolean; experiment_arm:string|null; hasOnlineCode:boolean; checkin_id:string|null;
   cover_image_url:string|null;organisation_name:string; event_slug:string; event_title:string; event_status:string; event_starts_at:string; event_ends_at:string;
@@ -10,7 +10,7 @@ export type Ticket = {
 export type TicketData = {
   commitment:Ticket;
   personalCheckinToken:string;
-  invoice:{ payment_hash:string; invoice_address:string; fiber_status:string; amount_raw:string; asset:string }|null;
+  invoice:{ final_expiry_at?:string; payment_hash:string; invoice_address:string; fiber_status:string; amount_raw:string; asset:string }|null;
   auditLog:{to_state:string;occurred_at:string}[];
   attestation:{attestation_digest:string; tip_block_number:string|null}|null;
 };
@@ -39,3 +39,9 @@ export const ticketHeadings:Record<ReturnType<typeof ticketStage>,string> = {
   reserved:'Seat reserved', confirm:'Confirm your seat', pending:'Waiting for payment',
   failed:'Payment didn’t go through', resolving:'Checking the outcome',
 };
+
+// The payment window can close before the Fiber hold expires.
+export function confirmationDeadline(c:Pick<Ticket,'claim_expires_at'|'lock_window_closes_at'|'event_ends_at'>,expiry?:string){
+  return Math.min(...[c.claim_expires_at,c.lock_window_closes_at,c.event_ends_at,expiry]
+    .filter((value):value is string=>!!value).map(value=>Date.parse(value)));
+}
