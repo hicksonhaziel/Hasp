@@ -183,7 +183,7 @@ export default function HomePage() {
 
         <div key={filter} className="host-enter mt-6 border-t border-[#c9d5ff]">
           {loading ? <div className="pass-loading" aria-label="Loading events" role="status"/> :
-            failed ? <p role="alert" className="py-7">We couldn’t load the schedule. <button className="underline" onClick={()=>location.reload()}>Try again</button></p> :
+            failed ? <p role="alert" className="py-7">The event service is temporarily unavailable. <button className="underline" onClick={()=>location.reload()}>Try again</button></p> :
             !filteredEvents.length ? <p className="py-7">No upcoming events here yet. {filter!=='all' && <button className="underline" onClick={()=>setFilter('all')}>Show all</button>}</p> :
             [...filteredEvents].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)).map(ev=>{
               const remaining=Math.max(0,ev.capacity-Number(ev.registered_count));
