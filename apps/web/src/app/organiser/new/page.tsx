@@ -23,6 +23,7 @@ const label=(date:number)=>Number.isFinite(date)?formatDateRange(new Date(date).
 
 export default function CreateEvent(){
   const [teams,setTeams]=useState<Team[]>([]);
+  const [restricted,setRestricted]=useState(false);
   const [local,setLocal]=useState(false);
   const [draft,setDraft]=useState<Draft>();
   const [step,setStep]=useState(0);
@@ -36,22 +37,25 @@ export default function CreateEvent(){
   useEffect(()=>{
     let active=true;
     async function load(){
-      const {user,localDemo}=await apiFetch<{user?:{id:string};localDemo:boolean}>('/api/auth/session');
+      const {user,localDemo,restrictedHost}=await apiFetch<{user?:{id:string};localDemo:boolean;restrictedHost?:boolean}>('/api/auth/session');
       if(!user){location.replace('/organiser/login?returnTo=new');return}
       const {organisations}=await apiFetch<{organisations:Team[]}>('/api/organisations');
       if(!active)return;
       const team=organisations.find(o=>o.id===new URLSearchParams(location.search).get('org'))??organisations[0];
-      setTeams(organisations);setLocal(localDemo);
+      setRestricted(!!restrictedHost);setTeams(organisations);setLocal(localDemo);
       key.current='hasp:publish:'+user.id+':'+(team?.id||'first');
       try {
         const restored=JSON.parse(sessionStorage.getItem(key.current)||'null');
         if(restored?.draft&&restored?.id){
           request.current=restored.id;
-          setDraft({...restored.draft,demo:localDemo&&restored.draft.demo});return;
+          if(restrictedHost&&(restored.draft.forfeitPolicy!=='organiser'||restored.draft.creditTowardBill)){
+            setError('This site can’t distribute deposits or apply bill credits. Review the updated seat settings before publishing.');
+          }
+          setDraft({...restored.draft,...(restrictedHost&&{forfeitPolicy:'organiser',creditTowardBill:false,donationDestination:''}),demo:localDemo&&restored.draft.demo});return;
         }
       }catch{}
       request.current=crypto.randomUUID();
-      setDraft({...freshDraft(),organisationId:team?.id||'',organisationName:team?.name||'',demo:localDemo});
+      setDraft({...freshDraft(),organisationId:team?.id||'',organisationName:team?.name||'',mode:restrictedHost?'baseline_off':'lock_at_rsvp',demo:localDemo});
     }
     load().catch(()=>setError('Couldn’t open the editor. Check your sign-in and try again.'));
     return ()=>{active=false};
@@ -122,6 +126,7 @@ export default function CreateEvent(){
             <label>Schedule<select {...field('recurrenceRule')}><option value="none">One event</option><option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="monthly">Monthly</option></select></label>
             {d.recurrenceRule!=='none'&&<p className="hint">You’re publishing this date only. Add future sessions from your event tools.</p>}
           </>:step===1?<><p>When should guests confirm?</p>
+            {restricted&&<p className="host-note">Choose no deposit for guests without a funded Fiber testnet wallet. Check-in works either way. Collections and payouts are off on this site.</p>}
             <div className="choice-grid">{modes.map(([value,title,copy])=><label key={value} className="choice" data-on={value===d.mode}>
               <input name="mode" type="radio" checked={d.mode===value} onChange={()=>change({mode:value})}/>
               <span>{title}<small>{copy}</small></span>
@@ -134,14 +139,15 @@ export default function CreateEvent(){
               <p className="hint">{d.asset==='HUSD'?'HUSD is a simulated stablecoin with no cash value.':'The demo route was verified with HUSD. Check wallet support and channel availability for this asset.'}</p>
               {d.mode!=='lock_at_rsvp'&&number('lockWindowHours','Ask for confirmation this many hours before the start',1,168)}
               {number('cancelCutoffHours','Free cancellation ends this many hours before the start',0,168)}
-              <label>Missed check-in<select {...field('forfeitPolicy')}>{Object.entries(policies).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+              {!restricted&&<><label>Missed check-in<select {...field('forfeitPolicy')}>{Object.entries(policies).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
               {d.forfeitPolicy==='split'&&<div className="editor-pair">{number('organiserPct','Host %',0,100)}{number('kickbackPct','Guests %',0,100)}{number('donationPct','Fund %',0,100)}</div>}
               {['donation','split'].includes(d.forfeitPolicy)&&<label>Community fund name or address<input maxLength={240} {...field('donationDestination')}/></label>}
+              </>}
               <details><summary>Returning guests & advanced options</summary>
                 <div className="host-stack">
                   <label>Waive deposit after this many visits<input type="number" min={1} max={100} placeholder="Off" {...field('waiverMinShows')}/></label>
                   <p className="hint">Returning guests need a verified email. Nickname-only demos don’t qualify.</p>
-                  <label className="tick"><input type="checkbox" checked={d.creditTowardBill} onChange={e=>change({creditTowardBill:e.target.checked})}/>Allow deposit credit towards a bill</label>
+                  {!restricted&&<label className="tick"><input type="checkbox" checked={d.creditTowardBill} onChange={e=>change({creditTowardBill:e.target.checked})}/>Allow deposit credit towards a bill</label>}
                   <label className="tick"><input type="checkbox" checked={d.experimentEnabled} onChange={e=>change({experimentEnabled:e.target.checked})}/>Compare deposits with a reminder-only guest group</label>
                   {number('shardChannelCount','Planned payment channels',1,16)}
                   <p className="hint">Planning only. This won’t open or fund a channel.</p>
@@ -150,17 +156,17 @@ export default function CreateEvent(){
             </>}
             {number('graceMinutes','Extra minutes to check in after the event ends',0,240)}
             {local&&<div className="host-note"><label className="tick"><input type="checkbox" checked={d.demo} onChange={e=>change({demo:e.target.checked})}/>Local demo event</label>
-              {d.demo?'Nickname entry and Hasp test funds. Use sample details.':'Guests must verify their email. Check delivery before sharing.'}</div>}
+              {d.demo?'Nickname entry and Hasp test funds. Use sample details.':'Guests sign in before reserving.'}</div>}
           </>:<>
             <p>Publishing lists this event on Hasp and opens registration.</p>
             <dl className="host-facts">
               <div><dt>Host</dt><dd>{d.organisationName}</dd></div>
               <div><dt>Schedule</dt><dd>{label(start)} – {label(end)}</dd></div>
               <div><dt>Seats</dt><dd>{d.capacity} · Waitlist when full</dd></div>
-              <div><dt>Entry</dt><dd>{d.demo?'Local demo':'Verified email'}</dd></div>
+              <div><dt>Entry</dt><dd>{d.demo?'Local demo':'Sign-in required'}</dd></div>
               <div><dt>Confirmation</dt><dd>{modes.find(m=>m[0]===d.mode)?.[1]}{!free&&d.mode!=='lock_at_rsvp'?' · '+d.lockWindowHours+' hours before':''}</dd></div>
               {!free&&<><div><dt>Cancel by</dt><dd>{label(cutoff)}</dd></div>
-                <div><dt>No-show</dt><dd>{policies[d.forfeitPolicy as keyof typeof policies]}{d.forfeitPolicy==='split'?' · '+d.organiserPct+'% host, '+d.kickbackPct+'% guests, '+d.donationPct+'% fund':''}</dd></div></>}
+                <div><dt>No-show</dt><dd>{restricted?'Host policy · collection unavailable here':policies[d.forfeitPolicy as keyof typeof policies]}{d.forfeitPolicy==='split'?' · '+d.organiserPct+'% host, '+d.kickbackPct+'% guests, '+d.donationPct+'% fund':''}</dd></div></>}
               <div><dt>Check in by</dt><dd>{label(end+Number(d.graceMinutes)*60000)}</dd></div>
             </dl>
             {!free&&cutoff<=Date.now()&&<p className="host-note">The early cancellation window has already closed.</p>}

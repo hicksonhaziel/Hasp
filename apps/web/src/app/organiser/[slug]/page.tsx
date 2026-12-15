@@ -47,6 +47,7 @@ function Room({slug}:{slug:string}){
   const [copied,setCopied]=useState(false);
   const [link,setLink]=useState('');
   const [published,setPublished]=useState(false);
+  const [restricted,setRestricted]=useState(true);
   const [mail,setMail]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
   const working=useRef(false);
@@ -54,7 +55,10 @@ function Room({slug}:{slug:string}){
   useEffect(()=>{
     setLink(location.origin+'/events/'+slug);
     setPublished(new URLSearchParams(location.search).get('published')==='1');
-    apiFetch<{emailConfigured:boolean}>('/api/auth/session').then(s=>setMail(s.emailConfigured)).catch(()=>{});
+    apiFetch<{emailConfigured:boolean;emailTestOnly?:boolean;restrictedHost?:boolean}>('/api/auth/session').then(s=>{
+      setRestricted(!!s.restrictedHost);
+      setMail(s.emailConfigured&&!s.emailTestOnly&&!s.restrictedHost);
+    }).catch(()=>{});
   },[slug]);
   useEffect(()=>{const id=setTimeout(()=>setSearch(query.trim()),260);return ()=>clearTimeout(id)},[query]);
   const refresh=useCallback(async()=>{
@@ -143,13 +147,13 @@ function Room({slug}:{slug:string}){
           {eligible&&<button className="line" onClick={()=>setAsk({title:'Check in '+g.attendee_name+'?',description:'Only confirm someone whose attendance you verified. This records their arrival and releases any held deposit.',field:'How did you verify attendance?',action:async reason=>{
             await post(ticket+'/checkin',{method:'manual_override',overrideReason:reason});return g.attendee_name+' checked in.';
           }})}>Check in manually</button>}
-          {held&&<button className="line" onClick={()=>setAsk({title:'Excuse '+g.attendee_name+'?',description:'Release the hold without counting an arrival.',field:'Reason',action:async reason=>{
+          {!restricted&&held&&<button className="line" onClick={()=>setAsk({title:'Excuse '+g.attendee_name+'?',description:'Release the hold without counting an arrival.',field:'Reason',action:async reason=>{
             await post(ticket+'/forgive',{reason});return 'Release requested for '+g.attendee_name+'.';
           }})}>Excuse absence</button>}
-          {held&&Date.now()>=grace&&<button className="danger" onClick={()=>setAsk({title:'Collect '+money(e.deposit_amount_shannons)+'?',description:g.attendee_name+' missed the check-in deadline. This will settle the held payment.',action:async()=>{
+          {!restricted&&held&&Date.now()>=grace&&<button className="danger" onClick={()=>setAsk({title:'Collect '+money(e.deposit_amount_shannons)+'?',description:g.attendee_name+' missed the check-in deadline. This will settle the held payment.',action:async()=>{
             await post(ticket+'/forfeit',{reason:'Missed check-in after grace period'});return 'Collection submitted.';
           }})}>Collect deposit</button>}
-          {e.credit_toward_bill&&<button className="line" onClick={()=>setAsk({title:'Credit this booking',description:g.attendee_name,field:'Bill total in '+e.asset,action:async billTotalCkb=>{
+          {!restricted&&e.credit_toward_bill&&<button className="line" onClick={()=>setAsk({title:'Credit this booking',description:g.attendee_name,field:'Bill total in '+e.asset,action:async billTotalCkb=>{
             if(!/^\d+(\.\d{1,8})?$/.test(billTotalCkb))throw Error('Enter a valid bill amount.');
             const result=await post<{remainingDueRaw:string}>(ticket+'/apply-credit',{billTotalCkb});return money(result.remainingDueRaw)+' still due.';
           }})}>Apply credit</button>}
@@ -244,18 +248,20 @@ function Room({slug}:{slug:string}){
           <button className="line" onClick={()=>setAsk({title:'Repeat next week?',description:'Publish a new session seven days after this one with the same settings.',action:async()=>{
             const next=await post<{slug:string}>(path+'/clone',{shiftDays:7});location.assign('/organiser/'+next.slug);return 'Session created.';
           }})}>Repeat next week</button>
-          <button className="line" disabled={!mail||closed} onClick={()=>setAsk({title:'Send reminders?',description:'Contact guests about this event.',action:async()=>{
+          {mail&&<>
+          <button className="line" disabled={closed} onClick={()=>setAsk({title:'Send reminders?',description:'Contact guests about this event.',action:async()=>{
             const res=await post<{sentCount:number}>(path+'/reminders');return res.sentCount+' reminder requests processed.';
           }})}>Send reminders</button>
-          <button className="line" disabled={!mail} onClick={()=>setAsk({title:'Email a summary',description:'Send this event’s results to the address below.',field:'Recipient email',action:async email=>{
+          <button className="line" onClick={()=>setAsk({title:'Email a summary',description:'Send this event’s results to the address below.',field:'Recipient email',action:async email=>{
             await post(path+'/digest',{email});return 'Summary requested. Check the recipient inbox for delivery.';
           }})}>Email results</button>
-          {!mail&&<p className="hint">Email delivery is off on this server.</p>}
+          </>}
           {!closed&&<button className="danger" onClick={()=>setAsk({title:'Cancel this event?',description:'Registration will close and Hasp will request release of active deposits. This can’t be undone.',action:async()=>{
             const res=await post<{releasedCount:number;failedCount:number}>(path+'/cancel',{reason:'Cancelled by organiser'});return 'Event cancelled. '+res.releasedCount+' released, '+res.failedCount+' need attention.';
           }})}>Cancel event</button>}
         </div>
         <div className="host-stack settings-sheet"><h2>Missed check-ins</h2>
+          {restricted?<p>Check-in ends {expires}. You can review attendance here. Collections and payouts are unavailable on this test site.</p>:<>
           <p>Review absences in the guest list before collecting deposits. The grace period ends {expires}.</p>
           <button className="line" disabled={closed||Date.now()<grace||e.mode==='baseline_off'} onClick={()=>setAsk({title:'Collect all eligible deposits?',description:'This settles every overdue deposit for an unexcused absence.',action:async()=>{
             const res=await post<{settledCount:number;skippedCount:number;errors:unknown[]}>(path+'/settle-noshows');return res.settledCount+' collected, '+res.skippedCount+' skipped, '+res.errors.length+' errors.';
@@ -264,6 +270,7 @@ function Room({slug}:{slug:string}){
             <button className="line" disabled={a.forfeitCount<=a.paidOutCount} onClick={()=>setAsk({title:'Distribute collected payments?',description:'Apply the published '+e.forfeit_policy+' policy on Fiber testnet.',field:e.forfeit_policy==='kickback'?undefined:'Community payment request',action:async donationInvoice=>{
               const res=await post<{payoutsCreated:unknown[]}>(path+'/policy-payout',{donationInvoice});return res.payoutsCreated.length+' payouts recorded.';
             }})}>Apply distribution policy</button>}
+          </>}
         </div>
       </div>}
     </fieldset>

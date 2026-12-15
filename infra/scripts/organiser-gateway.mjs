@@ -42,12 +42,12 @@ async function route(req,res){
     chunks.push(chunk);
   }
   const body=size?Buffer.concat(chunks):undefined;
-  function call(demo){
+  function call(demo,target=url){
     const headers={cookie:demo?guest||'':account};
     for(const key of ['origin','content-type','x-hasp-staff-token']){
       if(req.headers[key]&&(!demo||key!=='x-hasp-staff-token'))headers[key]=req.headers[key];
     }
-    return fetch('http://127.0.0.1:'+(demo?4179:4181)+url,
+    return fetch('http://127.0.0.1:'+(demo?4179:4181)+target,
       {method,body,headers,redirect:'error',signal:AbortSignal.timeout(25000)});
   }
   let result;
@@ -56,12 +56,18 @@ async function route(req,res){
   if(result.ok&&method==='GET'&&path==='events'){
     const data=await result.json();
     const preview=await call(true).then(r=>r.json()).catch(()=>null);
-    if(preview?.events)data.events.push(...preview.events);
+    const workshop=preview?.events?.find(event=>event.slug===slug);
+    if(workshop)data.events.push({...workshop,inviteOnly:true});
     return json(200,data);
   }
-  if(result.ok&&path==='auth/session'&&guest){
+  if(result.ok&&path==='auth/session'){
     const session=await result.json();
-    if(!session.authenticated)session.localDemo=true;
+    session.restrictedHost=true;
+    if(guest&&!session.authenticated){
+      // A cookie alone doesn't prove an active phone pairing after a restart.
+      const event=await call(true,'/api/events/'+slug).then(r=>r.json()).catch(()=>null);
+      session.localDemo=event?.phonePairRequired===false;
+    }
     return json(200,session);
   }
   if(result.status===404&&path.startsWith('artwork/'))result=await call(true);

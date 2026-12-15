@@ -131,3 +131,9 @@
 }
 .payment-window{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 16px;padding:12px 15px;border-radius:12px;background:var(--hasp-locked-soft);color:var(--hasp-locked);font-size:14px}
 .payment-window time{font:600 14px var(--font-mono)}
+.seat-scenarios{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 12px}
+.seat-scenarios button{font-size:14px;min-height:44px;font-weight:600;padding:8px 14px;border-radius:40px;border:1px solid var(--hasp-border)}
+.seat-scenarios button[aria-pressed=true]{background:var(--hasp-primary);color:var(--hasp-primary-text);border-color:transparent}
+.scenario-paper{padding:20px;border-radius:16px;background:var(--hasp-surface-muted);gap:7px;margin-bottom:12px}
+.scenario-paper h3{font:400 24px/1.15 var(--font-display);letter-spacing:-.03em}
+.scenario-paper p{font-size:15px;color:var(--hasp-text-muted)}

@@ -19,6 +19,7 @@ interface EventRow {
   slug: string;
   title: string;
   is_demo:boolean;
+  inviteOnly?:boolean;
   mode:string;
   description: string;
   event_type: string;
@@ -184,19 +185,19 @@ export default function HomePage() {
         <div key={filter} className="host-enter mt-6 border-t border-[#c9d5ff]">
           {loading ? <div className="pass-loading" aria-label="Loading events" role="status"/> :
             failed ? <p role="alert" className="py-7">The event service is temporarily unavailable. <button className="underline" onClick={()=>location.reload()}>Try again</button></p> :
-            !filteredEvents.length ? <p className="py-7">No upcoming events here yet. {filter!=='all' && <button className="underline" onClick={()=>setFilter('all')}>Show all</button>}</p> :
+            !filteredEvents.length ? <p className="py-7">No upcoming events here yet. {filter!=='all' && <button className="underline" onClick={()=>setFilter('all')}>Show all</button>}{filter==='all'&&<Link href="/organiser/new" className="pass-link">Host a workshop</Link>}</p> :
             [...filteredEvents].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)).map(ev=>{
               const remaining=Math.max(0,ev.capacity-Number(ev.registered_count));
               return <Link key={ev.id} href={'/events/'+ev.slug} className="listing">
                 <div className="listing-art">{artworkUrl(ev.cover_image_url)?<img loading="lazy" src={artworkUrl(ev.cover_image_url)} alt=""/>:<TicketArt mood={remaining?'invite':'waiting'}/>}</div>
                 <div>
-                  <p className="font-mono text-xs">{formatDateRange(ev.starts_at)}{ev.is_demo?' · Demo':''}</p>
+                  <p className="font-mono text-xs">{formatDateRange(ev.starts_at)}{ev.inviteOnly?' · Private demo':ev.is_demo?' · Demo':''}</p>
                   <h3>{ev.title}</h3>
                   <p className="pass-muted">{ev.organisation_name} · {/^https?:/.test(ev.location_or_url)?'Online':ev.location_or_url}</p>
                 </div>
                 <div className="listing-seat">
                   <p>{ev.mode==='baseline_off'?'No deposit':formatAssetAmount(ev.deposit_amount_shannons,ev.asset)+' deposit'}</p>
-                  <p className="pass-muted">{remaining?remaining+(remaining===1?' seat left':' seats left'):'Join waitlist'}</p>
+                  <p className="pass-muted">{ev.inviteOnly?'View invitation':remaining?remaining+(remaining===1?' seat left':' seats left'):'Join waitlist'}</p>
                 </div>
                 <ArrowRight size={25} weight="duotone"/>
               </Link>

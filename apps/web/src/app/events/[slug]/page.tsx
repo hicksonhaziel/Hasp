@@ -57,6 +57,7 @@ function Invitation({slug}:{slug:string}){
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [auth,setAuth]=useState<{googleClientId?:string;emailConfigured:boolean;emailTestOnly?:boolean}>();
+  const [scenario,setScenario]=useState(0);
   const [identify,setIdentify]=useState(false);
   const [verified, setVerified] = useState('');
   const [telegram, setTelegram] = useState('');
@@ -98,6 +99,7 @@ function Invitation({slug}:{slug:string}){
   const canEmail=auth?.emailConfigured&&!auth.emailTestOnly;
   const choosing=needsCode&&identify;
   const policy = e.forfeit_split_json;
+  const grace=new Date(Date.parse(e.ends_at)+e.grace_minutes*60000);
   const destination = e.forfeit_policy==='split' && policy ?
     `${policy.organiserPct}% goes to the host, ${policy.kickbackPct}% to attendees and ${policy.donationPct}% to the community fund.`
     : e.forfeit_policy==='kickback' ? 'The deposit is shared with attendees.'
@@ -131,9 +133,25 @@ function Invitation({slug}:{slug:string}){
 
   return <PassLayout slug={slug} start={e.starts_at} end={e.ends_at} title={e.title} host={e.organisation_name} logo={e.organisation_logo} flyer={e.cover_image_url}
     caption={e.event_type.replaceAll('_',' ')} location={e.location_or_url} mood={closed?'closed':'invite'} demo={e.is_demo}>
-    <h2>{closed ? e.status==='cancelled'?'Event cancelled':'This event is over' : left ? 'Save your seat' : 'Join the waitlist'}</h2>
+    <h2>{closed ? e.status==='cancelled'?'Event cancelled':'This event is over' : detail.phonePairRequired?'Inside the workshop':left ? 'Save your seat' : 'Join the waitlist'}</h2>
     {e.description && <p className="mb-4 whitespace-pre-line">{e.description}</p>}
-    {!closed && detail.phonePairRequired && <p className="mt-4">This is a private phone test. Scan the pairing QR on the host’s laptop to reserve your seat.</p>}
+    {detail.phonePairRequired && <div className="workshop-preview">
+      {!closed&&<p>This workshop uses a private invitation. Scan the pairing QR on the host’s laptop to join.</p>}
+      <div className="pass-line"><span>Test deposit</span><b>{amount}</b></div>
+      <p className="pass-muted">Explore the rules for this seat. No funds move here.</p>
+      <div role="group" aria-label="What happens if I…" className="seat-scenarios">
+        {['Check in','Cancel early','Miss it'].map((label,i)=><button type="button" key={label} aria-pressed={i===scenario} onClick={()=>setScenario(i)}>{label}</button>)}
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <div key={scenario} className="scenario-paper rsvp-step">
+          <h3>{['The hold is released','The seat opens again','The host reviews it'][scenario]}</h3>
+          <p>{scenario===0?'Once the host confirms your arrival, Hasp cancels the Fiber hold. The host collects nothing.':
+            scenario===1?'Cancel before '+dateLabel(deadline.toISOString())+' to release the hold and give someone on the waitlist a turn.':
+            'After '+dateLabel(grace.toISOString())+', '+destination}</p>
+        </div>
+      </div>
+      <Link className="pass-link" href="/organiser/new">Host your own workshop <ArrowRight weight="duotone"/></Link>
+    </div>}
     {!closed && !detail.phonePairRequired && <>
       <p>{!left ? 'We’ll offer you a spot if one opens up. No deposit is needed to join the queue.' :
         free ? 'Free entry. Bring your ticket to check in.' :
@@ -177,10 +195,10 @@ function Invitation({slug}:{slug:string}){
     </>}
     {closed && <Link className="pass-link" href="/#events">Browse events</Link>}
     {e.organisation_description&&<details className="mt-4"><summary>About {e.organisation_name}</summary><p className="whitespace-pre-line">{e.organisation_description}</p></details>}
-    <details className="mt-4"><summary>Invite someone</summary>
+    {!closed&&!detail.phonePairRequired&&<details className="mt-4"><summary>Invite someone</summary>
       {share && <QRCodeSVG value={share} className="pass-qr" size={144}/>}
       <button className="pass-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(share);setCopied(true)}catch{setError('Copy the event address from your browser.')}}}>
         {copied?<Check weight="duotone"/>:<Copy weight="duotone"/>}{copied?'Link copied':'Copy invite link'}</button>
-    </details>
+    </details>}
   </PassLayout>;
 }

@@ -97,13 +97,15 @@ export default function OrganiserDashboardPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [restricted,setRestricted]=useState(true);
   const [ready,setReady]=useState(false);
   const [selected,select]=useState('');
   const [view,show]=useState('Events');
   const [refresh,setRefresh]=useState(0);
   const org=orgs.find(o=>o.id===selected);
   const loadAll=useCallback(async()=>{
-    const session=await apiFetch<{user:typeof user;localDemo:boolean}>('/api/auth/session');
+    const session=await apiFetch<{user:typeof user;localDemo:boolean;restrictedHost?:boolean}>('/api/auth/session');
+    setRestricted(!!session.restrictedHost);
     setUser(session.user);
     if(!session.user){location.replace('/organiser/login');return}
     const [evs,teams]=await Promise.all([apiFetch<{events:EventItem[]}>('/api/events'),apiFetch<{organisations:OrgRow[]}>('/api/organisations')]);
@@ -342,7 +344,8 @@ export default function OrganiserDashboardPage() {
         payouts?<div className="host-panels">
           <div className="host-stack settings-sheet">
             <p className="serial">Available · Fiber testnet</p>
-            {payouts.pending?<div role="status" className="host-stack">
+            {restricted?<><h2>{formatAssetAmount(payouts.availableBalanceRaw,payouts.primaryAsset)}</h2>
+              <p>Payment history is available here. Payouts are disabled on this test site.</p></>:payouts.pending?<div role="status" className="host-stack">
               <h2>Checking your payout</h2>
               <p>We’re waiting for the payment result. Keep the original request and check your wallet before sending another.</p>
               <button className="line" onClick={()=>setRefresh(n=>n+1)}>Refresh history</button>
