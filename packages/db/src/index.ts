@@ -13,7 +13,15 @@ export function createPool(connectionString?: string): pg.Pool {
     connectionString ??
     process.env.DATABASE_URL ??
     'postgresql://hasp:hasp_dev@127.0.0.1:5433/hasp';
-  return new Pool({ connectionString: url });
+  const pool = new Pool({
+    connectionString: url,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
+    connectionTimeoutMillis: 10000,
+  });
+  // A dropped idle session is discarded by pg. Never log connection details.
+  pool.on('error', () => console.warn('Idle database connection closed'));
+  return pool;
 }
 
 /** Apply any unapplied SQL files in packages/db/migrations in sorted order. */

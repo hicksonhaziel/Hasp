@@ -235,7 +235,7 @@ function Room({slug}:{slug:string}){
         </div>
         <div className="host-stack settings-sheet"><h2>Deposits</h2>
           {e.mode==='baseline_off'?<p>No deposit required.</p>:<dl className="host-facts">{[['Held',a.lockedShannons],['Released',a.releasedShannons],['Collected',a.forfeitedShannons]].map(([k,v])=><div key={k}><dt>{k}</dt><dd className="font-mono">{money(v!)}</dd></div>)}</dl>}
-          <p className="hint">Releases include both cancellations and arrivals. HUSD is a simulated testnet asset.</p>
+          <p className="hint">Releases include both cancellations and arrivals. All deposits use testnet funds.</p>
         </div>
       </div>:<div className="host-panels">
         <div className="host-stack">

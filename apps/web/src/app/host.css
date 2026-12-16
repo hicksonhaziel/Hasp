@@ -424,3 +424,5 @@ body:has(.poster-view[open]){overflow:hidden}
 .deposit-asset button:hover,.deposit-asset button[aria-pressed=true]{background:#9eb3f730}
 .deposit-asset small{display:block;font-size:12px;font-weight:400}
 @media(max-width:540px){.editor-pair:has(.deposit-asset){grid-template-columns:1fr}}
+.host .deposit-asset details,.host .deposit-asset details[open]{border:0;padding:0}
+.host .deposit-asset summary::after{display:none}

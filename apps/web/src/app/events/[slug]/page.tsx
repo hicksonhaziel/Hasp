@@ -157,7 +157,7 @@ function Invitation({slug}:{slug:string}){
         'Check in to release your deposit, or cancel early to pass your seat to someone waiting.'}</p>
       <div className="pass-line"><span className="inline-flex items-center gap-2"><LockSimple weight="duotone" size={19}/>{free?'Admission':'Refundable deposit'}</span>
         <b>{free?'Free':amount}</b></div>
-      {!free && <p className="pass-muted mt-1">{localDemo ? 'Demo funds provided by Hasp. No wallet needed.' : e.asset==='HUSD'?'HUSD is a test token with no cash value.':'Fiber testnet funds only.'}</p>}
+      {!free && <p className="pass-muted mt-1">{localDemo ? 'Demo funds provided by Hasp. No wallet needed.' : e.asset==='HUSD'?'HUSD is a test token with no cash value.':'Use a Fiber testnet wallet with a funded '+e.asset+' channel.'}</p>}
       {!free && <details><summary>Cancellation and no-show policy</summary>
         <p>{deadline.getTime()>Date.now() ? 'Cancel by '+dateLabel(deadline.toISOString())+' to release the deposit.' : 'The early cancellation window has closed.'} If you miss check-in and the {e.grace_minutes}-minute grace period, the deposit may be collected. {destination}</p>
         {e.experiment_enabled && <p>Some guests receive reminders without a deposit as part of an attendance comparison.</p>}

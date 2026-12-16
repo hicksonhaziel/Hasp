@@ -13,3 +13,11 @@ The paired rehearsal keeps its own API and test payer. No browser grant is made 
 ## Hosted database cutover
 
 Use a fresh Hasp project with verified TLS and a session connection. Stop both Hasp APIs before running infra/scripts/copy-to-supabase.mjs with HASP_SUPABASE_URL in the secret environment. The script keeps a private local backup, copies only the two Hasp application schemas and checks row counts inside the restore transaction. It refuses existing schemas. Provision separate database logins with ownership of their respective schema and tables, set each search path and verify current_schema() for both through the pooler. Change the private service environment files, then restart both APIs. Check a ticket, event artwork and authentication before stopping hasp-postgres. Never route production traffic to both databases at once.
+
+## Deposit currencies
+
+The browser grant covers HUSD only. SUSD, CKB and RUSD use external Fiber wallets. A layer-one token balance must first be made spendable in a channel with an available route to the organiser. RUSD invoice support alone does not provide that route. The organiser needs inbound RUSD liquidity.
+
+SUSD uses eight decimals and the Pudge xUDT script from the [Sapa USD token registry](https://susd.truthixify.dev/api/token.json). The [faucet](https://susd.truthixify.dev/) issues on-chain cells. The [liquidity hub](https://susd.truthixify.dev/hub) describes the public peer requirements. Currency badges are Hasp illustrations.
+
+Hosts can leave the seat limit blank. The API stores NULL, admits each valid registration without a capacity check, and suppresses waitlist counts. A positive seat limit keeps the existing queue and promotion rules.
