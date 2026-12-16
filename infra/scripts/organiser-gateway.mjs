@@ -17,7 +17,7 @@ const allowed=[
   /^PATCH events\/[a-z0-9-]+\/flyer$/,
   /^POST events\/[a-z0-9-]+\/(rsvp|staff-links|checkin-batch|cancel|online-code|clone)$/,
   /^GET commitments\/[a-f0-9-]{36}$/,
-  /^POST commitments\/[a-f0-9-]{36}\/(checkin|cancel-early|drop-seat|online-signal|attestation|sync|lock-invoice)$/,
+  /^POST commitments\/[a-f0-9-]{36}\/(checkin|cancel-early|drop-seat|online-signal|attestation|sync|wallet|lock-invoice)$/,
 ];
 async function route(req,res){
   const {method,url}=req;

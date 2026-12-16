@@ -1,3 +1,6 @@
+import {fundBrowser} from './browser-funding.js';
+import {JsonlEvidenceSink} from '@hasp/fiber-client';
+import {dirname,join} from 'node:path';
 import {providers,challengeFor,clientId,consume,googleIdentity,joyIdentity,finishIdentity} from './identity.js';
 import { permits } from './organisation-access.js';
 import { imageLimit, picture, storeArtwork } from './artwork.js';
@@ -1101,6 +1104,33 @@ export async function buildServer(deps: ServerDeps): Promise<{
   });
 
   // --- Commitments lifecycle & attendee endpoints ---
+  const browserEvidence=new JsonlEvidenceSink(join(dirname(deps.config.evidenceFilePath),'browser-rpc.jsonl'));
+  app.post('/api/commitments/:id/wallet', async(req,reply)=>{
+    const user=await resolveSessionFromHeader({pool:deps.pool,config:deps.config,headerToken:req.headers['x-hasp-session'] as string|undefined});
+    if(!user)return reply.code(401).send({error:'Sign in to use your wallet.'});
+    if(!rateLimiter.check('wallet:'+user.id,100,60000).allowed)return reply.code(429).send({error:'Wait a minute.'});
+    const evidence=z.object({
+      method:z.enum(['node_info','list_peers','connect_peer','open_channel','list_channels','send_payment','get_payment']),
+      durationMs:z.number().int().min(0).max(3600000),ok:z.boolean(),
+      nodeVersion:z.string().regex(/^[0-9.]{1,12}(-rc[0-9]+)?$/),
+      count:z.number().int().nonnegative().optional(),
+      status:z.enum(['ChannelReady','Created','Inflight','Success','Failed','pending']).optional()
+    }).safeParse(req.body);
+    if(evidence.success){
+      const {count,status,...meta}=evidence.data;
+      await browserEvidence.write({...meta,nodeLabel:'browser-self-report',timestamp:new Date().toISOString(),
+        request:{asset:'HUSD'},response:{count,status}});
+      return {ok:true};
+    }
+    const input=z.object({args:z.string().regex(/^0x[a-f0-9]{40}$/),peer:z.string().regex(/^0[23][a-f0-9]{64}$/)}).safeParse(req.body);
+    if(!input.success)return reply.code(400).send({error:'Invalid wallet details.'});
+    try{return await fundBrowser(deps.pool,deps.hubNode,user.id,(req.params as {id:string}).id,input.data.args,input.data.peer)}
+    catch(err){
+      req.log.warn({reason:err instanceof Error && ['disabled','different wallet','ineligible','peer offline','issuer mismatch','wrong network'].includes(err.message)?err.message:'testnet unavailable'},'Wallet grant unavailable');
+      return reply.code(409).send({error:'Test funding unavailable. Use the same browser or another Fiber wallet.'});
+    }
+  });
+
   app.get('/api/commitments/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const cmtRes = await deps.pool.query(

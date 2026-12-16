@@ -7,6 +7,7 @@ WorkingDirectory=%h/Hasp
 EnvironmentFile=%h/.local/state/hasp-phone/host-keys
 EnvironmentFile=%h/.local/state/hasp-phone/organiser.env
 Environment=NODE_ENV=production ADMIN_API_KEY= HASP_EVIDENCE_DIR=%h/.local/state/hasp-phone/organiser-evidence
+Environment=HASP_WALLET_GRANTS=10
 Environment=HOST=127.0.0.1 PORT=4181 "PGOPTIONS=-c search_path=hasp_organiser_live"
 Environment=ENABLE_DEV_ROUTES=false ENABLE_SANDBOX_AUTH=false ENABLE_SANDBOX=false ENABLE_REFUND_FALLBACK=false
 Environment=TELEGRAM_BOT_TOKEN= OPS_ALERT_WEBHOOK_URL=
