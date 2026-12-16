@@ -1,0 +1,103 @@
+{
+  "network": "CKB testnet",
+  "nodeVersion": "0.11.0-rc2",
+  "client": "Chrome mobile viewport, local app build, public WSS to hub",
+  "grantTx": "0x989c94c9c68bbba1a31219766f325f80c9a17c3d9856f3aa46a190015317c71a",
+  "channelTx": "0x247af38cb727effa113c6dc61fd01d2fcb87ba0afdebe834899a7500fb2a3bcc",
+  "deposit": "2 HUSD",
+  "browserSideAfterReleaseRaw": "1000000000",
+  "audit": [
+    {
+      "to_state": "INVITED_TO_LOCK",
+      "occurred_at": "2026-12-16T16:31:31.342Z"
+    },
+    {
+      "to_state": "LOCK_PENDING",
+      "occurred_at": "2026-12-16T16:31:55.719Z"
+    },
+    {
+      "to_state": "LOCKED",
+      "occurred_at": "2026-12-16T16:31:59.356Z"
+    },
+    {
+      "to_state": "CANCELLED_EARLY",
+      "occurred_at": "2026-12-16T16:32:04.779Z"
+    },
+    {
+      "to_state": "RELEASING",
+      "occurred_at": "2026-12-16T16:32:04.787Z"
+    },
+    {
+      "to_state": "RELEASED",
+      "occurred_at": "2026-12-16T16:32:04.803Z"
+    }
+  ],
+  "browserReported": [
+    {
+      "method": "open_channel",
+      "durationMs": 62,
+      "ok": true,
+      "nodeVersion": "0.11.0-rc2",
+      "nodeLabel": "browser-self-report",
+      "timestamp": "2026-12-16T16:26:38.256Z",
+      "request": {
+        "asset": "HUSD"
+      },
+      "response": {}
+    },
+    {
+      "method": "send_payment",
+      "durationMs": 95,
+      "ok": false,
+      "nodeVersion": "0.11.0-rc2",
+      "nodeLabel": "browser-self-report",
+      "timestamp": "2026-12-16T16:27:56.131Z",
+      "request": {
+        "asset": "HUSD"
+      },
+      "response": {}
+    },
+    {
+      "method": "send_payment",
+      "durationMs": 105,
+      "ok": false,
+      "nodeVersion": "0.11.0-rc2",
+      "nodeLabel": "browser-self-report",
+      "timestamp": "2026-12-16T16:28:51.298Z",
+      "request": {
+        "asset": "HUSD"
+      },
+      "response": {}
+    },
+    {
+      "method": "send_payment",
+      "durationMs": 16,
+      "ok": false,
+      "nodeVersion": "0.11.0-rc2",
+      "nodeLabel": "browser-self-report",
+      "timestamp": "2026-12-16T16:30:11.010Z",
+      "request": {
+        "asset": "HUSD"
+      },
+      "response": {}
+    },
+    {
+      "method": "send_payment",
+      "durationMs": 235,
+      "ok": true,
+      "nodeVersion": "0.11.0-rc2",
+      "nodeLabel": "browser-self-report",
+      "timestamp": "2026-12-16T16:31:56.637Z",
+      "request": {
+        "asset": "HUSD"
+      },
+      "response": {
+        "status": "Created"
+      }
+    }
+  ],
+  "notes": [
+    "The initial invoice failed routing and was cancelled unpaid. The audit is for the fresh invoice with routing support.",
+    "Vercel separately verified RSVP, isolation, alternate payment UI, unauthorized rejection and dropping an unpaid seat."
+  ]
+}
