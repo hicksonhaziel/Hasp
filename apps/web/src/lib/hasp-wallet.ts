@@ -12,6 +12,9 @@ export async function walletRoute(id:string,asset:string){
   if(result.asset!==asset||result.pubkey!==hub||Boolean(result.script)!==(asset!=='CKB'))throw Error('Unexpected route');
   return result;
 }
+// Start the large Fiber download only after the attendee chooses this wallet.
+// The passkey prompt must still run directly from the next user gesture.
+export const loadWallet = () => import('@nervosnetwork/fiber-js');
 export class BrowserWallet{
   fiber!:Fiber;
   version='0.11.0-rc2';
@@ -31,7 +34,9 @@ export class BrowserWallet{
   }
   async setup(secret:Uint8Array,route:Route,step:(text:string)=>void,active:()=>boolean){
     const script=route.script;
-    const {Fiber}=await import('@nervosnetwork/fiber-js');
+    step('Loading wallet software');
+    const {Fiber}=await loadWallet().catch(()=>{throw Error('download')});
+    if(!active())throw Error('closed');
     this.fiber=new Fiber();
     const config=parseDocument(this.fiber.getDefaultConfig('testnet','https://testnet.ckbapp.dev/'),{schema:'failsafe'});
     config.setIn(['fiber','listening_addr'],'/ip4/127.0.0.1/tcp/8228');

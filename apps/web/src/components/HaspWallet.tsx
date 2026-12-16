@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Wallet,DownloadSimple,CheckCircle} from '@phosphor-icons/react';
 import {apiFetch,formatAssetAmount} from '@/lib/api';
 import {confirmationDeadline,type TicketData} from '@/lib/ticket';
-import {BrowserWallet,walletRoute} from '@/lib/hasp-wallet';
+import {BrowserWallet,loadWallet,walletRoute} from '@/lib/hasp-wallet';
 import {legacyKeys,passkeyKeys,storageKey} from '@/lib/wallet-vault';
 
 export function HaspWallet({data,refresh,disabled}:{data:TicketData;refresh:()=>Promise<void>;disabled:boolean}){
@@ -44,6 +44,7 @@ export function HaspWallet({data,refresh,disabled}:{data:TicketData;refresh:()=>
   },[]);
   async function choose(){
     setError('');setLoading(true);setStep('Checking '+c.asset+' availability');
+    void loadWallet().catch(()=>{});
     try{setRoute(await walletRoute(c.id,c.asset))}
     catch{setError('Hasp couldn’t find a '+c.asset+' route. Try again later or check with the host.')}
     finally{setLoading(false);setStep('')}
@@ -73,10 +74,13 @@ export function HaspWallet({data,refresh,disabled}:{data:TicketData;refresh:()=>
         }finally{await wallet.fiber?.stop().catch(()=>{})}
       });
     }catch(err){
-      setError(err instanceof Error&&err.message==='PRF unavailable'?'This passkey can’t protect wallet keys. Try another device or pay by QR.':
+      setError(err instanceof Error&&err.message==='download'?'Wallet download interrupted. Check your connection and unlock again.':
+        err instanceof Error&&err.message==='offline'?'Couldn’t connect to Hasp. Check your connection and try again.':
+        err instanceof Error&&err.message==='confirmation'?'Your channel is still opening. Unlock again to check its progress.':
+        err instanceof Error&&err.message==='PRF unavailable'?'This passkey can’t protect wallet keys. Try another device or pay by QR.':
         err instanceof DOMException&&err.name==='NotAllowedError'?'Passkey cancelled or unavailable. You can still use a Fiber wallet.':
         err instanceof DOMException&&err.name==='OperationError'?'That didn’t unlock your saved wallet.':
-        'Setup paused. Test funds are limited to one grant per account every 24 hours. Retry here or use a Fiber wallet.');
+        'Wallet setup paused. Try again here or use another Fiber wallet.');
     }finally{setLoading(false);setStep('')}
   }
   async function pay(){
@@ -117,7 +121,7 @@ export function HaspWallet({data,refresh,disabled}:{data:TicketData;refresh:()=>
   return <section className="wallet-sheet pass-form">
     <div className="flex items-center gap-2"><Wallet size={24} weight="duotone"/><strong>Hasp wallet</strong>
       <span className="ml-auto font-mono text-xs">{finished||sent?'FIBER':balance!==undefined?formatAssetAmount(balance,c.asset):'TESTNET'}</span></div>
-    {loading?<div role="status"><span className="wallet-pulse"/>{step}<p className="pass-muted">Stay on this tab. First setup can take a few minutes.</p></div>
+    {loading?<div role="status"><span className="wallet-pulse"/>{step}<p className="pass-muted">{step==='Loading wallet software'?'The first download can take a while. Keep this tab open.':'Keep this tab open while we connect.'}</p></div>
     :balance===undefined?<div className="pass-form">
       <p>{stored?'Unlock your saved wallet to connect to '+c.asset+'.':'Use your fingerprint, face or device PIN. Your keys stay in this browser.'}</p>
       {!finished&&<p className="pass-muted">First setup opens a testnet channel for {c.asset}. One grant per day while funds last. Nothing is locked until you approve.</p>}
