@@ -10,7 +10,7 @@ import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
 import { seedDemoData, type DbPool } from '@hasp/db';
 import {
-  TESTNET_HUSD_UDT_SCRIPT,
+  getUdtScriptForAsset,
   assignExperimentArm,
   hashReliabilitySubject,
   isDepositWaivedForAttendee,
@@ -1111,26 +1111,32 @@ export async function buildServer(deps: ServerDeps): Promise<{
     if(!user)return reply.code(401).send({error:'Sign in to use your wallet.'});
     if(!rateLimiter.check('wallet:'+user.id,100,60000).allowed)return reply.code(429).send({error:'Wait a minute.'});
     if((req.body as {route?:boolean})?.route===true){
+      const asset=(await deps.pool.query(`SELECT e.asset FROM commitments c JOIN registrations r ON r.id=c.registration_id
+        JOIN events e ON e.id=r.event_id WHERE c.id=$1`,[(req.params as {id:string}).id])).rows[0]?.asset;
+      if(!asset)return reply.code(404).send({error:'Missing ticket'});
+      const script=getUdtScriptForAsset(asset);
       const [hub,organiser]=await Promise.all([deps.hubNode.nodeInfo(),deps.organiserNode.nodeInfo()]);
       const channels=await deps.hubNode.listChannels({pubkey:organiser.pubkey});
       const path=channels.channels.find(c=>c.enabled&&c.pubkey===organiser.pubkey&&
-        c.funding_udt_type_script?.args===TESTNET_HUSD_UDT_SCRIPT.args&&
+        c.funding_udt_type_script?.args===script?.args&&c.funding_udt_type_script?.code_hash===script?.code_hash&&
+        c.funding_udt_type_script?.hash_type===script?.hash_type&&
         (typeof c.state==='string'?c.state:c.state.state_name)==='ChannelReady');
-      if(!path?.channel_outpoint)return reply.code(503).send({error:'No active HUSD route.'});
-      return {pubkey:hub.pubkey,channel_outpoint:path.channel_outpoint,
+      if(!path?.channel_outpoint)return reply.code(503).send({error:'No active '+asset+' route.'});
+      return {asset,script:script??null,pubkey:hub.pubkey,channel_outpoint:path.channel_outpoint,
         fee_rate:path.tlc_fee_proportional_millionths,tlc_expiry_delta:path.tlc_expiry_delta};
     }
     const evidence=z.object({
       method:z.enum(['node_info','list_peers','connect_peer','open_channel','list_channels','send_payment','get_payment']),
       durationMs:z.number().int().min(0).max(3600000),ok:z.boolean(),
       nodeVersion:z.string().regex(/^[0-9.]{1,12}(-rc[0-9]+)?$/),
+      asset:z.enum(['CKB','HUSD','SUSD','RUSD']).default('HUSD'),
       count:z.number().int().nonnegative().optional(),
       status:z.enum(['ChannelReady','Created','Inflight','Success','Failed','pending']).optional()
     }).safeParse(req.body);
     if(evidence.success){
-      const {count,status,...meta}=evidence.data;
+      const {count,status,asset,...meta}=evidence.data;
       await browserEvidence.write({...meta,nodeLabel:'browser-self-report',timestamp:new Date().toISOString(),
-        request:{asset:'HUSD'},response:{count,status}});
+        request:{asset},response:{count,status}});
       return {ok:true};
     }
     const input=z.object({args:z.string().regex(/^0x[a-f0-9]{40}$/),peer:z.string().regex(/^0[23][a-f0-9]{64}$/)}).safeParse(req.body);

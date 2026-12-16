@@ -304,7 +304,7 @@ export class CommitmentService {
       expiry: toHex(Math.max(300, Math.floor(expiry.finalExpiryDeltaMs / 1000))),
       ...(udtScript ? { udt_type_script: udtScript } : {}),
       allow_mpp: false,
-      ...(meta.asset==='HUSD'?{allow_trampoline_routing:true}:{}),
+      allow_trampoline_routing:true,
     });
 
     if (invRes.invoice.data.payment_hash !== paymentHash) {
