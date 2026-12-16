@@ -4,7 +4,7 @@ import type {Fiber} from '@nervosnetwork/fiber-js';
 
 
 const hub='0261d0f6184df0cf060e3538578395994164b7301608e1616b5e5286145ad5dbaf';
-const address='/dns4/oizcadow5kgxxsx75sjqc3onoy.srv.us/tcp/443/wss/p2p/QmecyCxKSMiMgwjTeqUcFLPSmtzWMcYTmsx8X8swWKFyK3';
+const address='/dns4/' + process.env.NEXT_PUBLIC_FIBER_HOST + '/tcp/443/wss/p2p/QmecyCxKSMiMgwjTeqUcFLPSmtzWMcYTmsx8X8swWKFyK3';
 const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 type Route=import('@nervosnetwork/fiber-js').HopHint & {asset:string;script:import('@nervosnetwork/fiber-js').Script|null};
 export async function walletRoute(id:string,asset:string){

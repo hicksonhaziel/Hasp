@@ -4,6 +4,10 @@ const nextConfig = {
     "@phosphor-icons/react": { transform: "@phosphor-icons/react/dist/csr/{{member}}", skipDefaultConversion: true },
   },
   devIndicators: false,
+  env: {
+    NEXT_PUBLIC_FIBER_HOST: process.env.HASP_API_ORIGIN
+      ? new URL(process.env.HASP_API_ORIGIN).hostname : 'hasp-api-production.up.railway.app',
+  },
   async rewrites(){
     const api=process.env.HASP_API_ORIGIN;
     if(!api)return [];
