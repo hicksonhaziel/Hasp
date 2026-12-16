@@ -14,7 +14,7 @@ const access = {
   account: ['GET /api/profile','PUT /api/profile','GET /api/attendees/dashboard','PUT /api/attendees/preferences','GET /api/organisations','POST /api/events'],
   guestOrLocalDemo: [
     'POST /api/events/{slug}/rsvp','GET /api/commitments/{id}',
-    ...['lock-invoice','sync','cancel-early','drop-seat','attestation','online-signal'].map(action=>'POST /api/commitments/{id}/'+action),
+    ...['wallet','lock-invoice','sync','cancel-early','drop-seat','attestation','online-signal'].map(action=>'POST /api/commitments/{id}/'+action),
   ],
   guestOnDemoEvent: ['POST /api/commitments/{id}/sandbox-pay'],
   guestOrDoorByMethod: ['POST /api/commitments/{id}/checkin'],

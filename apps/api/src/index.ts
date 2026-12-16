@@ -40,10 +40,13 @@ const { app, service } = await buildServer({
   config,
 });
 
+let ticking=false;
 const schedulerTimer = setInterval(() => {
+  if(ticking)return;
+  ticking=true;
   service.runSchedulerTick().catch((err) => {
     app.log.error({ err }, 'Scheduler tick error');
-  });
+  }).finally(()=>{ticking=false});
 }, 2000);
 
 const shutdown = async () => {
