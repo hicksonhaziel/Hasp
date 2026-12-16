@@ -4,7 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-const slug=readFileSync(homedir()+'/.local/state/hasp-phone/slug','utf8').trim();
+const slug=process.env.HASP_PHONE_SLUG||readFileSync(homedir()+'/.local/state/hasp-phone/slug','utf8').trim();
 if(!/^build-a-pocket-synth-[a-f0-9]{6}$/.test(slug))throw Error('Missing phone event');
 const origin=process.env.PUBLIC_WEB_URL;
 if(!origin||new URL(origin).protocol!=='https:')throw Error('Set PUBLIC_WEB_URL');

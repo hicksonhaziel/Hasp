@@ -2,7 +2,7 @@
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-const slug=readFileSync(homedir()+'/.local/state/hasp-phone/slug','utf8').trim();
+const slug=process.env.HASP_PHONE_SLUG||readFileSync(homedir()+'/.local/state/hasp-phone/slug','utf8').trim();
 if(!/^build-a-pocket-synth-[a-f0-9]{6}$/.test(slug))throw Error('Missing phone event');
 const origin=process.env.PUBLIC_WEB_URL;
 if(!origin||new URL(origin).protocol!=='https:')throw Error('Set PUBLIC_WEB_URL');
@@ -85,7 +85,7 @@ async function route(req,res){
   res.writeHead(result.status).end(data);
 }
 const server=createServer((req,res)=>route(req,res).catch(()=>res.writeHead(503).end()))
-  .listen(4182,'127.0.0.1');
+  .listen(process.env.RAILWAY_SERVICE_ID?8080:4182,process.env.RAILWAY_SERVICE_ID?'0.0.0.0':'127.0.0.1');
 
 // Forward only a fresh WebSocket handshake to the P2P port. Never forward
 // cookies, client-supplied destinations or HTTP requests to the node RPC.
