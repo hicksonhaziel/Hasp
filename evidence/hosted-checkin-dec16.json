@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-16",
+  "origin": "https://www.hasp.lol",
+  "network": "CKB Fiber testnet",
+  "scope": "One fresh hosted check-in using two QA accounts with pre-issued app sessions. Event creation and RSVP used the hosted API. Payment and venue code entry used the ticket UI in Chrome.",
+  "browser": {
+    "viewport": [390, 844],
+    "horizontalOverflowAtReceipt": false,
+    "authenticator": "Chrome virtual CTAP2 passkey with PRF",
+    "wallet": "New browser Fiber node",
+    "gateway": "hasp-api-production.up.railway.app",
+    "initialBalance": "10 HUSD"
+  },
+  "grantCreatedAt": "2026-12-16T22:08:23.505Z",
+  "hold": {"asset":"HUSD","amountRaw":"200000000","state":"LOCKED","fiberStatus":"Received"},
+  "checkIn": {"method":"venue_qr","input":"Rotating venue code entered in the ticket form","httpStatus":200},
+  "receipt": {"state":"RELEASED","fiberStatus":"Cancelled","eventPayoutCount":0},
+  "auditActions": ["INVITE_TO_LOCK","CREATE_LOCK_INVOICE","LOCK_CONFIRMED","CHECK_IN","BEGIN_RELEASE","CONFIRM_RELEASED"],
+  "cleanup": "Closed the QA event after verification and revoked QA sessions.",
+  "limits": "No physical camera, third-party wallet, fresh identity login or no-show settlement tested. The wallet loading copy and download timing change deployed separately during this run."
+}
