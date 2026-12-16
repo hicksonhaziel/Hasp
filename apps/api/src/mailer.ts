@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import nodemailer, { type Transporter } from 'nodemailer';
+import nodemailer from 'nodemailer';
 import type { DbPool } from '@hasp/db';
 import type { ApiConfig } from './config.js';
 
-export type MailTransporter = Transporter | null;
+type Message = {from:string;to:string;subject:string;text:string;html?:string;
+  attachments?:Array<{filename:string;content:string;contentType:string}>};
+export type MailTransporter = {sendMail(message:Message):Promise<unknown>} | null;
 
 export function testSender(from:string){
   return /@resend\.dev>?$/i.test(from.trim());
@@ -34,6 +36,22 @@ Enter this code in Hasp to finish signing in.</td></tr>
 
 export function createMailTransporter(config: ApiConfig): MailTransporter {
   if (!config.smtpUrl) return null;
+  const url = new URL(config.smtpUrl);
+  // Railway trials restrict SMTP. Keep the same Resend credential and sender.
+  if (url.hostname === 'smtp.resend.com' && process.env.RAILWAY_SERVICE_ID) {
+    const token = decodeURIComponent(url.password);
+    return {async sendMail({attachments,...message}) {
+      const response = await fetch('https://api.resend.com/emails', {
+        method:'POST', redirect:'error', signal:AbortSignal.timeout(10000),
+        headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+        body:JSON.stringify({...message,attachments:attachments?.map(file=>({
+          filename:file.filename,content:Buffer.from(file.content).toString('base64'),
+          content_type:file.contentType,
+        }))}),
+      });
+      if (!response.ok || !(await response.json() as {id?:string}).id) throw Error('Delivery failed');
+    }};
+  }
   return nodemailer.createTransport(config.smtpUrl);
 }
 

@@ -1445,13 +1445,19 @@ export class CommitmentService {
     }
   }
 
+  private nextMeshCheck = 0;
+
   async runSchedulerTick(): Promise<void> {
     const now = new Date();
     const nowMs = now.getTime();
     const sys: TransitionActor = { kind: 'system', id: 'scheduler' };
 
-    // 0. Ensure P2P peer mesh stays connected cleanly across restarts
-    await this.ensureSandboxMeshConnected().catch(() => undefined);
+    // Peer probes generate four full evidence records. Keep deposit deadlines
+    // on the normal tick and check idle connectivity separately.
+    if (nowMs >= this.nextMeshCheck) {
+      this.nextMeshCheck = nowMs + 60000;
+      await this.ensureSandboxMeshConnected().catch(() => { this.nextMeshCheck = 0; });
+    }
 
     // 1. Open lock windows for REGISTERED commitments whose lock window is now open
     const toInvite = await this.pool.query<{ id: string }>(
