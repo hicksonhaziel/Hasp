@@ -411,3 +411,16 @@ body:has(.poster-view[open]){overflow:hidden}
  .rsvp-step{animation:hasp-arrive .25s ease-out both}
  .google-seat:hover{transform:translateY(-1px)}
 }
+
+.deposit-asset{display:grid;align-content:start;gap:7px;font-size:14px;font-weight:600}
+.deposit-asset details{position:relative}
+.deposit-asset summary,.deposit-asset button{display:flex;width:100%;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;text-align:left;border-radius:13px;font-size:16px}
+.deposit-asset summary{border:1px solid var(--hasp-border,#9eb3f7);background:var(--hasp-surface)}
+.deposit-asset summary::-webkit-details-marker{display:none}
+.deposit-asset svg{flex:none}
+.deposit-asset svg:last-child{margin-left:auto;transition:transform .2s}
+.deposit-asset details[open] summary svg:last-child{transform:rotate(180deg)}
+.deposit-asset details>div{position:absolute;z-index:9;right:0;top:calc(100% + 6px);width:max(100%,210px);padding:5px;border-radius:18px;border:1px solid #9eb3f780;background:var(--hasp-surface);box-shadow:0 10px 32px #11131a20}
+.deposit-asset button:hover,.deposit-asset button[aria-pressed=true]{background:#9eb3f730}
+.deposit-asset small{display:block;font-size:12px;font-weight:400}
+@media(max-width:540px){.editor-pair:has(.deposit-asset){grid-template-columns:1fr}}

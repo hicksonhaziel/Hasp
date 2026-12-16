@@ -2,8 +2,13 @@ export interface RoomCounts {
   checkedInReleasedCount:number;currentlyLocked:number;pendingSeats:number;
   promoted:number;confirmedReplacements:number;recoveredAttendees:number;earlyCancellations:number;waitlisted:number;
 }
-export function RoomBoard({room:r,capacity}:{room:RoomCounts;capacity:number}){
+export function RoomBoard({room:r,capacity}:{room:RoomCounts;capacity:number|null}){
   const taken=r.checkedInReleasedCount+r.currentlyLocked+r.pendingSeats;
+  if(capacity===null)return <section className="auditorium" aria-label="Attendance overview">
+    <div className="house"><div className="stage-label"><span>Open registration</span></div>
+    <dl><div><dt>Here</dt><dd>{r.checkedInReleasedCount}</dd></div><div><dt>Held</dt><dd>{r.currentlyLocked}</dd></div><div><dt>Reserved</dt><dd>{r.pendingSeats}</dd></div></dl></div>
+    <div className="turnout"><span className="serial">Checked in</span><b>{r.checkedInReleasedCount}</b><p>{r.earlyCancellations} early cancellations</p></div>
+  </section>;
   const groups=[
     ['Here',r.checkedInReleasedCount,'#171a21'],['Held',r.currentlyLocked,'#bd89ec'],
     ['Reserved',r.pendingSeats,'#9eb3f7'],['Open',Math.max(0,capacity-taken),'#fff'],

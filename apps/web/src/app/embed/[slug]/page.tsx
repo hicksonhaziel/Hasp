@@ -20,7 +20,7 @@ interface EmbedEventDetail {
     location_or_url: string;
     starts_at: string;
     ends_at: string;
-    capacity: number;
+    capacity: number|null;
     deposit_amount_shannons: string;
     asset: string;
     status: string;
@@ -54,7 +54,7 @@ export default function EmbedWidgetPage() {
   }
 
   const { event, counts } = detail;
-  const spotsLeft = Math.max(0, event.capacity - counts.registered_count);
+  const spotsLeft = event.capacity===null?Infinity:Math.max(0, event.capacity - counts.registered_count);
   const depositLabel = formatAssetAmount(event.deposit_amount_shannons, event.asset);
 
   const closed = event.status!=='published' || Date.parse(event.ends_at)<=Date.now();
@@ -75,7 +75,7 @@ export default function EmbedWidgetPage() {
       <div className="pass-perf"/>
       <div className="pass-signature">
         <strong>{free?'No deposit':depositLabel+' deposit'}</strong>
-        <span>{closed?'Closed':spotsLeft===0?'Waitlist open':spotsLeft+(spotsLeft===1?' seat left':' seats left')}</span>
+        <span>{closed?'Closed':event.capacity===null?'Open registration':spotsLeft===0?'Waitlist open':spotsLeft+(spotsLeft===1?' seat left':' seats left')}</span>
       </div>
     </article>
     <a className="pass-primary mt-4" href={'/events/'+slug} target="_blank" rel="noopener noreferrer">

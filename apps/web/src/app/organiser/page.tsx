@@ -27,7 +27,7 @@ interface EventItem {
   organisation_name: string;
   starts_at: string;
   ends_at: string;
-  capacity: number;
+  capacity: number|null;
   deposit_amount_shannons: string;
   asset: string;
   forfeit_policy: string;
@@ -248,8 +248,8 @@ export default function OrganiserDashboardPage() {
       <Link className="bill-main" href={link}>
         <time dateTime={e.starts_at}><small>{date.toLocaleDateString('en',{month:'short'})}</small>{date.getDate()}</time>
         <div><h3>{e.title}</h3><p className="hint">{date.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})} · {e.location_or_url||'Venue to come'}</p></div>
-        <div className="bill-count"><strong>{e.status==='cancelled'?'Cancelled':e.registered_count+' / '+e.capacity+' reserved'}</strong>
-          <p className="hint">{e.is_demo?'Demo · ':''}{e.waitlisted_count} waiting</p></div>
+        <div className="bill-count"><strong>{e.status==='cancelled'?'Cancelled':e.registered_count+(e.capacity===null?'':' / '+e.capacity)+' reserved'}</strong>
+          <p className="hint">{e.is_demo?'Demo · ':''}{e.capacity===null?'Open registration':e.waitlisted_count+' waiting'}</p></div>
         <ArrowUpRight size={24} weight="duotone"/>
       </Link>
       <details><summary>Event tools</summary><div className="host-row">
@@ -292,9 +292,9 @@ export default function OrganiserDashboardPage() {
           </div>
           {first&&artworkUrl(first.cover_image_url)?<img className="desk-flyer" alt={first.title+" flyer"} src={artworkUrl(first.cover_image_url)}/>:<HostArt/>}
           {first&&<div className="desk-stub">
-            <b>{first.registered_count}<small> / {first.capacity}</small></b> seats reserved
-            <progress max={first.capacity} value={Number(first.registered_count)} aria-label="Reserved seats"/>
-            <span>{first.waitlisted_count} waiting</span>
+            <b>{first.registered_count}{first.capacity!==null&&<small> / {first.capacity}</small>}</b> seats reserved
+            {first.capacity!==null&&<progress max={first.capacity} value={Number(first.registered_count)} aria-label="Reserved seats"/>}
+            <span>{first.capacity===null?'No seat limit':first.waitlisted_count+' waiting'}</span>
           </div>}
         </section>
         <div className="host-row host-space mt-10 mb-4"><h2>Schedule</h2>

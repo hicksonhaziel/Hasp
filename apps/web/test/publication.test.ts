@@ -17,3 +17,10 @@ it('removes money settings from a free ticket',()=>{
  expect(body).toMatchObject({depositCkb:'0',forfeitPolicy:'organiser',creditTowardBill:false,experimentEnabled:false});
  expect(body.forfeitSplitJson).toBeUndefined();
 });
+it('keeps registration open without a limit and preserves the chosen currency',()=>{
+  for(const asset of ['HUSD','SUSD','CKB','RUSD']){
+    expect(publicationBody({...draft,asset,capacity:''},'test')).toMatchObject({asset,capacity:null});
+  }
+  expect(publicationBody({...draft,capacity:'25'},'bounded').capacity).toBe(25);
+  expect(publicationIssue({...draft,capacity:'0'},0,now)).toBeTruthy();
+});

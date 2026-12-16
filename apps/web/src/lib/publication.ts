@@ -6,7 +6,7 @@ export function freshDraft(now=Date.now()){
   const start=Math.ceil((now+24*3600000)/1800000)*1800000;
   return {
     flyer:null as string|null,title:'', description:'', organisationId:'', organisationName:'', locationOrUrl:'', eventType:'workshop',
-    start:localInput(new Date(start)),end:localInput(new Date(start+7200000)),capacity:'30',demo:false,
+    start:localInput(new Date(start)),end:localInput(new Date(start+7200000)),capacity:'',demo:false,
     mode:'lock_at_rsvp',asset:'HUSD',depositCkb:'2',lockWindowHours:'48',cancelCutoffHours:'2',
     graceMinutes:'30',forfeitPolicy:'organiser',organiserPct:'50',kickbackPct:'30',donationPct:'20',
     donationDestination:'',waiverMinShows:'',recurrenceRule:'none',shardChannelCount:'1',
@@ -16,6 +16,7 @@ export function freshDraft(now=Date.now()){
 export type Draft=ReturnType<typeof freshDraft>;
 export function publicationIssue(d:Draft,step:number,now=Date.now()){
   const start=Date.parse(d.start), end=Date.parse(d.end);
+  if(d.capacity.trim()&&(!/^\d+$/.test(d.capacity)||Number(d.capacity)<1||Number(d.capacity)>10000))return 'Choose 1 to 10,000 seats or leave the limit empty.';
   if(!d.title.trim()||!d.locationOrUrl.trim()||!d.organisationName.trim())return 'Add an event name, host and location.';
   if(!Number.isFinite(start)||!Number.isFinite(end)||start<=now||end<=start)return 'Choose a future start and an end after it.';
   if(d.eventType==='online'&&!/^https?:\/\/[^\s/]+/i.test(d.locationOrUrl.trim()))return 'Enter a meeting link starting with https:// or http://.';
@@ -32,7 +33,7 @@ export function publicationBody(d:Draft,requestId:string){
     requestId,flyer:d.flyer??undefined,title:d.title.trim(),description:d.description.trim(),organisationName:d.organisationName.trim(),
     organisationId:d.organisationId||undefined,locationOrUrl:d.locationOrUrl.trim(),demo:d.demo,eventType:d.eventType,
     timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',startsAtIso:new Date(d.start).toISOString(),
-    endsAtIso:new Date(d.end).toISOString(),capacity:Number(d.capacity),mode:d.mode,asset:d.asset,
+    endsAtIso:new Date(d.end).toISOString(),capacity:d.capacity.trim()?Number(d.capacity):null,mode:d.mode,asset:d.asset,
     depositCkb:free?'0':d.depositCkb,lockWindowHours:Number(d.lockWindowHours)||48,
     graceMinutes:Number(d.graceMinutes),cancelCutoffHours:free?0:Number(d.cancelCutoffHours),
     forfeitPolicy:free?'organiser':d.forfeitPolicy,

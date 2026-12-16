@@ -25,7 +25,7 @@ interface EventDetail {
     event_type: string;
     starts_at: string;
     ends_at: string;
-    capacity: number;
+    capacity: number|null;
     deposit_amount_shannons: string;
     asset: string;
     mode: string;
@@ -89,7 +89,7 @@ function Invitation({slug}:{slug:string}){
   if (!detail) return error ? <main className="pass-notice"><p>{error}</p><Link href="/" className="pass-link">Find another event</Link></main>
     : <div className="pass-loading" role="status" aria-label="Opening event"/>;
   const {event:e, counts, localDemo} = detail;
-  const left = Math.max(0,e.capacity-counts.registered_count);
+  const left = e.capacity===null?Infinity:Math.max(0,e.capacity-counts.registered_count);
   const amount = formatAssetAmount(e.deposit_amount_shannons,e.asset);
   const free = e.mode==='baseline_off' || e.deposit_amount_shannons==='0';
   const deadline = new Date(Date.parse(e.starts_at)-e.cancel_cutoff_hours*3600000);
@@ -189,7 +189,7 @@ function Invitation({slug}:{slug:string}){
         </div>}
         {error&&<p role="alert" className="pass-error">{error}</p>}
         {(!choosing||canEmail)&&<button className="pass-primary" disabled={busy||(!auth&&!localDemo)}>{busy?'Just a moment…':needsCode&&!identify?'Continue':needsCode&&!sent?'Email me a code':!left?'Join waitlist':free?'Get my ticket':'Continue to deposit'} <ArrowRight weight="duotone"/></button>}
-        <p className="pass-muted text-center">{left ? left===1?'One seat available':left+' seats available' : counts.waitlisted_count+' waiting'}</p>
+        <p className="pass-muted text-center">{e.capacity===null?'Open registration':left ? left===1?'One seat available':left+' seats available' : counts.waitlisted_count+' waiting'}</p>
       </form>
     </>}
     {closed && <Link className="pass-link" href="/#events">Browse events</Link>}

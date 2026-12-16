@@ -1,5 +1,6 @@
 'use client';
 
+import {DepositAsset,CurrencyNote} from '@/components/DepositAsset';
 import {artworkUrl} from '@/lib/artwork';
 
 import Link from 'next/link';
@@ -116,7 +117,8 @@ export default function CreateEvent(){
             {!d.organisationId&&<label>Organisation name<input required maxLength={120} {...field('organisationName')}/></label>}
             <div className="editor-pair"><label>Format<select {...field('eventType')}>
               {['workshop','meetup','online','appointment','series','cohort'].map(t=><option key={t} value={t}>{t[0]!.toUpperCase()+t.slice(1)}</option>)}
-            </select></label>{number('capacity','Seats',1,10000)}</div>
+            </select></label><label>Seat limit (optional)<input type="number" min="1" max="10000" placeholder="No seat limit" {...field('capacity')}/></label></div>
+            <p className="hint">{d.capacity?'A waitlist opens when seats fill up.':'Everyone can register. Add a limit only if you need a waitlist.'}</p>
             <label>{d.eventType==='online'?'Meeting link':'Venue or link'}<input required maxLength={400} type={d.eventType==='online'?'url':'text'} {...field('locationOrUrl')}/></label>
             <p className="hint">This appears on the public invitation. Use a public location or link.</p>
             <div className="editor-pair dates"><label>Starts<input type="datetime-local" required {...field('start')}/></label>
@@ -134,9 +136,9 @@ export default function CreateEvent(){
             {!free&&<>
               <div className="editor-pair">
                 <label>Deposit per seat<input inputMode="decimal" required maxLength={19} {...field('depositCkb')}/></label>
-                <label>Testnet asset<select {...field('asset')}><option>HUSD</option><option>CKB</option><option>RUSD</option></select></label>
+                <DepositAsset value={d.asset} change={asset=>change({asset})}/>
               </div>
-              <p className="hint">{d.asset==='HUSD'?'HUSD is a simulated stablecoin with no cash value.':'The demo route was verified with HUSD. Check wallet support and channel availability for this asset.'}</p>
+              <CurrencyNote value={d.asset}/>
               {d.mode!=='lock_at_rsvp'&&number('lockWindowHours','Ask for confirmation this many hours before the start',1,168)}
               {number('cancelCutoffHours','Free cancellation ends this many hours before the start',0,168)}
               {!restricted&&<><label>Missed check-in<select {...field('forfeitPolicy')}>{Object.entries(policies).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
@@ -162,7 +164,7 @@ export default function CreateEvent(){
             <dl className="host-facts">
               <div><dt>Host</dt><dd>{d.organisationName}</dd></div>
               <div><dt>Schedule</dt><dd>{label(start)} – {label(end)}</dd></div>
-              <div><dt>Seats</dt><dd>{d.capacity} · Waitlist when full</dd></div>
+              <div><dt>Seats</dt><dd>{d.capacity?d.capacity+' · Waitlist when full':'No seat limit'}</dd></div>
               <div><dt>Entry</dt><dd>{d.demo?'Local demo':'Sign-in required'}</dd></div>
               <div><dt>Confirmation</dt><dd>{modes.find(m=>m[0]===d.mode)?.[1]}{!free&&d.mode!=='lock_at_rsvp'?' · '+d.lockWindowHours+' hours before':''}</dd></div>
               {!free&&<><div><dt>Cancel by</dt><dd>{label(cutoff)}</dd></div>

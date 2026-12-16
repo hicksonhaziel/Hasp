@@ -12,7 +12,7 @@ import {RoomBoard,type RoomCounts} from '@/components/RoomBoard';
 import {FlyerEditor} from '@/components/FlyerEditor';
 import {QrScanner} from '@/components/QrScanner';
 
-type EventInfo={cover_image_url:string|null;title:string;organisation_id:string;status:string;asset:string;capacity:number;mode:string;
+type EventInfo={cover_image_url:string|null;title:string;organisation_id:string;status:string;asset:string;capacity:number|null;mode:string;
   starts_at:string;ends_at:string;is_demo:boolean;location_or_url:string;deposit_amount_shannons:string;
   grace_minutes:number;forfeit_policy:string;credit_toward_bill:boolean;experiment_enabled:boolean};
 type Group={total:number;showedCount:number};

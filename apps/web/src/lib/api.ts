@@ -35,6 +35,7 @@ export function formatAssetAmount(
     rem === 0n
       ? `${whole}`
       : `${whole}.${rem.toString().padStart(8, '0').replace(/0+$/, '')}`;
+  if (norm === 'SUSD') return numeric+' SUSD';
   if (norm === 'HUSD') return `${numeric} HUSD`;
   if (norm === 'RUSD') return `$${numeric} RUSD`;
   return `${numeric} CKB`;

@@ -26,7 +26,7 @@ interface EventRow {
   location_or_url: string;
   starts_at: string;
   ends_at: string;
-  capacity: number;
+  capacity: number|null;
   deposit_amount_shannons: string;
   asset: string;
   forfeit_policy: string;
@@ -187,7 +187,7 @@ export default function HomePage() {
             failed ? <p role="alert" className="py-7">The event service is temporarily unavailable. <button className="underline" onClick={()=>location.reload()}>Try again</button></p> :
             !filteredEvents.length ? <p className="py-7">No upcoming events here yet. {filter!=='all' && <button className="underline" onClick={()=>setFilter('all')}>Show all</button>}{filter==='all'&&<Link href="/organiser/new" className="pass-link">Host a workshop</Link>}</p> :
             [...filteredEvents].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)).map(ev=>{
-              const remaining=Math.max(0,ev.capacity-Number(ev.registered_count));
+              const remaining=ev.capacity===null?Infinity:Math.max(0,ev.capacity-Number(ev.registered_count));
               return <Link key={ev.id} href={'/events/'+ev.slug} className="listing">
                 <div className="listing-art">{artworkUrl(ev.cover_image_url)?<img loading="lazy" src={artworkUrl(ev.cover_image_url)} alt=""/>:<TicketArt mood={remaining?'invite':'waiting'}/>}</div>
                 <div>
@@ -197,7 +197,7 @@ export default function HomePage() {
                 </div>
                 <div className="listing-seat">
                   <p>{ev.mode==='baseline_off'?'No deposit':formatAssetAmount(ev.deposit_amount_shannons,ev.asset)+' deposit'}</p>
-                  <p className="pass-muted">{ev.inviteOnly?'View invitation':remaining?remaining+(remaining===1?' seat left':' seats left'):'Join waitlist'}</p>
+                  <p className="pass-muted">{ev.inviteOnly?'View invitation':ev.capacity===null?'Open registration':remaining?remaining+(remaining===1?' seat left':' seats left'):'Join waitlist'}</p>
                 </div>
                 <ArrowRight size={25} weight="duotone"/>
               </Link>
