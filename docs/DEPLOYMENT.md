@@ -1,4 +1,37 @@
-# Hosted HUSD testnet rehearsal
+# Hosted testnet rehearsal
+
+## Railway cutover · D16
+
+Vercel serves www.hasp.lol. Production uses `NEXT_PUBLIC_API_URL=same-origin`
+and `HASP_API_ORIGIN=https://hasp-api-production.up.railway.app`. Rebuild the
+web app after changing the origin. The browser wallet uses its hostname
+for WSS and still checks the pinned hub identity.
+
+The Railway service runs the root Dockerfile with one replica and the same
+private volume at `/data` across deploys. Port 8080 exposes only the gateway.
+The two APIs use separate Supabase credentials. The phone pairing QR display
+on port 4178 stays private to the container. Direct Fiber RPC, raw evidence
+and administrative endpoints must remain private. Railway uses the Resend
+HTTPS API with the existing SMTP credential. Keep the production payout
+limit under review before increasing event capacity.
+
+- Check trial credits, disk usage and memory before each rehearsal. Export
+  sanitized traces from `/data/evidence` before archiving them. Leave room
+  for RocksDB compaction. Never delete channel files to free space.
+- On startup compare the three identity checks, enabled channel counts and
+  active holds with the preceding run. Verify `/api/status`, event listing,
+  the WSS upgrade and a real testnet lock and release before the demo.
+- The laptop directories in `infra/data/offline-before-railway` are stale.
+  Never boot those copies or restore a historical volume over newer channel
+  state. The bind paths are deliberately blocked on that laptop.
+- To migrate again, quiesce requests and schedulers, stop nodes cleanly,
+  prevent source restart and transfer the latest complete node directories
+  privately. Verify identities and reconcile outstanding payments before
+  reopening. Only a fresh empty volume accepts a time-limited encrypted
+  import. Keep TRANSFER_KEY disabled and TRANSFER_EXPIRES at zero after use.
+  Preserve the current volume through code rollbacks. Move before trial
+  expiry if the workspace cannot keep the service running.
+
 
 ## Prepare the environment
 
