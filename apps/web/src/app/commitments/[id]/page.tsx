@@ -96,7 +96,7 @@ function GuestTicket({id}:{id:string}) {
   return <PassLayout flyer={c.cover_image_url} guest={c.attendee_name} caption={receipt?'Receipt':stage==='ready'?'Admission':'Reservation'}
     title={c.event_title} slug={c.event_slug} start={c.event_starts_at} end={c.event_ends_at} location={c.location_or_url} mood={mood} demo={c.demoPayment}>
     {offline && <div role="alert" className="pass-error">This ticket may be out of date. <button className="underline" onClick={()=>refresh()}>Refresh</button></div>}
-    {!c.demoPayment&&!c.localDemo&&c.asset==='HUSD'&&BigInt(c.deposit_amount_shannons)>0n&&BigInt(c.deposit_amount_shannons)<=999000000n&&
+    {!c.demoPayment&&!c.localDemo&&['HUSD','SUSD','CKB','RUSD'].includes(c.asset)&&BigInt(c.deposit_amount_shannons)>0n&&BigInt(c.deposit_amount_shannons)<=(c.asset==='CKB'?9900000000n:999000000n)&&
       ['reserved','confirm','pending','ready','releasing'].includes(stage)&&!c.deposit_waived&&c.experiment_arm!=='reminder_only'&&c.event_mode!=='baseline_off'&&<HaspWallet data={data} refresh={()=>refresh(true)} disabled={!!busy||offline}/>}
     <AnimatePresence mode="wait" initial={false} onExitComplete={() => window.scrollTo({top:0,behavior:still?"instant":"smooth"})}>
       <motion.div key={stage} initial={still?false:{opacity:0,y:12}} animate={{opacity:1,y:0}}

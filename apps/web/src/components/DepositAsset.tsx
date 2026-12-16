@@ -5,8 +5,8 @@ import {CaretDown,Check} from '@phosphor-icons/react';
 
 const coins=[
   ['HUSD','Hasp USD','#c9d5ff','Use Hasp wallet for deposits up to 9.99 HUSD. Larger deposits require another Fiber wallet.'],
-  ['SUSD','Sapa USD','#d7b2ff','Use a Fiber wallet with SUSD in a payment channel. The faucet supplies on-chain tokens.'],
-  ['CKB','Nervos','#a4f1d2','Native testnet CKB. Guests need a funded CKB channel in a Fiber wallet.'],
+  ['SUSD','Sapa USD','#d7b2ff','Use Hasp wallet for deposits up to 9.99 SUSD, or a funded Fiber wallet.'],
+  ['CKB','Nervos','#a4f1d2','Use Hasp wallet for deposits up to 99 CKB, or a funded Fiber wallet.'],
   ['RUSD','RUSD','#d4eaff','The host needs an incoming RUSD channel before guests can pay. The faucet may be unavailable.'],
 ] as const;
 function Mark({coin}:{coin:typeof coins[number]}){
