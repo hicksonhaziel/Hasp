@@ -1,0 +1,107 @@
+{
+  "network": "Pudge testnet",
+  "amount": "1 unit per hold",
+  "source": "Sanitized FiberClient RPC summaries. No real-value funds.",
+  "faucetReceipts": [
+    "0x6b4f788003cab6945d7b04dc1a8ae7c0382f1a02c983abb0fdd209d188c31b42",
+    "0x21eb1776073f99e015784e76ea44572471609663f01de9a8043e6e59e7a6828b"
+  ],
+  "attendeeViaHubToOrganiser": {
+    "CKB": [
+      {
+        "timestamp": "2026-12-16T17:03:52.390Z",
+        "method": "new_invoice",
+        "nodeLabel": "organiser",
+        "nodeVersion": "0.11.0-rc2",
+        "durationMs": 5.314,
+        "ok": true,
+        "status": null
+      },
+      {
+        "timestamp": "2026-12-16T17:03:52.412Z",
+        "method": "send_payment",
+        "nodeLabel": "attendee",
+        "nodeVersion": "0.11.0-rc2",
+        "durationMs": 18.329,
+        "ok": true,
+        "status": "Created"
+      },
+      {
+        "timestamp": "2026-12-16T17:03:58.922Z",
+        "method": "get_invoice",
+        "nodeLabel": "organiser",
+        "nodeVersion": "0.11.0-rc2",
+        "durationMs": 6.892,
+        "ok": true,
+        "status": "Received"
+      },
+      {
+        "timestamp": "2026-12-16T17:03:58.939Z",
+        "method": "cancel_invoice",
+        "nodeLabel": "organiser",
+        "nodeVersion": "0.11.0-rc2",
+        "durationMs": 14.954,
+        "ok": true,
+        "status": "Cancelled"
+      }
+    ],
+    "SUSD": [
+      {
+        "timestamp": "2026-12-16T17:06:47.814Z",
+        "method": "new_invoice",
+        "nodeLabel": "organiser",
+        "nodeVersion": "0.11.0-rc2",
+        "durationMs": 5.731,
+        "ok": true,
+        "status": null
+      },
+      {
+        "timestamp": "2026-12-16T17:06:47.835Z",
+        "method": "send_payment",
+        "nodeLabel": "attendee",
+        "nodeVersion": "0.11.0-rc2",
+        "durationMs": 17.034,
+        "ok": true,
+        "status": "Created"
+      },
+      {
+        "timestamp": "2026-12-16T17:06:54.349Z",
+        "method": "get_invoice",
+        "nodeLabel": "organiser",
+        "nodeVersion": "0.11.0-rc2",
+        "durationMs": 9.76,
+        "ok": true,
+        "status": "Received"
+      },
+      {
+        "timestamp": "2026-12-16T17:06:54.367Z",
+        "method": "cancel_invoice",
+        "nodeLabel": "organiser",
+        "nodeVersion": "0.11.0-rc2",
+        "durationMs": 16.081,
+        "ok": true,
+        "status": "Cancelled"
+      }
+    ]
+  },
+  "RUSD_invoiceOnly": [
+    {
+      "timestamp": "2026-12-16T17:03:03.623Z",
+      "method": "new_invoice",
+      "nodeLabel": "organiser",
+      "nodeVersion": "0.11.0-rc2",
+      "durationMs": 7.561,
+      "ok": true,
+      "status": null
+    },
+    {
+      "timestamp": "2026-12-16T17:03:03.635Z",
+      "method": "cancel_invoice",
+      "nodeLabel": "organiser",
+      "nodeVersion": "0.11.0-rc2",
+      "durationMs": 6.381,
+      "ok": true,
+      "status": "Cancelled"
+    }
+  ]
+}
