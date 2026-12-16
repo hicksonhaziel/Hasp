@@ -32,7 +32,9 @@ async function route(req,res){
   const cookies=(req.headers.cookie||'').split(';').map(c=>c.trim());
   const guest=cookies.find(c=>/^__Host-haspPhone=[a-f0-9]{64}$/.test(c));
   const account=cookies.filter(c=>/^hasp_(session|google|joyid)=/.test(c)).join('; ');
-  const phone=path==='pair'||path==='events/'+slug||path.startsWith('events/'+slug+'/');
+  const workshop=path==='events/'+slug||path.startsWith('events/'+slug+'/');
+  const phone=path==='pair'||(guest&&workshop&&await fetch('http://127.0.0.1:4179/api/events/'+slug,
+    {headers:{cookie:guest}}).then(r=>r.json()).then(e=>e.phonePairRequired===false).catch(()=>false));
   const ticket=guest&&/^commitments\/[a-f0-9-]{36}(\/[a-z-]+)?$/.test(path);
   const hostAllowed=allowed.some(re=>re.test(method+' '+path));
   if(!phone&&!ticket&&!hostAllowed)return json(403,{error:'Unavailable on this test site.'});
@@ -60,7 +62,7 @@ async function route(req,res){
     const data=await result.json();
     const preview=await call(true).then(r=>r.json()).catch(()=>null);
     const workshop=preview?.events?.find(event=>event.slug===slug);
-    if(workshop)data.events.push({...workshop,inviteOnly:true});
+    if(workshop&&!data.events.some(event=>event.slug===slug))data.events.push({...workshop,inviteOnly:true});
     return json(200,data);
   }
   if(result.ok&&path==='auth/session'){
@@ -82,5 +84,25 @@ async function route(req,res){
   if(set.length)res.setHeader('Set-Cookie',set);
   res.writeHead(result.status).end(data);
 }
-createServer((req,res)=>route(req,res).catch(()=>res.writeHead(503).end()))
+const server=createServer((req,res)=>route(req,res).catch(()=>res.writeHead(503).end()))
   .listen(4182,'127.0.0.1');
+
+// Forward only a fresh WebSocket handshake to the P2P port. Never forward
+// cookies, client-supplied destinations or HTTP requests to the node RPC.
+import {connect} from 'node:net';
+let peers=0;
+server.on('upgrade',(req,socket,head)=>{
+  const key=req.headers['sec-websocket-key'];
+  if(req.url!=='/'||!origins.has(req.headers.origin)||req.headers.upgrade?.toLowerCase()!=='websocket'||
+    !/^[a-zA-Z0-9+/]{22}==$/.test(key)||peers>=24)return socket.destroy();
+  peers++;
+  const peer=connect(8228,'127.0.0.1',()=>{
+    peer.write(['GET / HTTP/1.1','Host: localhost:8228','Connection: Upgrade','Upgrade: websocket',
+      'Sec-WebSocket-Version: 13','Sec-WebSocket-Key: '+key,'',''].join('\r\n'));
+    if(head.length)peer.write(head);
+    socket.pipe(peer).pipe(socket);
+  });
+  socket.setTimeout(180000,()=>socket.destroy());
+  socket.on('error',()=>socket.destroy()).once('close',()=>{peers--;peer.destroy()});
+  peer.on('error',()=>peer.destroy()).once('close',()=>socket.destroy());
+});
