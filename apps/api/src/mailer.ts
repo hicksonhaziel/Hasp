@@ -14,6 +14,24 @@ export function deliveryAllowed(from:string,to:string,testRecipient=process.env.
   return !testSender(from)||!!testRecipient?.trim()&&to.trim().toLowerCase()===testRecipient.trim().toLowerCase();
 }
 
+export function codeEmail(code:string){
+  if(!/^\d{6}$/.test(code))throw Error('Invalid code format');
+  return `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your Hasp sign-in code</title></head>
+<body style="margin:0;background:#f6f9ff;color:#171a21;font:16px/1.5 'Instrument Sans',Arial,sans-serif">
+<div style="display:none;max-height:0;overflow:hidden">Your one-time code expires in ten minutes.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:470px;text-align:left;background:white;border:1px solid #c9d5ff;border-radius:24px">
+<tr><td style="padding:30px 26px 20px">
+<img width="32" height="32" src="https://www.hasp.lol/brand/hasp-mark-128.png" alt="H" style="vertical-align:middle"><strong style="font-size:23px;vertical-align:middle">asp</strong>
+<h1 style="margin:28px 0 8px;font:600 29px/1.15 Alata,Arial,sans-serif;letter-spacing:-1px">Your sign-in code</h1>
+Enter this code in Hasp to finish signing in.</td></tr>
+<tr><td style="padding:0 24px"><div style="border-radius:16px;background:#c9d5ff;padding:20px 6px;text-align:center">
+<strong style="font:600 34px/1.4 'Red Hat Mono',monospace;letter-spacing:5px">${code}</strong>
+<div style="border-top:2px dashed #9eb3f7;padding-top:12px;margin-top:14px;font-size:14px">Valid for 10 minutes · One use only</div></div></td></tr>
+<tr><td style="padding:22px 26px 28px;color:#4c5468;font-size:14px">Keep this code private. Hasp will never ask you to share it. If you didn’t request it, you can ignore this email.</td></tr></table>
+</td></tr></table></body></html>`;
+}
+
 export function createMailTransporter(config: ApiConfig): MailTransporter {
   if (!config.smtpUrl) return null;
   return nodemailer.createTransport(config.smtpUrl);
@@ -86,6 +104,7 @@ export async function sendNotificationEmail(
         to: params.recipient,
         subject: params.subject,
         text: params.text,
+        ...(params.template==='sign_in_code'&&{html:codeEmail(params.text.match(/^Enter (\d{6}) /)?.[1]??'')}),
         ...(params.icsContent
           ? {
               attachments: [

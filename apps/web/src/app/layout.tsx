@@ -14,7 +14,7 @@ import { ThemeProvider } from '@/components/ThemeProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Hasp — Lock your spot. Get it back when you show up.',
+  title: 'Hasp',
   description:
     'Refundable commitment deposits for events and programmes, built on Nervos Fiber Network hold invoices.',
   manifest: '/manifest.webmanifest',
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   openGraph: {
-    title: 'Hasp — Lock your spot. Get it back when you show up.',
+    title: 'Hasp',
     description:
       'Confirm your workshop seat, check in or pass it on to someone waiting.',
     images: [{ url: '/brand/hasp-og-1200x630.png', width: 1200, height: 630 }],

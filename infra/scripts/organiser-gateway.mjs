@@ -6,6 +6,7 @@ const slug=readFileSync(homedir()+'/.local/state/hasp-phone/slug','utf8').trim()
 if(!/^build-a-pocket-synth-[a-f0-9]{6}$/.test(slug))throw Error('Missing phone event');
 const origin=process.env.PUBLIC_WEB_URL;
 if(!origin||new URL(origin).protocol!=='https:')throw Error('Set PUBLIC_WEB_URL');
+const origins=new Set([origin,'https://hasp.lol','https://www.hasp.lol']);
 const allowed=[
   /^GET (auth\/session|profile|attendees\/dashboard|organisations|events|status|staff\/resolve|organiser\/payouts|artwork\/[a-f0-9]{64})$/,
   /^POST (auth\/(identity\/(challenge|complete)|code(\/verify)?|logout)|events)$/,
@@ -25,7 +26,7 @@ async function route(req,res){
   function json(status,data){
     res.writeHead(status,{'content-type':'application/json'}).end(JSON.stringify(data));
   }
-  if(!url.startsWith('/api/')||(method!=='GET'&&req.headers.origin!==origin))
+  if(!url.startsWith('/api/')||(method!=='GET'&&!origins.has(req.headers.origin)))
     return json(403,{error:'Open Hasp to continue.'});
   const path=url.slice(5).split('?')[0];
   const cookies=(req.headers.cookie||'').split(';').map(c=>c.trim());
@@ -47,6 +48,8 @@ async function route(req,res){
     for(const key of ['origin','content-type','x-hasp-staff-token']){
       if(req.headers[key]&&(!demo||key!=='x-hasp-staff-token'))headers[key]=req.headers[key];
     }
+    // Phone API remains on its original origin behind the pairing gateway.
+    if(demo&&headers.origin)headers.origin=origin;
     return fetch('http://127.0.0.1:'+(demo?4179:4181)+target,
       {method,body,headers,redirect:'error',signal:AbortSignal.timeout(25000)});
   }

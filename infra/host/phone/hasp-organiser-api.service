@@ -10,7 +10,7 @@ Environment=NODE_ENV=production ADMIN_API_KEY= HASP_EVIDENCE_DIR=%h/.local/state
 Environment=HOST=127.0.0.1 PORT=4181 "PGOPTIONS=-c search_path=hasp_organiser_live"
 Environment=ENABLE_DEV_ROUTES=false ENABLE_SANDBOX_AUTH=false ENABLE_SANDBOX=false ENABLE_REFUND_FALLBACK=false
 Environment=TELEGRAM_BOT_TOKEN= OPS_ALERT_WEBHOOK_URL=
-Environment=PUBLIC_WEB_URL=https://hasp-workshops.vercel.app
+Environment=PUBLIC_WEB_URL=https://www.hasp.lol HASP_EXTRA_ORIGINS=https://hasp.lol,https://hasp-workshops.vercel.app
 ExecStart=/usr/bin/node apps/api/dist/index.js
 Restart=always
 RestartSec=10

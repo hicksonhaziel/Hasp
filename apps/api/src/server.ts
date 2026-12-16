@@ -230,11 +230,13 @@ export async function buildServer(deps: ServerDeps): Promise<{
     return null;
   }
 
+  const trustedOrigins=new Set([new URL(deps.config.publicWebUrl).origin,
+    ...(process.env.HASP_EXTRA_ORIGINS||'').split(',').filter(o=>o.startsWith('https://')&&new URL(o).origin===o)]);
   const actors = new WeakMap<FastifyRequest, string>();
   app.addHook('preHandler', async (req, reply) => {
     const path = req.routeOptions.url ?? '';
     reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff');
-    if (req.headers.origin && req.headers.origin !== new URL(deps.config.publicWebUrl).origin && !['GET','HEAD','OPTIONS'].includes(req.method)) {
+    if (req.headers.origin && !trustedOrigins.has(req.headers.origin) && !['GET','HEAD','OPTIONS'].includes(req.method)) {
       return reply.code(403).send({ error: 'Unexpected request origin' });
     }
     const cookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('hasp_session='));
@@ -334,7 +336,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       const {provider,link,proof}=parsed.data;
       if(provider==='google'&&(!clientId()||link))return reply.code(400).send({error:'Google sign-in is unavailable.'});
       const secret=deps.config.authSessionSecret;
-      const origin=deps.config.publicWebUrl;
+      const origin=req.headers.origin||deps.config.publicWebUrl;
       const key='hasp_'+provider;
       const user=link?await resolveSessionFromHeader({pool:deps.pool,config:deps.config,recentForPayment:true,
         headerToken:req.headers['x-hasp-session'] as string|undefined}):null;
