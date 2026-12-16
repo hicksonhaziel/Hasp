@@ -72,12 +72,12 @@ const CreateEventSchema = z.object({
   timezone: z.string().max(64).default('UTC'),
   startsAtIso: z.string().datetime(),
   endsAtIso: z.string().datetime(),
-  capacity: z.number().int().positive().max(10_000).default(50),
+  capacity: z.number().int().positive().max(10_000).nullable().default(null),
   mode: z
     .enum(['confirm_to_lock', 'lock_at_rsvp', 'per_session', 'soft_gating', 'baseline_off'])
     .default('confirm_to_lock'),
   depositCkb: z.union([z.number().nonnegative(), z.string()]).default('2'),
-  asset: z.enum(['CKB', 'HUSD', 'RUSD']).default('CKB'),
+  asset: z.enum(['CKB', 'HUSD', 'SUSD', 'RUSD']).default('CKB'),
   lockWindowHours: z.number().int().min(1).max(168).default(36),
   graceMinutes: z.number().int().min(0).max(240).default(30),
   cancelCutoffHours: z.number().int().min(0).max(168).default(2),
@@ -747,7 +747,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       const evRes = await client.query<{
         id: string;
         status: string;
-        capacity: number;
+        capacity: number|null;
         starts_at: Date;
         ends_at: Date;
         lock_window_hours: number;
@@ -794,7 +794,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
         [ev.id],
       );
       const { active, last_position } = inventory.rows[0]!;
-      const isFull = active >= ev.capacity || last_position !== null;
+      const isFull = ev.capacity!==null && (active >= ev.capacity || last_position !== null);
       registrationStatus = isFull ? 'WAITLISTED' : 'REGISTERED';
       const waitlistPos = isFull ? (last_position ?? 0) + 1 : null;
 

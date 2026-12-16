@@ -30,11 +30,14 @@ try{
     const after=(await db.query(counts)).rows.map(row=>row.count).join('\n');
     if(before!==after)throw Error('Counts differ');
     await db.query(names.map(n=>'ALTER TABLE '+schema+'.'+n+' ENABLE ROW LEVEL SECURITY').join(';'));
+    const role=schema==='hasp_organiser_live'?'hasp_live':'hasp_preview';
+    await db.query('ALTER SCHEMA '+schema+' OWNER TO '+role);
+    await db.query(names.map(n=>'ALTER TABLE '+schema+'.'+n+' OWNER TO '+role).join(';'));
     console.log(schema,names.length,'tables checked');
   }
   await db.query('COMMIT');
 }catch(error){
   await db.query('ROLLBACK');
-  console.error('Migration rolled back',error.code??'verification failed');
+  console.error('Migration rolled back',error.code??'verification failed',error.message.slice(0,100));
   process.exitCode=1;
 }finally{db.release(true);await remote.end()}

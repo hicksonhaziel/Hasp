@@ -938,7 +938,7 @@ export class CommitmentService {
       const evRes = await client.query<{
         ends_at: Date;
         id: string;
-        capacity: number;
+        capacity: number|null;
         status: string;
         mode: string;
       }>('SELECT id, capacity, status, mode, ends_at FROM events WHERE id = $1 FOR UPDATE', [eventId]);
@@ -953,7 +953,7 @@ export class CommitmentService {
          WHERE event_id = $1 AND status IN ('REGISTERED', 'PROMOTED')`,
         [eventId],
       );
-      if (activeRes.rows[0]!.cnt >= ev.capacity) {
+      if (ev.capacity===null || activeRes.rows[0]!.cnt >= ev.capacity) {
         await client.query('COMMIT');
         return { promotedCommitmentId: null };
       }
