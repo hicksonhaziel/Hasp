@@ -137,3 +137,9 @@
 .scenario-paper{padding:20px;border-radius:16px;background:var(--hasp-surface-muted);gap:7px;margin-bottom:12px}
 .scenario-paper h3{font:400 24px/1.15 var(--font-display);letter-spacing:-.03em}
 .scenario-paper p{font-size:15px;color:var(--hasp-text-muted)}
+
+.wallet-sheet{background:var(--hasp-surface);border:1px solid var(--hasp-locked);border-radius:22px;padding:clamp(16px,3vw,24px);margin-bottom:24px;box-shadow:0 4px 0 #9eb3f74a}
+.wallet-sheet summary{cursor:pointer;font-size:14px}
+.wallet-pulse{display:inline-block;background:#9eb3f7;width:10px;height:10px;border-radius:50%;margin-right:10px}
+@media(prefers-reduced-motion:no-preference){.wallet-pulse{animation:wallet-beat 1.2s ease-in-out infinite alternate}}
+@keyframes wallet-beat{to{box-shadow:0 0 0 6px #c997fa44;background:#c997fa}}

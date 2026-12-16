@@ -7,6 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AccessError, apiFetch, formatAssetAmount } from '@/lib/api';
 import { ticketHeadings, ticketStage, type TicketData } from '@/lib/ticket';
 import { PassLayout, dateLabel } from '@/components/PassLayout';
+import {HaspWallet} from '@/components/HaspWallet';
 import { PaymentChoice } from '@/components/PaymentChoice';
 import { CheckInPass } from '@/components/CheckInPass';
 import { GuestReceipt } from '@/components/GuestReceipt';
@@ -95,6 +96,8 @@ function GuestTicket({id}:{id:string}) {
   return <PassLayout flyer={c.cover_image_url} guest={c.attendee_name} caption={receipt?'Receipt':stage==='ready'?'Admission':'Reservation'}
     title={c.event_title} slug={c.event_slug} start={c.event_starts_at} end={c.event_ends_at} location={c.location_or_url} mood={mood} demo={c.demoPayment}>
     {offline && <div role="alert" className="pass-error">This ticket may be out of date. <button className="underline" onClick={()=>refresh()}>Refresh</button></div>}
+    {!c.demoPayment&&!c.localDemo&&c.asset==='HUSD'&&BigInt(c.deposit_amount_shannons)>0n&&BigInt(c.deposit_amount_shannons)<=999000000n&&
+      ['reserved','confirm','pending','ready','releasing'].includes(stage)&&!c.deposit_waived&&c.experiment_arm!=='reminder_only'&&c.event_mode!=='baseline_off'&&<HaspWallet data={data} refresh={()=>refresh(true)} disabled={!!busy||offline}/>}
     <AnimatePresence mode="wait" initial={false} onExitComplete={() => window.scrollTo({top:0,behavior:still?"instant":"smooth"})}>
       <motion.div key={stage} initial={still?false:{opacity:0,y:12}} animate={{opacity:1,y:0}}
         exit={{opacity:0,y:still?0:-8}} transition={{duration:still?0:.24,ease:[.2,.8,.2,1]}}>

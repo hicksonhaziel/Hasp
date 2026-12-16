@@ -54,7 +54,7 @@ export function PaymentChoice({data, amount, busy, act, offline}:{
     <p>Check in to release <strong>{amount}</strong>. {Date.now() < Date.parse(c.cancel_cutoff_at)
       ? 'You can also cancel by '+dateLabel(c.cancel_cutoff_at)+'.' : 'The early cancellation window has closed.'}</p>
     <p className="pass-muted mt-2">If you miss check-in, {missed}</p>
-    {!c.demoPayment&&!payment&&<p className="pass-muted mt-2">You’ll need a Fiber testnet wallet funded with {c.asset}. Signing in with JoyID doesn’t fund a deposit.</p>}
+    {!c.demoPayment&&!payment&&c.asset!=='HUSD'&&<p className="pass-muted mt-2">You’ll need a Fiber testnet wallet funded with {c.asset}. Signing in with JoyID doesn’t fund a deposit.</p>}
     <div className="pass-act">
       {c.demoPayment && !payment && <>
         <button className="pass-primary" disabled={!!busy} onClick={()=>act('sandbox-pay')}>
@@ -79,7 +79,7 @@ export function PaymentChoice({data, amount, busy, act, offline}:{
           <button type="button" className="pass-link" disabled={!!busy} onClick={()=>act('sandbox-pay')}>Use Hasp’s test funds instead</button>
         </details>}
       </> : <button type="button" className={c.demoPayment?'pass-secondary':'pass-primary'} disabled={!!busy} onClick={()=>act('lock-invoice')}>
-        <Wallet weight="duotone"/>{busy==='lock-invoice'?'Preparing payment…':`Use my Fiber wallet`}
+        <Wallet weight="duotone"/>{busy==='lock-invoice'?'Preparing payment…':`Use another Fiber wallet`}
       </button>}
       <p className="pass-muted">Fiber testnet · {c.asset==='HUSD'?'HUSD is a simulated stablecoin with no cash value.':'Use testnet funds only.'}</p>
       <Link className="pass-link" href="/trust" target="_blank" rel="noopener noreferrer">How deposits work</Link>

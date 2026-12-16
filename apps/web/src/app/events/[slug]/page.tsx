@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams,useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { ArrowRight, Check, Copy, LockSimple } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiFetch, formatAssetAmount } from '@/lib/api';
@@ -52,7 +52,6 @@ export default function EventRsvpPage() {
 }
 
 function Invitation({slug}:{slug:string}){
-  const router=useRouter();
   const [detail, setDetail] = useState<EventDetail>();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -124,7 +123,7 @@ function Invitation({slug}:{slug:string}){
       if (localDemo) {
         try { localStorage.setItem('hasp-demo:'+commitment.id,slug); } catch { /* Ticket URL still works. */ }
       }
-      router.replace('/commitments/'+commitment.id);
+      window.location.replace('/commitments/'+commitment.id);
     } catch(err) {
       setBusy(false);
       setError(err instanceof Error && /code|email|wait before/i.test(err.message) ? err.message : 'We couldn’t confirm your place. Try again with the same details.');

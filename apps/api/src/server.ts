@@ -10,6 +10,7 @@ import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
 import { seedDemoData, type DbPool } from '@hasp/db';
 import {
+  TESTNET_HUSD_UDT_SCRIPT,
   assignExperimentArm,
   hashReliabilitySubject,
   isDepositWaivedForAttendee,
@@ -1109,6 +1110,16 @@ export async function buildServer(deps: ServerDeps): Promise<{
     const user=await resolveSessionFromHeader({pool:deps.pool,config:deps.config,headerToken:req.headers['x-hasp-session'] as string|undefined});
     if(!user)return reply.code(401).send({error:'Sign in to use your wallet.'});
     if(!rateLimiter.check('wallet:'+user.id,100,60000).allowed)return reply.code(429).send({error:'Wait a minute.'});
+    if((req.body as {route?:boolean})?.route===true){
+      const [hub,organiser]=await Promise.all([deps.hubNode.nodeInfo(),deps.organiserNode.nodeInfo()]);
+      const channels=await deps.hubNode.listChannels({pubkey:organiser.pubkey});
+      const path=channels.channels.find(c=>c.enabled&&c.pubkey===organiser.pubkey&&
+        c.funding_udt_type_script?.args===TESTNET_HUSD_UDT_SCRIPT.args&&
+        (typeof c.state==='string'?c.state:c.state.state_name)==='ChannelReady');
+      if(!path?.channel_outpoint)return reply.code(503).send({error:'No active HUSD route.'});
+      return {pubkey:hub.pubkey,channel_outpoint:path.channel_outpoint,
+        fee_rate:path.tlc_fee_proportional_millionths,tlc_expiry_delta:path.tlc_expiry_delta};
+    }
     const evidence=z.object({
       method:z.enum(['node_info','list_peers','connect_peer','open_channel','list_channels','send_payment','get_payment']),
       durationMs:z.number().int().min(0).max(3600000),ok:z.boolean(),

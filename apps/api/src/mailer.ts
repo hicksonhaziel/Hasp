@@ -10,7 +10,7 @@ export function testSender(from:string){
 }
 
 export function deliveryAllowed(from:string,to:string,testRecipient=process.env.RESEND_TEST_RECIPIENT){
-  if(/@(hasp\.local|wallet\.invalid)$/i.test(to.trim()))return false;
+  if(/@(hasp\.local|wallet\.invalid|example\.invalid)$/i.test(to.trim()))return false;
   return !testSender(from)||!!testRecipient?.trim()&&to.trim().toLowerCase()===testRecipient.trim().toLowerCase();
 }
 

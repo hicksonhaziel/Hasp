@@ -14,6 +14,7 @@ import { ThemeProvider } from '@/components/ThemeProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.hasp.lol"),
   title: 'Hasp',
   description:
     'Refundable commitment deposits for events and programmes, built on Nervos Fiber Network hold invoices.',
