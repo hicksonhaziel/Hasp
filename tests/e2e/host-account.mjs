@@ -33,7 +33,7 @@ const inbox=createServer(socket=>{
     } else {
       // Undo SMTP dot stuffing before joining quoted-printable soft breaks.
       message+=line.replace(/^\.\./,'.')+'\r\n';
-      if(line.startsWith('Enter '))code=line.match(/Enter (\d{6})/)?.[1];
+      if(line.startsWith('Enter '))code??=line.match(/Enter (\d{6})/)?.[1];
     }
    }else if(line==='DATA'){body=true;socket.write('354 ready\r\n')}
    else if(line==='QUIT')socket.end('221 done\r\n');
@@ -51,7 +51,7 @@ config.publicWebUrl='https://hasp.example.invalid';
 config.smtpUrl='smtp://127.0.0.1:'+inbox.address().port;
 const {app}=await buildServer({pool,config});
 try{
-const email='local-signin-'+Date.now()+'@example.invalid';
+const email='local-signin-'+Date.now()+'@example.test';
 const requestedAt=Date.now();
 const send=await app.inject({method:'POST',url:'/api/auth/code',payload:{email}});
 assert.equal(send.statusCode,200);
@@ -130,9 +130,9 @@ async function signIn(email) {
     return response.json();
   };
 }
-const helperEmail='door-'+crypto.randomUUID()+'@example.invalid';
-const managerEmail='manager-'+crypto.randomUUID()+'@example.invalid';
-const guestEmail='guest-'+crypto.randomUUID()+'@example.invalid';
+const helperEmail='door-'+crypto.randomUUID()+'@example.test';
+const managerEmail='manager-'+crypto.randomUUID()+'@example.test';
+const guestEmail='guest-'+crypto.randomUUID()+'@example.test';
 await assign(event,helperEmail,'checkin_staff');
 await assign(other.event,managerEmail,'admin');
 const helper=await signIn(helperEmail);
