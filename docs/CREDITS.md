@@ -12,7 +12,7 @@ All third-party libraries, tools, and reference examples used in Hasp are attrib
 - **Framer Motion** (`framer-motion`, MIT): Fluid spring physics, shared layout transitions, and reduced-motion-safe React animations.
 - **Nervos CCC SDK** (`@ckb-ccc/core`, MIT): Official CKB JavaScript/TypeScript SDK used for Pudge testnet `HUSD` simulated stablecoin xUDT issuance per `docs.nervos.org/docs/dapp/create-token`.
 
-- **sharp** (Apache-2.0, 0.33.5) and **libvips** (LGPL-2.1-or-later) handle uploaded image decoding, resizing and conversion to WebP.
+- **sharp** (Apache-2.0, 0.35.5) and **libvips** (LGPL-2.1-or-later) handle uploaded image decoding, resizing and conversion to WebP.
 - **Playwright** (Apache-2.0, 1.62.1) drives the optional Chrome door rehearsal from the external test runner.
 - **Caddy** (Apache-2.0, 2.10.2 in the local rehearsal) provides the optional HTTPS reverse proxy.
 - JoyID common 0.2.2 and CKB SDK 1.1.4 provide wallet authentication and credential verification. jose 6.1.3 verifies Google ID tokens against Google’s signing keys.

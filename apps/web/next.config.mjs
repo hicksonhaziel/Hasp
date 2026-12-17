@@ -27,6 +27,14 @@ const nextConfig = {
         }))
       : [];
     return [
+      {source:'/:path*',headers:[
+        {key:'X-Content-Type-Options',value:'nosniff'},
+        {key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},
+        {key:'Permissions-Policy',value:'microphone=(), geolocation=(), camera=(self)'},
+      ]},
+      {source:'/:path((?!embed/).*)',headers:[
+        {key:'Content-Security-Policy',value:"frame-ancestors 'none'; object-src 'none'; base-uri 'self'"},
+      ]},
       ...googleDevHeaders,
       { source: '/s4-spike', headers: wasmIsolationHeaders },
       { source: '/wallet', headers: wasmIsolationHeaders },

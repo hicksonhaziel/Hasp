@@ -98,3 +98,12 @@ describe('FiberClient', () => {
     expect(sink.entries[2]?.error?.code).toBe(-32601);
   });
 });
+
+it('redacts common key spellings inside nested RPC results while preserving public evidence', () => {
+  const fields = ['privateKey','private-key','paymentPreImage','pre_image','apiKey','passphrase','seed','mnemonic','cookie'];
+  const input = {payment_hash:'public', nested:[Object.fromEntries(fields.map(key=>[key,'sensitive']))]};
+  const result = JSON.stringify(sanitizeForEvidence(input));
+  expect(result).not.toContain('sensitive');
+  expect(result).toContain('public');
+  expect(input.nested[0]?.privateKey).toBe('sensitive');
+});

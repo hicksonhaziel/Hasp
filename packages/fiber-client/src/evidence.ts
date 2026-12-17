@@ -2,7 +2,7 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 const SENSITIVE_KEY_PATTERN =
-  /preimage|privkey|private_key|secret|token|biscuit|authorization|password/i;
+  /pre[_-]?image|priv(?:ate)?[_-]?key|secret|token|biscuit|authorization|password|passphrase|mnemonic|seed|cookie|api[_-]?key/i;
 
 /** Recursively clone and redact sensitive cryptographic material before logging to disk. */
 export function sanitizeForEvidence(value: unknown): unknown {

@@ -111,7 +111,7 @@ const CheckinSchema = z.object({
   onlineCode: z.string().optional(),
   overrideReason: z.string().optional(),
   staffId: z.string().default('organiser-console'),
-  softSignals: z.record(z.unknown()).optional(),
+  softSignals: z.record(z.string(),z.unknown()).optional(),
 });
 
 const ForfeitSchema = z.object({
