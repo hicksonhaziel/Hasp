@@ -53,8 +53,8 @@ export function PaymentChoice({data, amount, busy, act, offline}:{
     </div>
     <p>Check in to release <strong>{amount}</strong>. {Date.now() < Date.parse(c.cancel_cutoff_at)
       ? 'You can also cancel by '+dateLabel(c.cancel_cutoff_at)+'.' : 'The early cancellation window has closed.'}</p>
-    <p className="pass-muted mt-2">If you miss check-in, {missed}</p>
-    {!c.demoPayment&&!payment&&<p className="pass-muted mt-2">Using your own wallet? You’ll need a funded {c.asset} channel.</p>}
+    <p className="pass-muted mt-2">If you miss check-in by {dateLabel(c.grace_ends_at)}, {missed}</p>
+    {!c.demoPayment&&!payment&&<p className="pass-muted mt-2">Hasp receives the hold and applies the event policy. Your wallet keeps the signing keys.</p>}
     <div className="pass-act">
       {c.demoPayment && !payment && <>
         <button className="pass-primary" disabled={!!busy} onClick={()=>act('sandbox-pay')}>

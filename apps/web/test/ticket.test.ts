@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {confirmationDeadline,ticketStage} from '../src/lib/ticket';
+import {supportsHaspWallet,confirmationDeadline,ticketStage} from '../src/lib/ticket';
 
 describe('attendee pass',()=>{
   const guest={state:'REGISTERED',registration_status:'REGISTERED',event_status:'published',event_mode:'confirm_to_lock',checkin_id:null,deposit_waived:false,experiment_arm:null};
@@ -25,4 +25,13 @@ it('ends confirmation at the earliest offer, booking or invoice deadline',()=>{
   expect(confirmationDeadline(c,expiry)).toBe(Date.parse(expiry));
   expect(confirmationDeadline({...c,claim_expires_at:null})).toBe(Date.parse(end));
   expect(confirmationDeadline(c,'invalid')).toBeNaN();
+});
+
+it('only offers browser funding for supported positive deposits within grant limits',()=>{
+  expect(supportsHaspWallet('HUSD','200000000')).toBe(true);
+  expect(supportsHaspWallet('HUSD','1000000000')).toBe(false);
+  expect(supportsHaspWallet('CKB','9900000000')).toBe(true);
+  expect(supportsHaspWallet('CKB','9900000001')).toBe(false);
+  expect(supportsHaspWallet('SUSD','0')).toBe(false);
+  expect(supportsHaspWallet('UNKNOWN','1')).toBe(false);
 });

@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AccessError, apiFetch, formatAssetAmount } from '@/lib/api';
-import { ticketHeadings, ticketStage, type TicketData } from '@/lib/ticket';
+import { supportsHaspWallet, ticketHeadings, ticketStage, type TicketData } from '@/lib/ticket';
 import { PassLayout, dateLabel } from '@/components/PassLayout';
 import {HaspWallet} from '@/components/HaspWallet';
 import { PaymentChoice } from '@/components/PaymentChoice';
@@ -96,8 +96,8 @@ function GuestTicket({id}:{id:string}) {
   return <PassLayout flyer={c.cover_image_url} guest={c.attendee_name} caption={receipt?'Receipt':stage==='ready'?'Admission':'Reservation'}
     title={c.event_title} slug={c.event_slug} start={c.event_starts_at} end={c.event_ends_at} location={c.location_or_url} mood={mood} demo={c.demoPayment}>
     {offline && <div role="alert" className="pass-error">This ticket may be out of date. <button className="underline" onClick={()=>refresh()}>Refresh</button></div>}
-    {!c.demoPayment&&!c.localDemo&&['HUSD','SUSD','CKB','RUSD'].includes(c.asset)&&BigInt(c.deposit_amount_shannons)>0n&&BigInt(c.deposit_amount_shannons)<=(c.asset==='CKB'?9900000000n:999000000n)&&
-      ['reserved','confirm','pending','ready','releasing'].includes(stage)&&!c.deposit_waived&&c.experiment_arm!=='reminder_only'&&c.event_mode!=='baseline_off'&&<HaspWallet data={data} refresh={()=>refresh(true)} disabled={!!busy||offline}/>}
+    {!c.demoPayment&&!c.localDemo&&supportsHaspWallet(c.asset,c.deposit_amount_shannons)&&
+      ['confirm','pending','ready','releasing'].includes(stage)&&!c.deposit_waived&&c.experiment_arm!=='reminder_only'&&c.event_mode!=='baseline_off'&&<HaspWallet data={data} refresh={()=>refresh(true)} disabled={!!busy||offline}/>}
     <AnimatePresence mode="wait" initial={false} onExitComplete={() => window.scrollTo({top:0,behavior:still?"instant":"smooth"})}>
       <motion.div key={stage} initial={still?false:{opacity:0,y:12}} animate={{opacity:1,y:0}}
         exit={{opacity:0,y:still?0:-8}} transition={{duration:still?0:.24,ease:[.2,.8,.2,1]}}>
@@ -106,7 +106,7 @@ function GuestTicket({id}:{id:string}) {
         {stage==='ready' && <CheckInPass {...{data,amount,busy,act}}/>}
         {(stage==='confirm'||stage==='pending') && <PaymentChoice {...{data,amount,busy,act,offline}}/>}
         {stage==='queue' && <p>You’re number {c.waitlist_position ?? '–'} in line. {c.localDemo?'Keep this ticket open to see when a seat becomes available.':'Look out for an invitation if a seat opens.'}</p>}
-        {stage==='reserved' && <p>Come back here to confirm with {amount} when reservations open. You don’t need to pay yet.</p>}
+        {stage==='reserved' && <p>No payment yet. Return to this ticket {c.lock_window_opens_at?'from '+dateLabel(c.lock_window_opens_at):'when confirmation opens'} to lock {amount}.</p>}
         {stage==='closed' && <p>{c.event_status==='cancelled'?'The host cancelled the event.':'This seat is no longer reserved.'} {data.invoice?'Check your paying wallet for updates.':'No deposit was taken.'}</p>}
         {stage==='releasing' && <p>We’re waiting for confirmation. Leave this page open or check back later.</p>}
         {stage==='collected' && <p>The check-in deadline passed and {amount} was collected. Contact the host if you attended.</p>}

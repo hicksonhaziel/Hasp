@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { ArrowRight, Check, Copy, LockSimple } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiFetch, formatAssetAmount } from '@/lib/api';
+import {supportsHaspWallet} from '@/lib/ticket';
 import {GoogleButton} from '@/components/Identity';
 import {deviceProfile} from '@/components/ProfileEditor';
 import { PassLayout, dateLabel } from '@/components/PassLayout';
@@ -93,6 +94,8 @@ function Invitation({slug}:{slug:string}){
   const amount = formatAssetAmount(e.deposit_amount_shannons,e.asset);
   const free = e.mode==='baseline_off' || e.deposit_amount_shannons==='0';
   const deadline = new Date(Date.parse(e.starts_at)-e.cancel_cutoff_hours*3600000);
+  const lockOpens = new Date(Date.parse(e.starts_at)-e.lock_window_hours*3600000);
+  const later = !free && e.mode!=='lock_at_rsvp' && lockOpens.getTime()>Date.now();
   const closed = e.status!=='published' || Date.parse(e.ends_at)<=Date.now();
   const needsCode = !localDemo && (!verified || verified !== email.trim().toLowerCase());
   const canEmail=auth?.emailConfigured;
@@ -153,13 +156,21 @@ function Invitation({slug}:{slug:string}){
     </div>}
     {!closed && !detail.phonePairRequired && <>
       <p>{!left ? 'We’ll offer you a spot if one opens up. No deposit is needed to join the queue.' :
-        free ? 'Free entry. Bring your ticket to check in.' :
+        free ? 'Free entry. No wallet needed. Bring your ticket to check in.' :
+        later ? 'Reserve now without paying. Return to your ticket from '+dateLabel(lockOpens.toISOString())+' to lock your deposit.' :
         'Check in to release your deposit, or cancel early to pass your seat to someone waiting.'}</p>
       <div className="pass-line"><span className="inline-flex items-center gap-2"><LockSimple weight="duotone" size={19}/>{free?'Admission':'Refundable deposit'}</span>
         <b>{free?'Free':amount}</b></div>
-      {!free && <p className="pass-muted mt-1">{localDemo ? 'Demo funds provided by Hasp. No wallet needed.' : e.asset==='HUSD'?'HUSD is a test token with no cash value.':'Use a Fiber testnet wallet with a funded '+e.asset+' channel.'}</p>}
+      {!free && <p className="pass-muted mt-1">
+        {localDemo ? 'Demo funds provided by Hasp. No wallet needed.' : <>
+          {supportsHaspWallet(e.asset,e.deposit_amount_shannons)
+            ? 'Choose a passkey wallet with limited test funding or use your own funded Fiber wallet.'
+            : 'Use a Fiber testnet wallet with a funded '+e.asset+' channel.'}
+          {e.asset==='HUSD'&&' HUSD has no cash value.'}
+        </>}
+      </p>}
       {!free && <details><summary>Cancellation and no-show policy</summary>
-        <p>{deadline.getTime()>Date.now() ? 'Cancel by '+dateLabel(deadline.toISOString())+' to release the deposit.' : 'The early cancellation window has closed.'} If you miss check-in and the {e.grace_minutes}-minute grace period, the deposit may be collected. {destination}</p>
+        <p>{deadline.getTime()>Date.now() ? 'Cancel by '+dateLabel(deadline.toISOString())+' to release the deposit.' : 'The early cancellation window has closed.'} If you haven’t checked in by {dateLabel(grace.toISOString())}, Hasp applies the no-show policy. {destination}</p>
         {e.experiment_enabled && <p>Some guests receive reminders without a deposit as part of an attendance comparison.</p>}
         {e.waiver_min_shows && <p>Returning guests may qualify for a waiver after {e.waiver_min_shows} check-ins.</p>}
         <Link href="/trust" className="pass-link">How deposits work</Link>
@@ -176,7 +187,7 @@ function Invitation({slug}:{slug:string}){
               setEmail(user.email);setVerified(user.email);setError('');setCode('');setSent(false);
             }}/>}
             {canEmail&&<label>{auth?.googleClientId?'Or use email':'Email for your ticket'}<input type="email" value={email} autoComplete="email" required onChange={ev=>setEmail(ev.target.value)}/></label>}
-            {!auth?.googleClientId&&!canEmail&&<button type="button" className="pass-secondary" onClick={()=>location.reload()}>Refresh sign-in</button>}
+            {!auth?.googleClientId&&!canEmail&&<><p role="alert">Sign-in is unavailable. Your seat hasn’t been reserved.</p><button type="button" className="pass-secondary" onClick={()=>location.reload()}>Refresh sign-in</button></>}
           </>}
           {sent&&<><label>Enter the six digits sent to {email}<input autoFocus required maxLength={6} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" value={code} onChange={ev=>setCode(ev.target.value)}/></label>
             <button type="button" className="pass-link" onClick={()=>{setSent(false);setCode('');setError('')}}>Change email or resend</button></>}
@@ -184,15 +195,18 @@ function Invitation({slug}:{slug:string}){
           <label>{localDemo?'Name on your demo ticket':'Name on your ticket'}<input value={name} autoComplete={localDemo?'off':'name'} required maxLength={120} onChange={ev=>setName(ev.target.value)} pattern={'.*\\S.*'} placeholder={localDemo?'Choose a nickname':'Full name'}/></label>
           {verified&&!localDemo&&<>
             <p className="pass-muted">Signed in as {verified}</p>
-            <details><summary>Add Telegram handle (optional)</summary><label>Telegram handle<input value={telegram} onChange={ev=>setTelegram(ev.target.value)} /></label></details>
+            <details><summary>Optional contact details</summary><label>Telegram handle<input value={telegram} onChange={ev=>setTelegram(ev.target.value)} /></label></details>
           </>}
         </div>}
         {error&&<p role="alert" className="pass-error">{error}</p>}
-        {(!choosing||canEmail)&&<button className="pass-primary" disabled={busy||(!auth&&!localDemo)}>{busy?'Just a moment…':needsCode&&!identify?'Continue':needsCode&&!sent?'Email me a code':!left?'Join waitlist':free?'Get my ticket':'Continue to deposit'} <ArrowRight weight="duotone"/></button>}
+        {(!choosing||canEmail)&&<button className="pass-primary" disabled={busy||(!auth&&!localDemo)}>{busy?'Just a moment…':needsCode&&!identify?'Continue':needsCode&&!sent?'Email me a code':!left?'Join waitlist':free?'Get my ticket':later?'Reserve my seat':'Continue to deposit'} <ArrowRight weight="duotone"/></button>}
         <p className="pass-muted text-center">{e.capacity===null?'Open registration':left ? left===1?'One seat available':left+' seats available' : counts.waitlisted_count+' waiting'}</p>
       </form>
     </>}
-    {closed && <Link className="pass-link" href="/#events">Browse events</Link>}
+    {closed && <div className="pass-form">
+      {!free&&<Link className="pass-primary" href="/trust">Try the deposit walkthrough</Link>}
+      <Link className="pass-link" href="/#events">Browse events</Link>
+    </div>}
     {e.organisation_description&&<details className="mt-4"><summary>About {e.organisation_name}</summary><p className="whitespace-pre-line">{e.organisation_description}</p></details>}
     {!closed&&!detail.phonePairRequired&&<details className="mt-4"><summary>Invite someone</summary>
       {share && <QRCodeSVG value={share} className="pass-qr" size={144}/>}
