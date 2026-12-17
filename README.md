@@ -1,33 +1,164 @@
 # Hasp
 
-**A refundable seat deposit for workshops with a waiting list.**
+**Event registration, refundable deposits and live attendance on Nervos Fiber Network.**
 
-[Open Hasp](https://www.hasp.lol/) · [Host an event](https://www.hasp.lol/organiser/new) · [How deposits work](https://www.hasp.lol/trust) · [Testnet evidence](evidence/README.md) · [Documentation](docs/README.md)
+[Open Hasp](https://www.hasp.lol/) · **[Run locally](#local-setup)** · [Architecture](#architecture) · [Payment evidence](#what-we-verified) · [Documentation](docs/README.md)
 
-A workshop has one kit left. Ada reserves it, then realises she can't come. She cancels before the deadline. Hasp releases her deposit and offers the kit to Tobi. The organiser can tell whether Tobi accepted **and whether he actually arrived**.
+Hasp helps organisers of free workshops manage limited seats. Guests can reserve a place, lock a refundable deposit and check in with a QR code. When a guest cancels early, Hasp releases the hold and offers the seat to the next person waiting.
 
-That last distinction matters. An invitation sent to the waitlist still leaves the organiser guessing how many benches to prepare. Hasp follows the seat through check-in.
+The live room tracks **offers, confirmed replacements and actual arrivals** separately. A host can see how many seats the waitlist filled and how many people still need to check in.
+
+> [!NOTE]
+> Hasp runs on **CKB testnet**. Use test funds only. HUSD is a test token issued by Hasp and has no redemption value.
 
 ![Hasp event discovery with the pocket synth workshop](docs/images/home.png)
 
-## Try the guest journey
+## Choose where to start
 
-1. Open an [event invitation](https://www.hasp.lol/events/build-a-pocket-synth-b921dd). Read the amount, cancellation cutoff and check-in deadline. If the workshop has ended, [find another](https://www.hasp.lol/#events).
-2. Enter a name and verify your account with Google or an email code. Where capacity is limited, a guest on the waiting list pays nothing until offered a seat.
-3. When confirmation opens, choose **Hasp wallet** or use the invoice QR or link with a compatible Fiber testnet wallet. You can skip wallet setup for events without deposits.
-4. Show your ticket to staff, scan the venue QR or enter its rotating code. Look for the release receipt in [My Tickets](https://www.hasp.lol/me).
+| Goal | Start here | What you need |
+| --- | --- | --- |
+| Try the app | [Explore events](https://www.hasp.lol/#events) · [Organiser dashboard](https://www.hasp.lol/organiser) | A browser. Sign in to book or publish. |
+| Run the web app and API | [Local setup](#local-setup) | Node.js, pnpm and Docker |
+| Review the payment results | [Evidence register](evidence/README.md) | No wallet or account |
+| Run a payment yourself | [Fiber testnet setup](#fiber-testnet-setup) | Funded channels and a compatible payer |
+
+## What you can do
+
+### As an organiser
+
+- **Publish an event.** Add a flyer, time, location and seat limit. Leave the limit blank for open registration.
+- **Choose a commitment policy.** Offer free registration, request a deposit at RSVP or open confirmation closer to the event.
+- **Run the door.** Give staff a scoped check-in link. Monitor arrivals and outstanding deposits from the live room.
+- **Review attendance.** Compare cancellations, waitlist offers and replacement check-ins. Export the roster or review the event report.
+
+![Organiser event editor with flyer upload, optional capacity and live ticket preview](docs/images/host.png)
+
+### As a guest
+
+1. **Reserve.** Open the [sample invitation](https://www.hasp.lol/events/build-a-pocket-synth-b921dd), review the terms and enter a ticket name. Verify your account with Google or an email code. A waitlisted guest pays nothing until offered a seat.
+2. **Confirm.** For a deposit, use the passkey-protected Hasp wallet or take the invoice QR or link to a compatible Fiber wallet. Free events skip this step.
+3. **Check in.** Show your ticket, scan the venue QR or enter the rotating code. Find your receipt in [My Tickets](https://www.hasp.lol/me).
 
 | The invitation | The receipt |
 | --- | --- |
 | ![Workshop invitation showing the deposit, rules and name field](docs/images/invite.png) | ![Hosted rehearsal receipt showing 2 HUSD released and nothing collected](docs/images/guest.png) |
 | A guest sees the terms before signing in. | A separate hosted rehearsal reached a confirmed release. |
 
+[Guest guide](https://www.hasp.lol/trust) · [Phone checklist](docs/PHONE_TEST.md) · [Hosted walkthrough](docs/JUDGE_WALKTHROUGH.md)
+
+## Local setup
+
+These steps start the web app, API and an empty database. You can inspect the interface and run the test suite before configuring sign-in or moving test funds.
+
+### 1. Get the code and tools
+
+Use **Node.js 22**, **pnpm 9.15.0** and Docker with the Compose plugin. Docker supplies PostgreSQL 16. The commands below assume a shell on Linux or macOS.
+
+```sh
+git clone https://github.com/hicksonhaziel/Hasp.git
+cd Hasp
+node --version
+pnpm --version
+docker compose version
+```
+
+The repository is private. Sign in to GitHub with an account that has access. If pnpm is missing, run `npm install --global pnpm@9.15.0`. Run the remaining commands from the repository root.
+
+### 2. Install dependencies and create local settings
+
+```sh
+pnpm install --frozen-lockfile
+node scripts/init-local.mjs
+```
+
+The [initializer](scripts/init-local.mjs) reads [`.env.example`](.env.example) and creates a private `.env`. It generates the database password and separate keys for sessions, check-in, payment preimages and Fiber nodes. It preserves an existing file.
+
 > [!IMPORTANT]
-> **CKB testnet only.** HUSD is a test token issued by Hasp and has no redemption value. First use of the browser wallet needs a compatible passkey, test funding and a channel confirmation. Keep the same browser and site data. A release receipt and a wallet balance update can arrive at different times.
+> Check `DATABASE_URL` before starting the API. Migrations run automatically. Use an isolated development database and keep the same keys across restarts. Never commit `.env`.
+
+### 3. Start PostgreSQL and build the workspace
+
+```sh
+docker compose --env-file .env -f infra/docker-compose.yml up -d --wait postgres
+pnpm build
+```
+
+PostgreSQL listens on `127.0.0.1:5433`. The build compiles the shared packages, API and Next.js app. You only need to rebuild after code or build-time configuration changes.
+
+### 4. Run the two services
+
+**Terminal A · API**
+
+```sh
+pnpm --filter @hasp/api start
+```
+
+**Terminal B · Web**
+
+```sh
+pnpm --filter @hasp/web start
+```
+
+Open **[localhost:3000](http://localhost:3000)**. Use `localhost` consistently for both services so the browser sends the session cookie correctly.
+
+### 5. Verify the installation
+
+```sh
+curl http://localhost:4000/api/events
+curl http://localhost:4000/api/status
+```
+
+| Response | Meaning |
+| --- | --- |
+| `{"events":[]}` | The API can read the fresh database. Your first published event will appear here. |
+| `{"status":"degraded"}` | Expected when the Fiber nodes are offline. Check the event endpoint separately. |
+| `{"status":"operational"}` | The service can reach its required nodes. Each currency still needs a funded route. |
+
+### 6. Enable sign-in and create an event
+
+Choose one sign-in method in the root `.env`, then restart the API.
+
+| Method | Settings |
+| --- | --- |
+| Google | Set `GOOGLE_CLIENT_ID` and authorise `http://localhost:3000` as a JavaScript origin. |
+| Email codes | Set `SMTP_URL` and `SMTP_FROM` for a working SMTP account and approved sender. |
+
+Open [Create an event](http://localhost:3000/organiser/new). Choose **No deposit**, publish the event and open its invitation in a separate guest profile. This checks registration and the host room without requiring payment channels.
+
+For hot reload while editing the frontend, stop Terminal B and run `pnpm --filter @hasp/web dev`.
+
+To shut down, stop both terminals with Ctrl+C and run `docker compose --env-file .env -f infra/docker-compose.yml stop postgres`.
+
+[Provider setup](docs/SIGN_IN.md) · [Local configuration](docs/LOCAL_SETUP.md) · [Hosted deployment](docs/DEPLOYMENT.md)
+
+## Fiber testnet setup
+
+The hosted app already has a hub and receiving node. Follow these steps only if you want to operate your own payment environment.
+
+**Start fresh nodes** with the password generated in step 2. Never boot a stale copy of an active channel database.
+
+```sh
+docker compose --env-file .env -f infra/docker-compose.yml up -d fnn-hub fnn-organiser fnn-attendee
+docker compose --env-file .env -f infra/docker-compose.yml ps
+```
+
+| Node | Local RPC port | Responsibility |
+| --- | --- | --- |
+| Hub | `8227` | Routes conditional payments between channels |
+| Organiser | `8327` | Creates, cancels and settles hold invoices |
+| Rehearsal payer | `8427` | Pays real testnet invoices in isolated test scenarios |
+
+**Fund the route.** Compose starts empty nodes. Before paying, check all three conditions.
+
+- Each node has enough test CKB for channel capacity and fees.
+- Both hops use the same [asset type script](packages/engine/src/udt.ts) for token payments.
+- Each channel is `ChannelReady` with liquidity in the payment direction.
+
+**Connect a payer.** For a self-hosted browser wallet, configure a secure WebSocket gateway and pin your own hub identity. The repository ships with the hosted hub identity. See [node setup](docs/LOCAL_SETUP.md#add-real-testnet-payments) and [wallet configuration](docs/BROWSER_WALLET.md) before attempting a payment.
 
 ## Why Fiber fits a seat deposit
 
-A regular ticket sale collects money immediately. Here the organiser should collect nothing when the guest turns up. A [Fiber hold invoice](https://www.fiber.world/docs/concept/payments/hold-invoice) lets Hasp wait for the outcome before deciding whether to complete the payment.
+A [Fiber hold invoice](https://www.fiber.world/docs/concept/payments/hold-invoice) reserves the deposit until attendance is resolved. When the guest checks in, the host collects nothing.
 
 | What happens | What Hasp does | What the guest sees |
 | --- | --- | --- |
@@ -36,12 +167,6 @@ A regular ticket sale collects money immediately. Here the organiser should coll
 | The guest misses the grace period | Marks a no-show. An eligible settlement uses `settle_invoice` with the preimage. | A forfeit only after settlement is confirmed |
 
 **Hasp runs the resolution service.** The browser wallet keeps its signing keys on the guest’s device. Hasp controls the receiving node and can resolve a hold. The attendance decision comes from Hasp and the host. CKB cannot establish who walked through the door.
-
-## For organisers
-
-[Sign in](https://www.hasp.lol/organiser/login), upload a flyer, choose a deposit policy and set capacity. Leave capacity blank for an open event. In the live room, staff can check in guests while the host tracks reservations, arrivals, releases and replacements. A scoped door link keeps a volunteer out of financial controls.
-
-![Organiser event editor with flyer upload, optional capacity and live ticket preview](docs/images/host.png)
 
 ## Architecture
 
@@ -65,7 +190,9 @@ flowchart TB
   Org --- Chain
 ```
 
-The gateway forwards browser WebSockets to the hub's peer port. JSON-RPC stays private. The [engine](packages/engine/src/state-machine.ts) defines legal transitions. The [commitment service](apps/api/src/commitment-service.ts) coordinates the database and nodes. Hasp uses **Nervos Fiber Network** for payments and PostgreSQL for application data. There is no Google Firebase dependency.
+The gateway forwards browser WebSockets to the hub's peer port. JSON-RPC stays private.
+
+The [engine](packages/engine/src/state-machine.ts) defines legal transitions. The [commitment service](apps/api/src/commitment-service.ts) coordinates the database and nodes.
 
 [Architecture and failure handling](docs/ARCHITECTURE.md) · [Wallet keys and funding](docs/BROWSER_WALLET.md) · [Security review](docs/SECURITY.md)
 
@@ -78,36 +205,52 @@ The gateway forwards browser WebSockets to the hub's peer port. JSON-RPC stays p
 | No-show | A local real-node run reached `FORFEITED`. Public settlement controls are restricted. | [Both outcomes](evidence/raw/e2e-walking-skeleton.json) |
 | Other assets | Native CKB and SUSD reached `Received` and `Cancelled` in node tests. RUSD invoice creation and cancellation only. | [RPC summary](evidence/deposit-assets-dec16.json) |
 
-The hosted run used QA accounts, Chrome's virtual passkey and manual entry of a real rotating code. Physical camera testing, third-party wallet compatibility, a funded RUSD route and an independent organiser pilot remain open. The landing animation illustrates the flow. All four screenshots above came from the running app.
+**Test conditions.** The hosted run used QA accounts, a virtual passkey in Chrome and manual entry of a rotating venue code. All four screenshots came from the running app.
 
-## Run it
+**Still open.** Physical camera testing, a third-party wallet, a funded RUSD route and an independent organiser pilot.
 
-With **Node 22** and **pnpm 9.15.0**, start with the checks that require no funded wallet or private service credentials.
+## Verification and development
+
+Run the same checks used by [GitHub Actions](.github/workflows/ci.yml) after building the workspace.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm build
+pnpm audit --prod --audit-level high
 pnpm typecheck
 pnpm test
 node evidence/verify.mjs
 ```
 
-To check five public CKB transaction records as well, run `node evidence/verify.mjs --chain`. The [evidence guide](evidence/README.md) explains how these differ from the off-chain invoice history.
-
-<details>
-<summary><strong>Start a local API and web app</strong></summary>
-
-Use a fresh checkout and an isolated PostgreSQL database. Copy the example only if you have no local configuration. Set separate secrets, configure a sign-in provider and follow the [local runbook](docs/LOCAL_SETUP.md) before accepting deposits.
+Two optional checks use public network services. Neither initiates a payment.
 
 ```sh
-cp -n .env.example .env
-docker compose -f infra/docker-compose.yml up -d postgres
-pnpm --filter @hasp/api start
+# Verify five CKB transactions and their output token scripts
+node evidence/verify.mjs --chain
+
+# Check the hosted gateway, session handling and restricted routes
+node tests/e2e/hosted-boundary.mjs
 ```
 
-In another terminal, from the repository root, run `pnpm --filter @hasp/web start`. Open [localhost:3000](http://localhost:3000). The API applies migrations at startup. Payments require live testnet nodes with funded channels. Starting PostgreSQL alone cannot create a payment route.
+### Repository map
 
-</details>
+| Directory | Start here for |
+| --- | --- |
+| [apps/web](apps/web) | Next.js pages, event editor, QR scanner and browser wallet |
+| [apps/api](apps/api) | Fastify routes, identity, scheduler and invoice resolution |
+| [packages/engine](packages/engine) | Commitment states, deadlines and reconciliation |
+| [packages/fiber-client](packages/fiber-client) | Typed RPC calls, timeouts and redacted evidence |
+| [packages/db](packages/db) | PostgreSQL migrations and connections |
+| [infra](infra) | Fiber configuration, Compose and Railway deployment |
+| [tests/e2e](tests/e2e) | End-to-end scenarios, including tests that move testnet assets |
+| [evidence](evidence/README.md) | Recorded results, transaction hashes and their limitations |
+
+### Common setup issues
+
+| Symptom | Check first |
+| --- | --- |
+| Database connection refused | Run `docker compose --env-file .env -f infra/docker-compose.yml ps postgres`. Check that port 5433 is free. |
+| Password authentication failed | An existing PostgreSQL volume retains its original password. Match the credentials in `.env` to that volume. |
+| Login does not persist | Use the same browser hostname. Check `PUBLIC_WEB_URL` and the web build's `NEXT_PUBLIC_API_URL`. |
+| Invoice exists but payment cannot route | Compare the network, token script and available liquidity on each hop. Check the ticket before retrying. |
 
 ## Where this goes next
 
