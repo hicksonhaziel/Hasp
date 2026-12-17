@@ -231,6 +231,21 @@ describe('commitment state machine', () => {
 });
 
 describe('computeHoldExpiryDelta', () => {
+  it('leaves a settlement window after grace without relaxing the expiry guard', () => {
+    const end = BASE_TIME + 24 * HOUR;
+    const grace = end + HOUR;
+    const { expiresAtMs } = computeHoldExpiryDelta({
+      nowMs: BASE_TIME, eventEndsAtMs: end, graceDurationMs: HOUR,
+      safetyMarginMs: 300_000, minHoldDeltaMs: 9_600_000, maxHoldDeltaMs: 168 * HOUR,
+    });
+    const missed = baseCommitment({state:'NO_SHOW', graceEndsAtMs:grace, invoiceExpiresAtMs:expiresAtMs});
+    const settle = (nowMs:number) => transitionCommitment(missed, {
+      action:'BEGIN_SETTLE', actor:ORGANISER, nowMs, idempotencyKey:'review',
+    });
+    expect(settle(grace + 1000).commitment.state).toBe('SETTLING');
+    expect(() => settle(grace + 300_000)).toThrow(GuardViolationError);
+  });
+
   it('clamps below min and above max', () => {
     const min16h = 16 * HOUR;
     const max48h = 48 * HOUR;
@@ -291,6 +306,7 @@ describe('Phase 2 validation, organiser balance, and drift detection', () => {
       graceMinutes: 30,
       cancelCutoffHours: 1,
       maxProvenHoldMs: 7 * 24 * HOUR,
+      safetyMarginMs: 300_000,
     });
     expect(ok.valid).toBe(true);
     expect(ok.errors).toEqual([]);
@@ -305,6 +321,7 @@ describe('Phase 2 validation, organiser balance, and drift detection', () => {
       graceMinutes: 30,
       cancelCutoffHours: 1,
       maxProvenHoldMs: 7 * 24 * HOUR,
+      safetyMarginMs: 300_000,
     });
     expect(badLockAtRsvp.valid).toBe(false);
     expect(badLockAtRsvp.errors[0]).toContain('7 days');
@@ -492,4 +509,18 @@ it.each([
   const result = transitionCommitment(baseCommitment({state:'WAITLISTED'}),input);
   expect(result.commitment.state).toBe(state);
   expect(transitionCommitment(result.commitment,input).changed).toBe(false);
+});
+
+it('rejects schedules that would truncate grace or settlement at the seven-day cap', () => {
+  const settings = {
+    mode: 'lock_at_rsvp' as const, nowMs: BASE_TIME, startsAtMs: BASE_TIME + 165 * HOUR,
+    endsAtMs: BASE_TIME + 168 * HOUR - 40 * 60_000, graceMinutes: 30,
+    lockWindowHours: 24, cancelCutoffHours: 1, depositShannons: 200_000_000n,
+    maxProvenHoldMs: 168 * HOUR, safetyMarginMs: 300_000,
+  };
+  expect(validateEventCommitmentSettings(settings).valid).toBe(true);
+  const late = {...settings, graceMinutes: 31};
+  expect(validateEventCommitmentSettings(late).valid).toBe(false);
+  expect(validateEventCommitmentSettings({...late, mode:'confirm_to_lock'}).valid).toBe(true);
+  expect(validateEventCommitmentSettings({...late, mode:'baseline_off'}).valid).toBe(true);
 });

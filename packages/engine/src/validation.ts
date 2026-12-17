@@ -1,3 +1,5 @@
+import { SETTLEMENT_WINDOW_MS } from './expiry.js';
+
 export interface EventValidationInput {
   startsAtMs: number;
   endsAtMs: number;
@@ -8,6 +10,7 @@ export interface EventValidationInput {
   graceMinutes: number;
   cancelCutoffHours: number;
   maxProvenHoldMs: number;
+  safetyMarginMs: number;
 }
 
 export interface EventValidationResult {
@@ -46,18 +49,12 @@ export function validateEventCommitmentSettings(
     errors.push('Grace period must be between 0 and 240 minutes.');
   }
 
-  const holdSpanMs =
-    input.lockWindowHours * 3600_000 + eventDurationMs + input.graceMinutes * 60_000;
-  if (input.mode === 'confirm_to_lock' && holdSpanMs > input.maxProvenHoldMs) {
-    warnings.push(
-      'Lock window + event duration exceeds 7-day multi-hop safe cap; final_expiry_delta will clamp at 7 days.',
-    );
-  }
-
-  if (input.mode === 'lock_at_rsvp' && input.endsAtMs - input.nowMs > input.maxProvenHoldMs) {
-    errors.push(
-      'Lock-at-RSVP is only permitted when event end is within 7 days (proven multi-hop Fiber limit).',
-    );
+  const firstLockMs = input.mode === 'lock_at_rsvp'
+    ? input.nowMs
+    : Math.max(input.nowMs, input.startsAtMs - input.lockWindowHours * 3600_000);
+  const holdEndMs = input.endsAtMs + input.graceMinutes * 60_000 + SETTLEMENT_WINDOW_MS + input.safetyMarginMs;
+  if (input.mode !== 'baseline_off' && holdEndMs - firstLockMs > input.maxProvenHoldMs) {
+    errors.push('Allow 7 days at most from first lock through grace and settlement. Open confirmation later or shorten the event.');
   }
 
   if (input.cancelCutoffHours < 0 || input.cancelCutoffHours > 168) {

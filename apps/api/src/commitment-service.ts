@@ -263,6 +263,8 @@ export class CommitmentService {
       maxHoldDeltaMs: this.config.provenMaxHoldDeltaMs,
     });
 
+    if (expiry.clampedToMax) throw new Error('The hold would expire too soon. Try closer to the event.');
+
     const { preimageHex, paymentHash } = generatePreimageAndHash();
     const encrypted = encryptPreimage(preimageHex, this.config.preimageMasterKeyHex);
 
@@ -568,7 +570,7 @@ export class CommitmentService {
     if (!info) throw new Error('Commitment not found');
 
     if (info.state === 'CHECKED_IN' || info.state === 'RELEASING' || info.state === 'RELEASED') {
-      throw new Error('Already checked in — deposit already released (duplicate scan blocked)');
+      throw new Error('Already checked in. Open the ticket for the latest status.');
     }
 
     // Sync first in case watcher hasn't polled yet

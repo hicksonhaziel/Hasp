@@ -561,6 +561,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       graceMinutes: body.graceMinutes,
       cancelCutoffHours: body.cancelCutoffHours,
       maxProvenHoldMs: deps.config.provenMaxHoldDeltaMs,
+      safetyMarginMs: deps.config.safetyMarginMs,
     });
     if (!validation.valid) {
       return reply.status(400).send({ error: validation.errors.join(' ') });
