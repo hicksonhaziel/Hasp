@@ -161,6 +161,25 @@ await manager(team(other.event),{email:guestEmail,role:'admin'});
 assert.deepEqual(await roles(guest),[[other.event.organisation_id,'admin']]);
 assert.deepEqual((await call(team(event))).members.map(m=>m.email).sort(),[email,helperEmail].sort());
 console.log('Separate accounts, independent rosters, door access, role changes and repeated saves passed.');
+// A future deposit reservation and a free pass both start in REGISTERED.
+for(const free of [false,true]){
+  const {event:room}=await call('events',{...publication,flyer:undefined,requestId:crypto.randomUUID(),
+    organisationId:event.organisation_id,mode:free?'baseline_off':'confirm_to_lock',
+    lockWindowHours:1,depositCkb:free?'0':'2'});
+  const base='events/'+room.slug;
+  const {commitment:seat}=await guest(base+'/rsvp',{name:'Guest',email:guestEmail});
+  assert.equal(seat.state,'REGISTERED');
+  const path='commitments/'+seat.id;
+  const scan={method:'venue_qr',venueToken:(await call(base+'/venue-qr')).token};
+  if(free)assert.equal((await guest(path+'/checkin',scan)).invoiceStatus,'NoDeposit');
+  await assert.rejects(guest(path+'/checkin',scan),/checkin 400/);
+  const ticket=await guest(path);
+  assert.equal(ticket.commitment.state,free?'RELEASED':'REGISTERED');
+  assert.equal(ticket.invoice,null);
+  const proofs=await pool.query('SELECT id FROM checkins WHERE commitment_id=$1',[seat.id]);
+  assert.equal(proofs.rowCount,free?1:0);
+}
+console.log('Free admission, duplicate entry and delayed deposit checks passed.');
 const {commitment}=await call('events/'+event.slug+'/rsvp',{name:'Local guest',email});
 const waiting=await guest('events/'+event.slug+'/rsvp',{name:'Waiting guest',email:guestEmail});
 assert.equal(waiting.registrationStatus,'WAITLISTED');
