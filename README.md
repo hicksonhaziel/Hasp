@@ -6,7 +6,9 @@
 
 Hasp helps organisers of free workshops manage limited seats. Guests can reserve a place, lock a refundable deposit and check in with a QR code. When a guest cancels early, Hasp releases the hold and offers the seat to the next person waiting.
 
-The live room tracks **offers, confirmed replacements and actual arrivals** separately. A host can see how many seats the waitlist filled and how many people still need to check in.
+The live room tracks **offers, confirmed replacements and actual arrivals** separately. In the [one-seat rehearsal](evidence/seat-recovery-dec15.json), the recovered count moved from zero to one only when the replacement checked in.
+
+**Review Hasp:** open the [public deposit walkthrough](https://www.hasp.lol/trust) without an account, then follow the [judge walkthrough](docs/JUDGE_WALKTHROUGH.md) for the real Fiber sequence and the [evidence register](evidence/README.md) for the recorded results. The public walkthrough explains the policy; it does not move funds.
 
 > [!NOTE]
 > Hasp runs on **CKB testnet**. Use test funds only. HUSD is a test token issued by Hasp and has no redemption value.
@@ -35,8 +37,8 @@ The live room tracks **offers, confirmed replacements and actual arrivals** sepa
 
 ### As a guest
 
-1. **Reserve.** Open the [sample invitation](https://www.hasp.lol/events/build-a-pocket-synth-b921dd), review the terms and enter a ticket name. Verify your account with Google or an email code. A waitlisted guest pays nothing until offered a seat.
-2. **Confirm.** For a deposit, use the passkey-protected Hasp wallet or take the invoice QR or link to a compatible Fiber wallet. Free events skip this step.
+1. **Reserve.** Choose an active invitation from [Explore events](https://www.hasp.lol/#events), review the terms and enter a ticket name. Verify your account with Google or an email code. A waitlisted guest pays nothing until offered a seat.
+2. **Confirm.** For a deposit, use the optional passkey-protected Hasp wallet or take the invoice QR or link to a compatible Fiber wallet. The browser wallet keeps its signing keys on the guest's device. First use needs a supported passkey plus a funded route; eligible test events can provide test funds. Free events skip this step.
 3. **Check in.** Show your ticket, scan the venue QR or enter the rotating code. Find your receipt in [My Tickets](https://www.hasp.lol/me).
 
 | The invitation | The receipt |
@@ -200,7 +202,7 @@ The [engine](packages/engine/src/state-machine.ts) defines legal transitions. Th
 
 | Test | Result | Evidence |
 | --- | --- | --- |
-| Hosted 2 HUSD check-in | A new browser node paid through the hub. The organiser cancelled the hold. Zero payouts. | [Hosted run](evidence/hosted-checkin-dec16.json) · [CKB funding transaction](https://pudge.explorer.nervos.org/transaction/0x65cfe1511df44e54988abf6684996c1955a1cc8b5068f6270fae9113a9844236) |
+| Hosted 2 HUSD check-in | A new browser node placed a hold through the hub. Venue-code check-in cancelled it before collection. Zero payouts. | [Hosted run](evidence/hosted-checkin-dec16.json) · [CKB funding transaction](https://pudge.explorer.nervos.org/transaction/0x65cfe1511df44e54988abf6684996c1955a1cc8b5068f6270fae9113a9844236) |
 | One-seat handoff | One replacement arrived. Both deposits were released. | [Before, confirmed and after](evidence/seat-recovery-dec15.json) |
 | No-show | A local real-node run reached `FORFEITED`. Public settlement controls are restricted. | [Both outcomes](evidence/raw/e2e-walking-skeleton.json) |
 | Other assets | Native CKB and SUSD reached `Received` and `Cancelled` in node tests. RUSD invoice creation and cancellation only. | [RPC summary](evidence/deposit-assets-dec16.json) |
@@ -211,14 +213,17 @@ The [engine](packages/engine/src/state-machine.ts) defines legal transitions. Th
 
 ## Verification and development
 
-Run the same checks used by [GitHub Actions](.github/workflows/ci.yml) after building the workspace.
+Run the same checks used by [GitHub Actions](.github/workflows/ci.yml) from the repository root. Build before type checking or testing so the workspace packages' compiled exports exist.
 
 ```sh
 pnpm audit --prod --audit-level high
+pnpm build
 pnpm typecheck
 pnpm test
 node evidence/verify.mjs
 ```
+
+The evidence verifier checks stored results; it does not create a payment. Run payment scenarios only in a dedicated testnet environment with an isolated database and disposable node identities. See [QA history](docs/QA.md) for prerequisites.
 
 Two optional checks use public network services. Neither initiates a payment.
 
