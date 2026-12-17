@@ -2,13 +2,13 @@
 
 **Event registration, refundable deposits and live attendance on Nervos Fiber Network.**
 
-[Open Hasp](https://www.hasp.lol/) · **[Run locally](#local-setup)** · [Architecture](#architecture) · [Payment evidence](#what-we-verified) · [Documentation](docs/README.md)
+[Start the no-login walkthrough](https://www.hasp.lol/trust) · **[Run locally](#local-setup)** · [Architecture](#architecture) · [Payment evidence](#what-we-verified) · [Documentation](docs/README.md)
 
 Hasp helps organisers of free workshops manage limited seats. Guests can reserve a place, lock a refundable deposit and check in with a QR code. When a guest cancels early, Hasp releases the hold and offers the seat to the next person waiting.
 
 The live room tracks **offers, confirmed replacements and actual arrivals** separately. In the [one-seat rehearsal](evidence/seat-recovery-dec15.json), the recovered count moved from zero to one only when the replacement checked in.
 
-**Review Hasp:** open the [public deposit walkthrough](https://www.hasp.lol/trust) without an account, then follow the [judge walkthrough](docs/JUDGE_WALKTHROUGH.md) for the real Fiber sequence and the [evidence register](evidence/README.md) for the recorded results. The public walkthrough explains the policy; it does not move funds.
+**Review Hasp** by opening the [public deposit walkthrough](https://www.hasp.lol/trust) without an account. Follow the [judge walkthrough](docs/JUDGE_WALKTHROUGH.md) for the real Fiber sequence and the [evidence register](evidence/README.md) for the recorded results. The walkthrough moves no funds. The December 17 synth invitation has ended. If Explore is empty, use the walkthrough and dated evidence.
 
 > [!NOTE]
 > Hasp runs on **CKB testnet**. Use test funds only. HUSD is a test token issued by Hasp and has no redemption value.
@@ -57,7 +57,7 @@ These steps start the web app, API and an empty database. You can inspect the in
 Use **Node.js 22**, **pnpm 9.15.0** and Docker with the Compose plugin. Docker supplies PostgreSQL 16. The commands below assume a shell on Linux or macOS.
 
 ```sh
-git clone https://github.com/hicksonhaziel/Hasp.git
+git clone --branch codex/quest3-rehearsal https://github.com/hicksonhaziel/Hasp.git
 cd Hasp
 node --version
 pnpm --version
@@ -85,7 +85,7 @@ docker compose --env-file .env -f infra/docker-compose.yml up -d --wait postgres
 pnpm build
 ```
 
-PostgreSQL listens on `127.0.0.1:5433`. The build compiles the shared packages, API and Next.js app. You only need to rebuild after code or build-time configuration changes.
+Compose uses fixed container names and a fixed subnet. On a machine with a previous installation, check stopped containers too. Use [isolated PostgreSQL](docs/LOCAL_SETUP.md#isolated-postgresql) if names overlap. PostgreSQL listens on `127.0.0.1:5433`. The build compiles the shared packages, API and Next.js app. You only need to rebuild after code or build-time configuration changes.
 
 ### 4. Run the two services
 
@@ -135,7 +135,7 @@ To shut down, stop both terminals with Ctrl+C and run `docker compose --env-file
 
 ## Fiber testnet setup
 
-The hosted app already has a hub and receiving node. Follow these steps only if you want to operate your own payment environment.
+The hosted app already has a hub and receiving node. A fresh checkout has no funded channels. Follow these steps only if you want to operate your own payment environment.
 
 **Start fresh nodes** with the password generated in step 2. Never boot a stale copy of an active channel database.
 
@@ -167,6 +167,8 @@ A [Fiber hold invoice](https://www.fiber.world/docs/concept/payments/hold-invoic
 | The guest approves the invoice | Waits for the receiving node to report `Received` | A locked deposit and an admission pass |
 | The guest arrives or cancels in time | Calls `cancel_invoice` and checks the result | A release receipt. No second payment is needed. |
 | The guest misses the grace period | Marks a no-show. An eligible settlement uses `settle_invoice` with the preimage. | A forfeit only after settlement is confirmed |
+
+For new events on this branch, allow seven days at most from first lock through event end, grace and ten additional minutes for resolution. [Timing details](docs/TRUST_AND_TERMS.md#timing-for-new-testnet-invoices). Your wallet balance may take time to recover after expiry.
 
 **Hasp runs the resolution service.** The browser wallet keeps its signing keys on the guest’s device. Hasp controls the receiving node and can resolve a hold. The attendance decision comes from Hasp and the host. CKB cannot establish who walked through the door.
 

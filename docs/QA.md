@@ -1,5 +1,35 @@
 # Verification history
 
+## December 17 · Quest 3 branch rehearsal
+
+**Read-only hosted check.** Fresh Chrome at 390 × 844 showed no upcoming events. The synth invitation was over. The API reported operational, the invitation had no pairing requirement and the walkthrough opened without sign-in. No public reservation or payment was attempted.
+
+**Isolated checkout.** Node 22, pnpm 9.15, frozen install and a disposable PostgreSQL 16 container on loopback. Existing Compose names were occupied. The empty event list loaded and status was degraded without nodes. Production build, type checks and 66 workspace tests passed. Production audit reported one low advisory. Both evidence checks passed, including five historical chain references. These checks do not replay a payment.
+
+**Mobile UI.** Separate Chrome profiles used local email codes captured in memory. Host publication, free RSVP without a wallet, typed venue code, a no-payment receipt, duplicate rejection (400) and a separate early free cancellation passed. The free completion uses the internal RELEASED state without an invoice. The free cancellation closed as LOCK_TIMEOUT. Delayed confirmation showed the same opening time on invitation and ticket. Empty and closed screens reached the interactive guide. Tested screens fit the 390 px viewport. The local inbox suite also covered host roles, publication retry, waitlist promotion, ticket recovery and logout. A delayed deposit ticket stayed REGISTERED with no check-in row. A free pass produced one row after two attempts.
+
+**Payment boundary.** A local 2 HUSD RSVP reached INVITED_TO_LOCK. Choosing Hasp wallet showed the missing-route error before wallet funding. A separate Chrome virtual CTAP2 PRF authenticator created and unlocked the actual wallet vault. No physical camera, funded browser channel, third-party payer, paid cancellation, settlement or fresh Fiber release was verified. The previous laptop nodes are retired. Starting them risks reusing active channel state.
+
+### Repeat on dedicated funded testnet nodes
+
+Use [new identities and isolated services](LOCAL_SETUP.md#add-real-testnet-payments). Keep SMTP and external notifications off. For the scripted payer, stop the regular local API first and start a loopback-only API from the repository root.
+
+~~~sh
+ENABLE_DEV_ROUTES=true ENABLE_SANDBOX_AUTH=true ENABLE_SANDBOX=true \
+  HASP_EVIDENCE_DIR="$PWD/evidence/quest3-$(date +%s)" pnpm --filter @hasp/api start
+~~~
+
+In another shell confirm `curl -f http://127.0.0.1:4000/health` and the funded HUSD route. Each walking run includes **both** release and a separate no-show settlement using the operator payer. Stop at any uncertain result. Do not repeat an unresolved payment.
+
+~~~sh
+HASP_SCENARIO_ASSET=HUSD HASP_SCENARIO_FILE="quest3-$(date +%s).json" node tests/e2e/walking-skeleton.mjs
+node tests/e2e/seat-recovery.mjs
+~~~
+
+Compare engine actions to the wrapped receiver RPC log by payment hash. Expect Received then Cancelled for check-in and early cancellation, Received then Paid for a confirmed forfeit. Verify no duplicate arrival or extra payout. Run again with new seats only after reconciliation. Keep raw logs private. The short no-show scenario exercises the minimum hold. Separately rehearse an event longer than that minimum before relying on the new settlement window.
+
+For the **browser** recording, restart with sandbox flags off. Set `NEXT_PUBLIC_FIBER_HOST` to the dedicated WSS hostname before building the web app and replace both hub pins as described in [local setup](LOCAL_SETUP.md#add-real-testnet-payments). Configure the API grant budget with `HASP_WALLET_GRANTS` and supply `HASP_UDT_ISSUER_KEY` only through the operator secret store for the matching test issuer. Use separate verified accounts. Follow the [shot list](JUDGE_WALKTHROUGH.md#record-one-payment). Use the same guest profile for a second seat to reuse the channel. Label any grant and distinguish the passkey payer from the scripted payer.
+
 ## December 17 · Current deployment
 
 The [evidence register](../evidence/README.md) supersedes older availability notes. Railway hosts the API and three nodes. PostgreSQL runs on Supabase. The December 16 browser rehearsal on www.hasp.lol reached a confirmed HUSD release, and separate node tests verified CKB and SUSD. Resend reported a delivered sign-in email. The laptop stack is retired.

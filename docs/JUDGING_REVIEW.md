@@ -20,11 +20,19 @@ The **Show Me the Use Case** deadline is Friday, December 18, 2026 at 23:59 UTC,
 
 The [Kisumu workshop report](https://talk.nervos.org/t/ckb-builders-workshop-in-kisumu-37-people-showed-up-ready-to-learn-and-build/11012) documents a registration gap. No Hasp deployment or waiting list was reported there. Treat this as problem research. The handoff is a controlled rehearsal. Report interviews or pilot results only with consent and distinguish them from team feedback.
 
-## Before submitting
+## Quest 3 draft for Haze
 
-- Confirm the original project history, team name, members, contributions and private GitHub access for judges. Test access from the intended reviewer account.
-- Submit in [CKBoost Quest 3](https://ckboost.netlify.app/campaign/0x279c0e333974713deec12ddb210bb787ae07ae54b884cbc141d26fe9f03ca450) with the registration wallet and Pudge testnet CKB. Add the 2–3 sentence pitch, accessible video, hosted interface and testing instructions, and what works now versus what comes next. Cover audience, alternatives, acquisition, technical implementation, roadmap and significant changes or testing since Quest 2. Check the public links in a logged-out browser. A hosted interface plus a video of the actual Fiber flow is acceptable; label the public guide as a walkthrough. Include an eligible AI tooling claim only with supporting records.
-- Show actual payment activity. Disclose test assets, any operator-controlled payer, pre-issued test sessions, virtual devices and restricted operations. A landing animation is explanatory artwork.
-- Review the AI-assisted documentation and code as a team. The organiser asks builders to explain their own decisions and test setup instructions. Check the final form, submit ahead of the cutoff and retain confirmation.
+Review against the December 11 email and the actual form before submitting. Replace open items with verified details. Use the [registration wallet and Quest 3 campaign](https://ckboost.netlify.app/campaign/0x279c0e333974713deec12ddb210bb787ae07ae54b884cbc141d26fe9f03ca450) with Pudge testnet CKB.
 
-The repository does not establish that a video, reviewer invitation or CKBoost submission has been delivered.
+- [ ] **Pitch.** Free workshops can have a full registration list and empty benches. Hasp lets a guest reserve a seat with a Fiber testnet hold that releases at check-in or early cancellation. When a seat opens, the host can see whether a replacement actually arrives.
+- [ ] **Working video.** Add the accessible recording URL after filming the [shot list](JUDGE_WALKTHROUGH.md#record-one-payment). Test playback without an account, enable captions and keep the receipt legible. State the payer, funding source, sign-in method and check-in method actually used.
+- [ ] **Hosted interface and test steps.** Open [the walkthrough](https://www.hasp.lol/trust) signed out. Select check-in, cancellation and missed attendance. It explains the outcomes without creating a payment. Add a current invitation only after verifying it. For a guest run, sign in, reserve, choose a wallet, approve once and check in with the host. Compare the receipt to the receiver invoice.
+- [ ] **Working, incomplete and next.** The December 16 hosted test reached a real HUSD release using pre-issued sessions, grant funding and typed entry. The landing animation and walkthrough illustrate the flow. No simulated transaction counts as payment evidence. For changes since Quest 2, confirm the prior submission date and include the applicable dated [QA checks](QA.md), [seat recovery](../evidence/seat-recovery-dec15.json) and [branch milestones](ROADMAP.md). Identify undeployed work. Physical scanning, external wallet testing and a host pilot are open.
+
+**Audience and acquisition.** Start with recurring developer workshops with scarce kits and waitlists. The [market notes](MARKET_AND_GTM.md) compare a reported turnout gap, a deposit precedent and reminder alternatives. Ask community hosts for a past-event example, offer a voluntary dry run and compare signup completion and actual attendance against reminders. Ask whether the host would repeat it.
+
+**Validation.** No outside host commitment is documented here. Keep organiser guidance separate from product feedback. Log unanswered outreach as pending, internal sign-ups as tests and consented interview findings as feedback. Record pilot intent only with a host, event and date. Do not publish private replies or attendee details.
+
+**Team and access.** Confirm names, roles, original work and contributions. Give judges private read access to [the submission branch](https://github.com/hicksonhaziel/Hasp/tree/codex/quest3-rehearsal), verify access from a reviewer account and specify the reviewed commit. Explain the engine guard, guest keys and receiver authority in your own words. Verify logged-out public links, retain submission confirmation and support any AI tooling claim with records.
+
+Video, reviewer access and submission are pending Haze’s confirmation.

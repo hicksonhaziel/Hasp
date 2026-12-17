@@ -37,6 +37,18 @@ pnpm --filter @hasp/web start
 
 Use [the app](http://localhost:3000) and [API status](http://localhost:4000/api/status). Use the same hostname for cookies. A degraded node check is expected before the payment services are available.
 
+## Isolated PostgreSQL
+
+For a fresh checkout on Linux with an existing Hasp Compose installation, leave its volumes and containers alone. With the initializer defaults, a free port 5433 and Bash, substitute this disposable database for the Compose PostgreSQL command. It disappears when stopped.
+
+~~~bash
+docker run -d --rm --name hasp-quest-db --env-file <(grep '^POSTGRES_PASSWORD=' .env) \
+  -e POSTGRES_USER=hasp -e POSTGRES_DB=hasp -p 127.0.0.1:5433:5432 postgres:16-alpine
+docker exec hasp-quest-db pg_isready -U hasp
+~~~
+
+Wait for “accepting connections” before starting the API. Use this only for payment-free testing. After stopping both apps, run `docker stop hasp-quest-db`. For a local mail catcher, set `SMTP_URL` to its loopback SMTP address, use a local sender and synthetic addresses ending in `@example.test`. The delivery filter blocks `@example.invalid`.
+
 ## Add real testnet payments
 
 1. Set a private `FIBER_SECRET_KEY_PASSWORD` in the Compose environment before first launch. Use only a new test installation. Check that the ports and network in [Compose](../infra/docker-compose.yml) are free.
