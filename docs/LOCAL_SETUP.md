@@ -19,13 +19,13 @@ CI runs a production dependency audit and the offline evidence check. Unit tests
 ## Create a local environment
 
 ~~~sh
-cp -n .env.example .env
-chmod 600 .env
-docker compose -f infra/docker-compose.yml up -d postgres
-docker compose -f infra/docker-compose.yml ps postgres
+node scripts/init-local.mjs
+docker compose --env-file .env -f infra/docker-compose.yml up -d --wait postgres
 ~~~
 
-Set `HASP_PREIMAGE_KEY_HEX`, `HASP_CHECKIN_HMAC_SECRET` and `HASP_SESSION_SECRET` to three independent random values. Generate each with `openssl rand -hex 32` and store it privately. Keep the keys stable across restarts. The example uses port 5433 for the development database. Check `DATABASE_URL` before starting the API, which applies migrations automatically.
+The initializer creates a private root `.env` from the example. It generates independent preimage, session, check-in and node secrets, and writes the same random database password to `POSTGRES_PASSWORD` and `DATABASE_URL`. The explicit `--env-file` lets Compose see the root settings.
+
+**Existing installation?** The initializer leaves your file unchanged. Check that the database credentials match the existing PostgreSQL volume. Keep all keys stable across restarts. For a fresh manual setup, generate a separate value for each missing secret with `openssl rand -hex 32`. Check the database name and address before starting the API, which applies migrations automatically.
 
 Set `PUBLIC_WEB_URL=http://localhost:3000` and use the default web API origin `http://localhost:4000`. The browser reads public settings at build time. Set overrides in the web build environment. Keep credentials out of `NEXT_PUBLIC_*`. Configure [email or Google](SIGN_IN.md) for a regular account.
 
