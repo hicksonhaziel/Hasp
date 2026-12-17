@@ -1,24 +1,20 @@
-# Release checks · December 14
-This tracks the December 6 brief against the current build. Partial means code has changed and acceptance work remains. This is not approval for a public pilot.
+# Release checks
 
-| Brief items | Current decision and proof required |
-|---|---|
-| S-01–06 | Partial. Session and membership gates, event-bound door credentials, batch association and verified actors. Local role checks are recorded below. Verify guest ticket ownership end to end outside local demo mode. Keep staff data minimal. |
-| S-07–10 | Partial. Admin gates, session-derived account lookup, explicit demo flag and event designation. Check all entry points, payout destinations, retry execution and reset isolation with fresh data. |
-| S-11–16 | Partial. Configured web origin, body limit, private responses, single-session logout and reduced timeline. HttpOnly cookies and write-origin checks implemented. Finish deployed cookie verification, trusted proxy configuration, rate limits, sanitised diagnostics and role matrix. The API test suite now checks the OpenAPI route inventory against [access groups](../apps/api/test/routes.test.ts). Repeat the local membership checks on the deployment before rollout. |
-| S-17–18 | Browser wallet and development screens stay out of the shared journey. Before activation prove encrypted storage, protected backup, restore, expiry and device loss recovery. |
-| S-19–25 | Verify spreadsheet-safe exports and finish escaped mail, trusted redirects, bounded schemas, deployed payout limits, operational alerts, private RPC deployment and secret-store review. Telegram requires a configured webhook secret. Preview sign-in limited to explicitly enabled local development. |
-| Identity | Account lookup now uses verified email. Use a single-use email code with short expiry, limited attempts, resend cooldown and throttled delivery. Verify external SMTP, cross-device sign-in, logout, ticket ownership and a clean inbox flow. Email codes and HttpOnly cookies are implemented. Local SMTP happy path passed. Local development links remain gated. External delivery is unverified. |
-| Wallet | HUSD route verified on the funded node. Confirm independent wallet compatibility separately. Defer automatic funding until account and daily caps, recovery, readiness and retries work. |
-| U-01–14 | Keep the existing light brand. Prioritise reusable seat, receipt and state components. Inspect all public surfaces and mobile widths. Do not spend the sprint replacing every inline style or rebuilding removed admin pages. |
+The current target is a hosted testnet demonstration. [Evidence](../evidence/README.md) identifies which results came from a local rehearsal.
 
-## Verification log
-- The December 13 local test used an isolated PostgreSQL schema, disabled message delivery and three real fnn nodes. Native CKB failed to route. HUSD reached RELEASED and FORFEITED. [Scenario](../tests/e2e/walking-skeleton.mjs).
-- December 14 local checks passed with the revised roles. Three HUSD cycles, Phase 2 and 3, API recovery, reconciliation, local database restore, job retries and the offline virtual camera flow are recorded in [QA](QA.md). Payout reservations protect against repeat submissions. Review interrupted batches manually. Local payout checks require recent sign-in and enforce a configured rolling limit. Deployed role checks, independent wallets, real phones, mail delivery and pilot validation remain open. See the [deployment checklist](DEPLOYMENT.md).
+| Area | Checked | Still to establish |
+|---|---|---|
+| Hosted payment | HUSD channel, hold, venue code, cancellation, receipt, zero payouts | Independent wallet, physical camera and another device family |
+| Routes | Native CKB and SUSD paid and cancelled through the test nodes | RUSD inbound liquidity and a funded release |
+| Identity | Hosted email accepted and reported delivered, origin and access checks | Unassisted guest onboarding across inbox providers |
+| Roles | Local account separation and role changes, hosted anonymous denials | Repeat the full member matrix on the hosted deployment |
+| Reliability | Duplicate checks, recovery scenarios and Railway identity verification | Volume exhaustion alerts, failure-domain separation, independent watchtower review |
+| Security | Production dependency updates, redaction tests, scoped gateway and private RPC | Low-severity elliptic advisory, independent review and provider credential rotation |
+| Pilot | Controlled replacement attendance recorded | A consented workshop and repeat host decision |
 
-- A verified account created two organisations and reused one for a second event. The publisher serialises concurrent retries by account and request ID. The payout action pauses for mixed-asset histories. Separate asset ledgers remain outstanding.
+Run the [deployment checks](DEPLOYMENT.md) before inviting guests. Avoid mixed-asset payouts without separate accounting. Reconcile interrupted submissions and preserve existing invoice keys.
 
-### D13-03c · Organisation access
+## Organisation access
 
 | Current membership | Door check-in | Manage events, branding, roster reads and payments | Change team roles |
 |---|---|---|---|

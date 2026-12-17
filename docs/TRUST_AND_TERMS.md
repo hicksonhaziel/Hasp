@@ -1,9 +1,15 @@
-# What happens to a reservation
+# Guest terms for the testnet rehearsal
 
-Hasp is being tested on CKB Pudge. HUSD is an independently issued simulated stablecoin with no dollar redemption. Use test funds only. When a demo is funded by Hasp, Hasp controls the paying node. A guest who uses their own compatible Fiber wallet controls that payer.
+[Read the interactive guide](https://www.hasp.lol/trust)
 
-A lock is a conditional payment. Hasp's resolution service can cancel or settle it under the event policy. On check-in or eligible early cancellation, Hasp requests cancellation. A cancelled invoice is separate from confirmation that funds are spendable again. Check the paying wallet for the final balance and fees. Network recovery can outlast the invoice deadline by days. Avoid sending another payment while the first outcome is unknown.
+**Before reserving.** Check the host, amount, currency, cancellation cutoff, check-in deadline and no-show policy. Only use test funds. HUSD has no redemption value. The other supported assets are also used on testnet. Ask the host about alternatives if wallet setup prevents attendance.
 
-Read the amount, deadline, grace period and recipient before confirming. Ask the host for help before settlement if your scan fails or you need an alternative. A rotating QR, personal pass or online code records an interaction. It cannot establish physical presence by itself. A saved attendance digest references a testnet block when available and stays off-chain.
+**When you lock.** A conditional payment reserves the amount. The browser wallet stores protected keys locally. You can instead approve the invoice in a compatible external wallet. In an invitation-only rehearsal using demo funds, Hasp controls the payer. Hasp operates the receiving node in each case.
 
-Keep ticket links private. Hosts should restrict attendee data, delete exports after the agreed period and share only aggregate reports. Email verification, role separation, privacy controls, backup and recovery need release sign-off before public participation. Browser-node setup is experimental and excluded from shared builds. Do not use it to hold funds of value.
+**When plans change.** Cancel before the displayed deadline. The service can release the hold and invite someone else. After the cutoff, contact the host. A missed check-in can become eligible for collection after grace. Ask for review before settlement if attendance was recorded incorrectly.
+
+**At the door.** The host can scan your ticket or you can use the venue code. A scan records an interaction. It cannot prove physical presence by itself. An offline scan still needs confirmation. An optional attendance digest can refer to a testnet block and remain off-chain.
+
+**After release.** A receipt reports invoice cancellation. Check the paying wallet for the available balance and fees. Keep the original browser and channel state. Never send a second payment just because a balance update is delayed.
+
+**Privacy.** Hosts should collect only the guest information needed, restrict exports and agree on a retention period before inviting participants. Funding transactions are public. Keep ticket links, personal codes and staff credentials private. See [security and incident response](SECURITY.md).

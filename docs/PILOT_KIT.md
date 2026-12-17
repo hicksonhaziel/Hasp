@@ -1,5 +1,5 @@
 # Workshop pilot | Host worksheet
-Status on December 13 · Local testnet rehearsal completed. No community outcomes recorded.
+December 17 · Hosted HUSD rehearsal completed. No independent workshop outcomes recorded.
 
 ## Ask before scheduling
 1. Walk me through the last time registration filled up. How many places were available, reserved and used?

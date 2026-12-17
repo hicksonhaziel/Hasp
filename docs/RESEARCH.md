@@ -1,5 +1,7 @@
 # Phase 0 Research Notes (`A-06` / `D12`)
 
+> Historical protocol notes. The hosted LSP described below was researched. Hasp deploys standalone nodes. See [current architecture](ARCHITECTURE.md).
+
 **Date:** 2026-12-04  
 **Target Fiber Release Checked:** `nervosnetwork/fiber` `v0.11.0-rc2` (published `2026-12-02T05:23:42Z`), latest stable `v0.10.1` (`2026-11-13`).  
 **Target WASM SDK:** `@nervosnetwork/fiber-js@0.11.0-rc2` (published on npm alongside `v0.11.0-rc1`, `v0.10.1`, etc.).

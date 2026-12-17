@@ -33,7 +33,13 @@ limit under review before increasing event capacity.
   expiry if the workspace cannot keep the service running.
 
 
-## Prepare the environment
+## Hosted configuration
+
+The root Dockerfile is for an existing Railway installation. A blank volume cannot start the hosted identities without a controlled import. Use [local setup](LOCAL_SETUP.md) for a new development environment. Keep the standard API secrets, separate PREVIEW_ secrets, per-node passwords, expected NODE_IDS and event slug in Railway. Keep transfer credentials disabled after cutover.
+
+The browser-facing API uses the Vercel rewrite. Check the public `/api/status` endpoint. The preflight `/health` endpoint belongs to initial import. Do not configure that path as a steady-state Railway health check. Check grant balances and channel readiness separately.
+
+## Alternative self-managed deployment
 
 Use a dedicated PostgreSQL database, an encrypted backup and a private persistent volume for HASP_EVIDENCE_DIR. Keep raw traces out of public assets. Keep all three Fiber RPC services on a private network. Verify connectivity and HUSD liquidity with the operator before allowing registrations. Supply the corresponding FIBER_*_AUTH_TOKEN through the API secret store if a node requires it.
 
@@ -73,7 +79,7 @@ The [service templates](../infra/host) assume systemd, Node 22 at /usr/bin/node 
 
 ## Release gates
 
-1. Check API `/health`, cold start and restart. Verify that demo routes are disabled and the API accepts the intended browser origin.
+1. Check public `/api/status`, cold start and restart. Verify that demo routes are disabled and the API accepts the intended browser origin.
 2. Confirm email delivery, sign-in, cookie persistence, logout and role changes on the deployed site. Check a separate guest account and a physical phone camera.
 3. Verify an independent HUSD testnet wallet can pay and receive a release before advertising self-service payments. The local rehearsal uses a Hasp-operated payer. Keep the public demo closed if the wallet path is unavailable.
 4. Reconcile after check-in and no-show settlement. Record deployment and node versions, outstanding holds and payout status. Review [local evidence](QA.md) separately.

@@ -1,33 +1,21 @@
 # One bench, two guests
 
-Patch Club Lagos is a fictional workshop with one kit. This local rehearsal uses a Hasp-operated payer on Fiber testnet. HUSD has no cash value. No invitation is sent.
+Start with a workshop that has a single kit left. The question for the host is whether someone will use it. Keep the story on the invitation, ticket and live room.
 
-With the local demo API and web server running, run `node infra/scripts/workshop.mjs`. The script prints the start time, invitation and host room. Supply that same ISO timestamp as the argument to reuse this event. A new timestamp creates another session. The script publishes the flyer and one available seat, without making a payment or resetting any data.
+## Rehearse the hosted payment
 
-1. Open the room link with an existing authorised owner session. Fresh sign-in requires configured email delivery and membership. The hosted organiser account is separate from this local rehearsal. The public workshop needs a paired phone to book. Keep the invitation open in two separate guest browser profiles.
-2. Ada reserves the bench and confirms with the demo payer. Check that the room shows one held deposit. Refresh the second invitation if needed. Tobi joins the waitlist with no payment.
-3. Ada cancels more than one hour before the start. Show the cancellation receipt. Return to Tobi’s ticket for the offer. Confirm the seat with 2 HUSD.
-4. In the host room use the scanner on Tobi’s ticket, or open the venue screen and scan its code from Tobi’s ticket. With one machine, copy the demo venue code and use manual entry. Wait for the release receipt.
-5. Show one arrival from the waitlist in the host report. Explain that the payer kept the funds after the hold was cancelled. A missed check-in follows a separate settlement path. Never describe this rehearsal as customer adoption.
+1. Use a dedicated host account at [Create an event](https://www.hasp.lol/organiser/new). Use test details because publication is public. Set a capacity of one, choose 2 HUSD and lock at RSVP. Choose a start far enough ahead for the early cancellation cutoff and a short event within the allowed hold window.
+2. Open the invitation in a separate guest profile. Show the amount and policy before entering the guest name. Verify the account and reserve. A waitlisted profile should see no payment request.
+3. Choose Hasp wallet with a supported passkey. Record the initial funding and channel confirmation separately if they take time. Never show keys or authentication codes. A returning guest should unlock the original browser profile.
+4. Approve **Lock 2 HUSD** and wait for the locked ticket. In the host room, open the rotating venue code. Scan it from the guest ticket or use **Enter venue code instead**. Wait for the release receipt and compare the host's arrival count. Show the same payment reference where available.
+5. Reconcile the result before closing the rehearsal. If a hold is uncertain, leave the browser connected and investigate. Do not pay twice.
 
-If interrupted, reopen the saved guest tickets and resolve any remaining holds before starting a new rehearsal. Never repeat a payment while its status is uncertain.
+## Show the waitlist benefit
 
-## Why Fiber matters
+In a separate run, let the original guest cancel before the cutoff. The next guest receives an offer. Show how a confirmed replacement still leaves the recovered attendance count at zero. Only check-in changes it. The [controlled run](../evidence/seat-recovery-dec15.json) records each stage.
 
-The host needs a credible commitment before giving away the only kit. A hold invoice reserves the guest’s test funds without collecting them up front. On arrival, Hasp cancels that invoice. The host does not need to issue a second payment or ask the guest for a refund address. A no-show can instead lead to settlement after the event’s grace period.
+## Keep the demonstration honest
 
-```mermaid
-flowchart LR
-  Guest[Guest ticket] --> API[Hasp API]
-  Staff[Staff scanner] --> API
-  API --> Engine[Commitment engine]
-  Engine --> DB[(PostgreSQL)]
-  API --> Client[Instrumented Fiber client]
-  Client --> Host[Organiser node]
-  Payer[Test payer] --> Hub[Hub] --> Host
-  Host -->|Invoice status| Client
-```
+The [hosted run](../evidence/hosted-checkin-dec16.json) exercised a real browser node and venue code entry. The [local no-show test](../evidence/raw/e2e-walking-skeleton.json) exercised settlement. Label them separately. Wallet balance recovery can lag behind a receipt. Network outages are a reason to show a labelled earlier recording. An external wallet signature, a CKB funding transaction and the homepage animation cannot establish an actual lock.
 
-The [commitment service](../apps/api/src/commitment-service.ts) coordinates the engine, persistence and Fiber actions. The scanner can queue a scan offline. Only a confirmed check-in counts as attendance. A scan alone cannot prove physical presence. Hasp operates the demo payer and controls settlement credentials. Independent payment, broad email delivery and workshop retention remain open. Resend delivered a code to the account owner only.
-
-[Official criteria](https://talk.nervos.org/t/show-me-the-use-case-fiber-network-product-hackathon-announcement/11371) · [Technical evidence](QA.md) · [Trust assumptions](TRUST_AND_TERMS.md) · [Pilot worksheet](PILOT_KIT.md)
+The public service has limited trial resources. Check [status](https://www.hasp.lol/api/status), login, grant availability and current liquidity before recording. Use fresh test details if the sample event has expired.

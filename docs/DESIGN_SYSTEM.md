@@ -18,3 +18,7 @@ Use the same wordmark on the account screen, venue display and printed report. T
 Keep the complete flyer visible inside the ticket illustration area, including the edges of portrait posters. Let guests open the full image. Keep the title, time and host readable as text independently of the artwork. Use the default Hasp illustration when there is no upload.
 
 Personal photos belong to Edit profile. Keep public logos in Team → Organisation profile so hosts choose their public identity explicitly.
+
+## Focus and navigation
+
+The footer belongs to discovery and the Trust guide. Keep it off sign-in, live operations, scanner views and guest tickets. Leave the ticket as the primary action surface. The guest should be able to find the amount, next step and deadline without opening technical details.

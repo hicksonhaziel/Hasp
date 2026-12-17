@@ -1,4 +1,19 @@
-# December 13 verification
+# Verification history
+
+## December 17 · Current deployment
+
+The [evidence register](../evidence/README.md) supersedes older availability notes. Railway hosts the API and three nodes. PostgreSQL runs on Supabase. The December 16 browser rehearsal on www.hasp.lol reached a confirmed HUSD release, and separate node tests verified CKB and SUSD. Resend reported a delivered sign-in email. The laptop stack is retired.
+
+On December 17 the hosted boundary script passed all eight checks. A local production web build at 375 × 812 showed no horizontal overflow on the landing, Trust and ticket index routes. The footer appeared on the first two only. The Trust outcome selector responded to a change. The physical camera and independent wallet remain open.
+
+~~~sh
+node tests/e2e/hosted-boundary.mjs
+node evidence/verify.mjs --chain
+~~~
+
+## Historical local verification · December 13
+
+The entries below describe conditions at the time of each test. Run old local commands only in a dedicated environment with new node identities. Never restart an earlier copy of the hosted channels.
 
 Development resumed from the December 6 code. A separate PostgreSQL schema isolated test registrations. SMTP, Telegram delivery and external alerts were disabled. The local scenarios use synthetic guests and the existing funded HUSD route on real fnn nodes.
 
