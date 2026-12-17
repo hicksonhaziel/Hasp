@@ -1,0 +1,13 @@
+{
+  "verifiedUtc": "2026-12-17",
+  "network": "CKB Pudge testnet",
+  "hostedGrant": "0x65cfe1511df44e54988abf6684996c1955a1cc8b5068f6270fae9113a9844236",
+  "hostedFiberPaymentHash": "0xd0b70dd5658963287103d7878332a28c879b689db4d4847caf32ded1493c4d05",
+  "blocks": {
+    "hostedGrant": "0x16536a2",
+    "earlierGrant": "0x1652cde",
+    "earlierChannel": "0x1652ce4",
+    "susdFirst": "0x1652db7",
+    "susdSecond": "0x1652dba"
+  }
+}
