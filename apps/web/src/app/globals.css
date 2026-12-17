@@ -118,3 +118,17 @@ body {
   .room-grid svg { animation: hasp-arrive .28s ease-out both; }
   @keyframes hasp-arrive { from { opacity: 0; transform: translateY(4px); } }
 }
+
+.site-foot{max-width:72rem;width:100%;margin:0 auto;padding:0 1.5rem;color:var(--hasp-text);font-size:.93rem}
+.foot-inner{display:grid;grid-template-columns:2fr 1fr 1fr;gap:2rem;border-top:1px dashed var(--hasp-accent-periwinkle);padding:2.5rem 0}
+.foot-brand p{margin-top:.75rem;color:var(--hasp-text-muted)}
+.foot-inner nav{display:grid;align-content:start;justify-items:start}
+.foot-inner strong{margin-bottom:.5rem}
+.foot-inner nav a{display:flex;align-items:center;gap:.25rem;min-height:2.75rem;color:var(--hasp-text-muted)}
+.foot-inner nav a:hover,.foot-inner nav a:focus-visible{color:var(--hasp-text);text-decoration:underline;text-underline-offset:.25rem}
+.foot-note{display:flex;align-items:center;gap:.55rem;border-top:1px solid var(--hasp-border);padding:1.3rem 0 2rem;color:var(--hasp-text-muted);font-size:.83rem}
+@media(max-width:640px){
+  .site-foot{padding:0 1rem}
+  .foot-inner{grid-template-columns:1fr 1fr;gap:1.75rem .75rem;padding:1.75rem 0}
+  .foot-brand{grid-column:1/-1}
+}

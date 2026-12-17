@@ -209,18 +209,18 @@ export default function HomePage() {
         <ol>
           <li><Ticket weight="duotone"/><h3>Save a seat</h3><p>Pick a workshop and check its cancellation deadline. If a deposit is required, confirm it to get your ticket.</p></li>
           <li><Scan weight="duotone"/><h3>Show your ticket</h3><p>Open My Tickets at the door. Show your QR to the host or scan the venue code yourself.</p></li>
-          <li><LockOpen weight="duotone"/><h3>Get it back</h3><p>Check-in releases the hold. Your ticket turns into a receipt, and the funds are available in the paying wallet again.</p></li>
+          <li><LockOpen weight="duotone"/><h3>Get it back</h3><p>Check-in releases the hold. Your ticket becomes a receipt. Check your paying wallet for the updated balance.</p></li>
         </ol>
       </section>
       <section className="seat-faq">
         <div><h2>Common questions</h2><Link href="/trust">How deposits work <ArrowRight weight="duotone"/></Link></div>
         <div>{[
           ['Is the deposit a ticket fee?', 'No. Fiber holds the amount until you check in or cancel on time. If you miss check-in and the grace period ends, the host may collect it under the event policy.'],
-          ['Do I need a wallet?', 'Events without deposits don’t require a wallet. For a deposit, use a Fiber testnet wallet that supports the event’s token. In private tests, Hasp can provide the test funds. HUSD has no cash value.'],
+          ['Do I need a wallet?', 'Events without deposits don’t require a wallet. For a deposit, set up Hasp wallet with a passkey or pay the invoice with a compatible Fiber testnet wallet. Test funds and routes are limited.'],
           ['What if I can’t make it?', 'Open My Tickets, select your reservation and cancel before the deadline. Your deposit is released and the next person on the waitlist can take the seat.'],
           ['When do I pay on the waitlist?', 'Joining the waitlist costs nothing. If a seat opens up, confirm it before the deadline on your ticket. Otherwise the invitation passes to the next guest.'],
           ['What happens if my camera won’t work?', 'Show your ticket QR to the host or enter the venue code on your ticket. Wait for the check-in receipt before leaving.'],
-          ['How do I host a workshop?', 'Choose Host an event and sign in with a verified account. Hosts choose the capacity, deposit and cancellation window. The current phone preview is for invited guests only.'],
+          ['How do I host a workshop?', 'Choose Host an event and sign in with a verified account. Hosts choose the capacity, deposit and cancellation window. Leave the seat limit blank for an open event.'],
         ].map(([q,a])=><details key={q}><summary>{q}<Plus weight="duotone"/></summary><p>{a}</p></details>)}</div>
       </section>
     </main>

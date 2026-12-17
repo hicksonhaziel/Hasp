@@ -13,6 +13,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {useTheme} from './ThemeProvider';
+import {SiteFooter} from './SiteFooter';
 import { HaspWordmark } from './HaspWordmark';
 
 const NAV_LINKS = [
@@ -170,6 +171,7 @@ export function AppShell({
       </header>
 
       <div className="flex-1 pb-14">{children}</div>
+      {(pathname==='/'||pathname==='/trust')&&<SiteFooter/>}
     </div>
   );
 }

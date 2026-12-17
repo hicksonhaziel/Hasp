@@ -41,10 +41,19 @@ export default function DepositGuide(){
     <section className="guide-questions">
       <h2>Before you confirm</h2>
       <details open><summary>Am I using real money?</summary>
-        <p>Hasp runs on a test network. HUSD is a test asset with no cash value. When you choose demo funds, Hasp provides them and controls the paying account. You spend nothing.</p>
+        <p>Only use test funds here. The host chooses test CKB, HUSD, SUSD or RUSD. HUSD has no cash value. Some currencies may be unavailable if there’s no route or funding left.</p>
+      </details>
+      <details><summary>Do I need to create a wallet?</summary>
+        <p>No. You can scan the invoice or copy it to a Fiber testnet wallet that supports the event currency. Signing in with a CKB wallet won’t pay the deposit. If you choose Hasp wallet, a passkey protects your keys on this device. First setup opens a payment channel and may take a few minutes.</p>
+      </details>
+      <details><summary>What should I keep safe?</summary>
+        <p>Keep the same browser, site data and passkey until your payment is resolved. Leave the wallet tab open. An encrypted key download alone cannot recover an active channel. Never share a sign-in code or send anyone your keys.</p>
       </details>
       <details><summary>Who controls the deposit?</summary>
-        <p>If you use your own compatible Fiber wallet, you approve the payment there. Hasp can release or collect the hold under the event’s rules. Read the cancellation cutoff and no-show policy first.</p>
+        <p>You approve the payment in your wallet. In a private demo with shared test funds, Hasp operates the payer. Hasp can release or collect the hold under the event’s rules. Read the cancellation cutoff and no-show policy first.</p>
+      </details>
+      <details><summary>Who sees my information?</summary>
+        <p>Your host and authorised staff can see the guest information they need for check-in. Hasp stores your reservation, attendance and payment references. Channel funding is public on CKB testnet. Keep ticket codes private and use test details for rehearsals.</p>
       </details>
       <details><summary>My balance hasn’t changed. What now?</summary>
         <p>A release receipt means the cancellation was confirmed. Your wallet may take longer to show spendable funds. Network recovery can take days. Check the wallet you paid from for the final balance and fees. Don’t pay again while the outcome is unclear.</p>
