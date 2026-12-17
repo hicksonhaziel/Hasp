@@ -1530,6 +1530,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       const cloned = await cloneOrRecurEvent({
         pool: deps.pool,
         sourceSlug: slug,
+        limits: deps.config,
         shiftDays: body.shiftDays,
         titleOverride: body.title,
         asTemplate: body.asTemplate,

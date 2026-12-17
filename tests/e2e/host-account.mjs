@@ -92,6 +92,8 @@ assert.ok(details.organisation_logo.startsWith('/api/artwork/'));
 const update='events/'+event.slug+'/flyer';
 await call(update,{flyer:photo},'PATCH');
 assert.notEqual((await call('events/'+event.slug)).event.cover_image_url,event.cover_image_url);
+// A weekly copy cannot ask for an immediate lock that exceeds the hold cap.
+await assert.rejects(call('events/'+event.slug+'/clone',{shiftDays:7}),/clone 400/);
 const cloned=await call('events/'+event.slug+'/clone',{shiftDays:1});
 assert.equal(cloned.cover_image_url,(await call('events/'+event.slug)).event.cover_image_url);
 await call(update,{flyer:null},'PATCH');

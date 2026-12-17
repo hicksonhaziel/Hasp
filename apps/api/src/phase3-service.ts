@@ -4,6 +4,8 @@ import { compareAttendance, type Assignment } from './attendance.js';
 import { randomUUID } from 'node:crypto';
 import type { DbPool } from '@hasp/db';
 import {
+  validateEventCommitmentSettings,
+  type EventValidationInput,
   assessChannelLiquidity,
   computeCreditAllocation,
   computeKickbackDistribution,
@@ -379,6 +381,7 @@ export async function getLiquidityReport(
 export async function cloneOrRecurEvent(params: {
   pool: DbPool;
   sourceSlug: string;
+  limits: Pick<ApiConfig, 'provenMaxHoldDeltaMs' | 'safetyMarginMs'>;
   shiftDays?: number;
   titleOverride?: string;
   asTemplate?: boolean;
@@ -392,6 +395,21 @@ export async function cloneOrRecurEvent(params: {
   const shiftMs = (params.shiftDays ?? 7) * 24 * 3600_000;
   const newStart = new Date((src.starts_at as Date).getTime() + shiftMs);
   const newEnd = new Date((src.ends_at as Date).getTime() + shiftMs);
+  const nowMs = Date.now();
+  if (!Number.isFinite(newStart.getTime()) || newStart.getTime() <= nowMs) {
+    throw new Error('Choose a future date in the event editor.');
+  }
+  const validation = validateEventCommitmentSettings({
+    startsAtMs: newStart.getTime(), endsAtMs: newEnd.getTime(), nowMs,
+    mode: src.mode as EventValidationInput['mode'],
+    depositShannons: BigInt(String(src.deposit_amount_shannons)),
+    lockWindowHours: Number(src.lock_window_hours),
+    graceMinutes: Number(src.grace_minutes),
+    cancelCutoffHours: Number(src.cancel_cutoff_hours),
+    maxProvenHoldMs: params.limits.provenMaxHoldDeltaMs,
+    safetyMarginMs: params.limits.safetyMarginMs,
+  });
+  if (!validation.valid) throw new Error(validation.errors.join(' '));
   const newSlug = `${baseTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${newId.slice(0, 6)}`;
 
   await params.pool.query(
