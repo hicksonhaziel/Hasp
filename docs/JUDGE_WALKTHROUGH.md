@@ -27,7 +27,7 @@ Only after Haze approves publication, open [Create an event](https://www.hasp.lo
 
 Select **Review event**, inspect deadlines, then **Publish event** only with approval. Copy the resulting invitation URL. Open it signed out on a phone, check that it shows the name field, amount and terms without a pairing request, and verify the host can provide a code. Remove the live link from judge instructions if the event fills, expires or loses funding. A guest without a host present should use the walkthrough.
 
-On this branch the first possible lock through event end, grace and ten minutes for settlement and safety must fit within seven days. For later dates choose **Closer to the event** with a shorter window. This branch has not been deployed.
+The first possible lock through event end, grace and ten minutes for settlement and safety must fit within seven days. For later dates choose **Closer to the event** with a shorter window. Verify the live deployment before promising a particular schedule.
 
 ## Record one payment
 
@@ -43,7 +43,7 @@ Use an isolated funded deployment for rehearsals. Use the public site only for a
 1. Use a dedicated host account at `/organiser/new` on the chosen deployment. Use test details because publication is public. Set a capacity of one, choose 2 HUSD and lock at RSVP. Choose a start far enough ahead for the early cancellation cutoff and a short event within the allowed hold window.
 2. Open the invitation in a separate guest profile. Show the amount and policy before entering the guest name. Verify the account and reserve. A waitlisted profile should see no payment request.
 3. Choose the optional Hasp wallet with a PRF-capable passkey. Google or email verifies the guest's account. The passkey protects the local payment wallet. A compatible external Fiber wallet can use the same invoice, but that path has not been independently verified. Record the initial funding and channel confirmation separately if they take time. Never show keys or authentication codes. A returning guest should unlock the original browser profile.
-4. Approve **Lock 2 HUSD** and wait for the locked ticket. In the host room, open the rotating venue code. Scan it from the guest ticket or use **Enter venue code instead**. Wait for the release receipt and compare the host's arrival count. Show the same payment reference where available.
+4. Approve **Lock 2 HUSD** and wait for the locked ticket. In the host room, open **Venue screen**. On one laptop, choose **Copy venue code** and paste it under **Enter venue code instead** on the guest ticket before it rotates. Keep active codes out of the recording. Wait for the release receipt and compare the host's arrival count. Show the same payment reference where available.
 5. Reconcile the result before closing the rehearsal. If a hold is uncertain, leave the browser connected and investigate. Do not pay twice. With **Closer to the event**, guests reserve first and return to lock when the confirmation window opens.
 
 ## Show the waitlist benefit
