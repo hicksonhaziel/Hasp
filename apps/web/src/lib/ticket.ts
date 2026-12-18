@@ -46,6 +46,13 @@ export function confirmationDeadline(c:Pick<Ticket,'claim_expires_at'|'lock_wind
     .filter((value):value is string=>!!value).map(value=>Date.parse(value)));
 }
 
+// An invalid timestamp makes both ordinary deadline comparisons false.
+export function canConfirmInvoice(c:Pick<Ticket,'claim_expires_at'|'lock_window_closes_at'|'event_ends_at'>,expiry?:string,now=Date.now()){
+  if(!expiry || !c.event_ends_at)return false;
+  const deadline=confirmationDeadline(c,expiry);
+  return Number.isFinite(deadline) && now<deadline;
+}
+
 // Keep invitation guidance aligned with the wallet button and browser funding limits.
 export function supportsHaspWallet(asset:string,raw:string){
   const amount=BigInt(raw);

@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Wallet,DownloadSimple,CheckCircle} from '@phosphor-icons/react';
 import {apiFetch,formatAssetAmount} from '@/lib/api';
-import {confirmationDeadline,type TicketData} from '@/lib/ticket';
+import {canConfirmInvoice,type TicketData} from '@/lib/ticket';
 import {BrowserWallet,loadWallet,walletRoute} from '@/lib/hasp-wallet';
 import {legacyKeys,passkeyKeys,storageKey} from '@/lib/wallet-vault';
 
@@ -77,8 +77,10 @@ export function HaspWallet({data,refresh,disabled}:{data:TicketData;refresh:()=>
       setError(err instanceof Error&&err.message==='download'?'Wallet download interrupted. Check your connection and unlock again.':
         err instanceof Error&&err.message==='offline'?'Couldn’t connect to Hasp. Check your connection and try again.':
         err instanceof Error&&err.message==='confirmation'?'Your channel is still opening. Unlock again to check its progress.':
-        err instanceof Error&&err.message==='PRF unavailable'?'This passkey can’t protect wallet keys. Try another device or pay by QR.':
-        err instanceof DOMException&&err.name==='NotAllowedError'?'Passkey cancelled or unavailable. You can still use a Fiber wallet.':
+        err instanceof Error&&err.message==='PRF unavailable'?'This passkey provider doesn’t support wallet encryption (PRF). Choose another compatible provider or use a funded Fiber wallet.':
+        err instanceof DOMException&&err.name==='NotAllowedError'?(stored
+          ? 'Use your original passkey and browser profile. Keep your site data.'
+          : 'Passkey cancelled or unavailable. Try this device or a compatible password manager.'):
         err instanceof DOMException&&err.name==='OperationError'?'That didn’t unlock your saved wallet.':
         'Wallet setup paused. Try again here or use another Fiber wallet.');
     }finally{setLoading(false);setStep('')}
@@ -92,7 +94,7 @@ export function HaspWallet({data,refresh,disabled}:{data:TicketData;refresh:()=>
       const {commitment:ticket,invoice:i}=await apiFetch<TicketData>(path);
       if(!i||i.asset!==c.asset||i.amount_raw!==c.deposit_amount_shannons||i.fiber_status!=='Open'||
         !i.invoice_address.startsWith('fibt')||ticket.state!=='LOCK_PENDING'||
-        Date.now()>=confirmationDeadline(ticket,i.final_expiry_at))throw Error('expired');
+        !canConfirmInvoice(ticket,i.final_expiry_at))throw Error('expired');
       setStep('Locking your deposit');
       const result=await node.current.pay(i.invoice_address,i.payment_hash);
       if(result.status==='Failed')throw Error('failed');
@@ -123,7 +125,10 @@ export function HaspWallet({data,refresh,disabled}:{data:TicketData;refresh:()=>
       <span className="ml-auto font-mono text-xs">{finished||sent?'FIBER':balance!==undefined?formatAssetAmount(balance,c.asset):'TESTNET'}</span></div>
     {loading?<div role="status"><span className="wallet-pulse"/>{step}<p className="pass-muted">{step==='Loading wallet software'?'The first download can take a while. Keep this tab open.':'Keep this tab open while we connect.'}</p></div>
     :balance===undefined?<div className="pass-form">
-      <p>{stored?'Unlock your saved wallet to connect to '+c.asset+'.':'Use your fingerprint, face or device PIN. Your keys stay in this browser.'}</p>
+      <p>{stored?'Unlock your saved wallet to connect to '+c.asset+'.':'Choose this device or a compatible password manager. Your wallet keys stay in this browser.'}</p>
+      {!stored&&<details><summary>Asked to use a phone?</summary>
+        <p>Go back in the passkey prompt and look for this device or Google Password Manager. On Chrome, use a regular signed-in profile. If only a phone is offered, you can still use a funded Fiber wallet.</p>
+      </details>}
       {!finished&&<p className="pass-muted">First setup opens a testnet channel for {c.asset}. One grant per day while funds last. Nothing is locked until you approve.</p>}
       {legacy?<form className="pass-form" onSubmit={ev=>{
         ev.preventDefault();const form=ev.currentTarget;const pass=String(new FormData(form).get('pass'));form.reset();void start(pass);

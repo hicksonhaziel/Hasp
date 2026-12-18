@@ -22,12 +22,15 @@ export async function passkeyKeys(existing?:Uint8Array){
   if(vault&&vault.version!==2)throw Error('Unknown wallet');
   const salt=vault?decode(vault.salt):random(32);
   const extensions={prf:{eval:{first:salt}}};
+  // Prefer this device without excluding roaming authenticators.
+  const preference={hints:['client-device']};
   let id=vault?decode(vault.credential):undefined;
   let material:BufferSource|undefined;
   if(!id){
     const created=await navigator.credentials.create({publicKey:{
       challenge:random(32),rp:{name:'Hasp'},user:{id:random(32),name:'Hasp wallet',displayName:'Hasp testnet wallet'},
       pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      ...preference,
       authenticatorSelection:{userVerification:'required',residentKey:'required'},
       extensions,attestation:'none'
     }}) as PublicKeyCredential|null;
@@ -39,7 +42,7 @@ export async function passkeyKeys(existing?:Uint8Array){
   }
   if(!material){
     const assertion=await navigator.credentials.get({publicKey:{
-      challenge:random(32),allowCredentials:[{id,type:'public-key'}],userVerification:'required',extensions
+      challenge:random(32),...preference,allowCredentials:[{id,type:'public-key'}],userVerification:'required',extensions
     }}) as PublicKeyCredential|null;
     if(!assertion||encode(new Uint8Array(assertion.rawId))!==encode(id))throw Error('Cancelled');
     material=assertion.getClientExtensionResults().prf?.results?.first;

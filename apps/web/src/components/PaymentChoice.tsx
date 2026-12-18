@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, Check, Copy, ShareNetwork, Wallet } from '@phosphor-icons/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { dateLabel } from './PassLayout';
-import { confirmationDeadline, type TicketData } from '@/lib/ticket';
+import { canConfirmInvoice, confirmationDeadline, type TicketData } from '@/lib/ticket';
 
 export function PaymentChoice({data, amount, busy, act, offline}:{
   data:TicketData; offline:boolean; amount:string; busy:string;
@@ -32,7 +32,7 @@ export function PaymentChoice({data, amount, busy, act, offline}:{
   },[payment]);
   const seconds=Math.ceil((deadline-now)/1000);
   const blocked=offline||!Number.isFinite(deadline)||seconds<=0||
-    (invoice&&(!payment?.startsWith('fibt')||invoice.asset!==c.asset||invoice.amount_raw!==c.deposit_amount_shannons||invoice.fiber_status!=='Open'));
+    (invoice&&(!canConfirmInvoice(c,invoice.final_expiry_at,now)||!payment?.startsWith('fibt')||invoice.asset!==c.asset||invoice.amount_raw!==c.deposit_amount_shannons||invoice.fiber_status!=='Open'));
   if(blocked)return <div className="pass-act">
     <p>{seconds<=0?'The confirmation window has closed.':'Waiting for an up-to-date payment status.'} Don’t send a payment. If you already paid, keep your wallet receipt.</p>
     <button type="button" className="pass-secondary" disabled={!!busy} onClick={()=>act('sync')}>Check status</button>

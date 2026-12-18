@@ -46,6 +46,10 @@ export default function DepositGuide(){
       <details><summary>Do I need to create a wallet?</summary>
         <p>Free reservations need no wallet. For a deposit, you can scan or copy the invoice into a funded Fiber testnet wallet that supports the event currency. Signing in with a CKB wallet won’t pay the deposit. If you choose Hasp wallet, a passkey protects your keys on this device. First setup opens a payment channel and may take a few minutes.</p>
       </details>
+      <details id="laptop"><summary>Can I use a laptop without a phone?</summary>
+        <p>Yes, if your browser offers a passkey that supports wallet encryption (PRF). In a regular Chrome profile, sign in to Chrome and enable saving passkeys in Google Password Manager. If a phone QR appears, go back and choose the password manager or this device if offered.</p>
+        <p>Already have a wallet? Use the original profile and passkey. Your wallet data stays in that browser. For check-in, you can type the venue code.</p>
+      </details>
       <details><summary>What should I keep safe?</summary>
         <p>Keep the same browser, site data and passkey until your payment is resolved. Leave the wallet tab open. An encrypted key download alone cannot recover an active channel. Never share a sign-in code or send anyone your keys.</p>
       </details>
