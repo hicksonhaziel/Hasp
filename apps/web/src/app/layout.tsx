@@ -10,6 +10,7 @@ import '@fontsource/red-hat-mono/600.css';
 import '@fontsource/red-hat-mono/700.css';
 import { AppShell } from '@/components/AppShell';
 import { MotionProvider } from '@/components/MotionProvider';
+import { SiteAnalytics } from '@/components/SiteAnalytics';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import './globals.css';
 
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <AppShell>{children}</AppShell>
           </MotionProvider>
         </ThemeProvider>
+        <SiteAnalytics />
       </body>
     </html>
   );
