@@ -1,5 +1,13 @@
 # Verification history
 
+## December 18 · Laptop and wallet checks
+
+The production build, workspace type checks, 70 tests and isolated host account suite passed. The production dependency audit reported one low advisory. The evidence verifier checked five earlier chain transactions. These checks used a fresh PostgreSQL container and a loopback mail inbox.
+
+- **Wallet.** Chrome 150 created and reopened an encrypted vault with a virtual CTAP2 passkey and PRF. Unit tests checked the device preference, cancelled unlock, mismatched credential, unsupported PRF and invalid invoice deadlines. The browser controls which providers it offers. No personal passkey or funded wallet was used.
+- **Check-in.** Separate host and guest profiles completed free admission at 390 × 844 and 1366 × 768. The mobile run used **Copy venue code** on the authenticated host screen. The desktop run disabled the clipboard API in the test browser and exercised manual selection. Both entered the code through the guest form, rejected an invalid code, accepted the current code and blocked a duplicate. The live room counted one arrival in each event. No camera was used.
+- **Limits.** A missing route left the HUSD reservation awaiting confirmation. The free receipt proves attendance only. The last recorded hosted hold and release remains the [December 16 run](../evidence/hosted-checkin-dec16.json).
+
 ## December 17 · Quest 3 branch rehearsal
 
 **Read-only hosted check.** Fresh Chrome at 390 × 844 showed no upcoming events. The synth invitation was over. The API reported operational, the invitation had no pairing requirement and the walkthrough opened without sign-in. No public reservation or payment was attempted.

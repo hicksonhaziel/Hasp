@@ -6,7 +6,7 @@ The hosted check-in establishes that a browser can lock and release a deposit. T
 
 | Area | Working evidence | Partial or unverified |
 |---|---|---|
-| Guest entry | Public [walkthrough](https://www.hasp.lol/trust) without login. Local email sign-in, free ticket, cancellation and typed check-in. | No open hosted sample at review time. New fallback links and clearer deadlines are branch changes. |
+| Guest entry | Public [walkthrough](https://www.hasp.lol/trust) without login. Local email sign-in, free ticket, cancellation and typed check-in. | No open hosted sample at review time. Verify current invitations and funding before sharing a live link. |
 | Guest payment | [Hosted HUSD](../evidence/hosted-checkin-dec16.json) with a browser node, operator grant and virtual passkey. [Early release](../evidence/browser-wallet-dec16.json) tested separately. | Physical camera, independent payer and recovery across devices remain unverified. PRF, gateway, funding and liquidity constrain onboarding. |
 | Host operations | Local publication, retry, staff permissions, branding, waitlist mail and ticket recovery. [Replacement arrival](../evidence/seat-recovery-dec15.json) measured separately. | An offer or confirmed seat alone cannot count as a recovered arrival. Door staffing and repeat use need field observation. |
 | Fiber controls | Receiver verifies hold, cancellation and settlement. [Recorded node tests](../evidence/README.md) cover HUSD, CKB and SUSD with different payers. Engine guards expiry. | RUSD lacks a funded proof. New settlement timing passed engine tests only. The operator controls resolution and the host supplies attendance. |
