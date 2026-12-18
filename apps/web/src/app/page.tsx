@@ -184,8 +184,8 @@ export default function HomePage() {
 
         <div key={filter} className="host-enter mt-6 border-t border-[#c9d5ff]">
           {loading ? <div className="pass-loading" aria-label="Loading events" role="status"/> :
-            failed ? <p role="alert" className="py-7">The event service is temporarily unavailable. <button className="underline" onClick={()=>location.reload()}>Try again</button></p> :
-            !filteredEvents.length ? <p className="py-7">No upcoming events here yet. {filter!=='all' && <button className="underline" onClick={()=>setFilter('all')}>Show all</button>}{filter==='all'&&<Link href="/organiser/new" className="pass-link">Host a workshop</Link>}</p> :
+            failed ? <p role="alert" className="py-7">The event service is temporarily unavailable. <button className="underline" onClick={()=>location.reload()}>Try again</button> <Link href="/trust" className="pass-link">Try the deposit walkthrough</Link></p> :
+            !filteredEvents.length ? <p className="py-7">No upcoming events here yet. {filter!=='all' && <button className="underline" onClick={()=>setFilter('all')}>Show all</button>}{filter==='all'&&<><Link href="/trust" className="pass-link">Try the deposit walkthrough</Link> · <Link href="/organiser/new" className="pass-link">Host a workshop</Link></>}</p> :
             [...filteredEvents].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)).map(ev=>{
               const remaining=ev.capacity===null?Infinity:Math.max(0,ev.capacity-Number(ev.registered_count));
               return <Link key={ev.id} href={'/events/'+ev.slug} className="listing">

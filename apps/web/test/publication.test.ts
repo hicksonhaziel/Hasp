@@ -24,3 +24,12 @@ it('keeps registration open without a limit and preserves the chosen currency',(
   expect(publicationBody({...draft,capacity:'25'},'bounded').capacity).toBe(25);
   expect(publicationIssue({...draft,capacity:'0'},0,now)).toBeTruthy();
 });
+it('reserves time after grace and allows later confirmation for distant events',()=>{
+  const end=localInput(new Date(now+7*86400000-40*60000));
+  const nearLimit={...draft,end};
+  expect(publicationIssue(nearLimit,1,now)).toBe('');
+  expect(publicationIssue({...nearLimit,graceMinutes:'31'},1,now)).toContain('Closer');
+  const later={...nearLimit,mode:'confirm_to_lock',start:localInput(new Date(Date.parse(end)-3600000))};
+  expect(publicationIssue({...later,lockWindowHours:'168'},1,now-60000)).toContain('later');
+  expect(publicationIssue(later,1,now-60000)).toBe('');
+});

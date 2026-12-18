@@ -1,3 +1,6 @@
+// Give the host time to act after grace, before the pre-expiry guard closes.
+export const SETTLEMENT_WINDOW_MS = 5 * 60_000;
+
 export interface HoldExpiryParams {
   nowMs: number;
   eventEndsAtMs: number;
@@ -18,7 +21,7 @@ export interface HoldExpiryResult {
  * Compute Fiber hold invoice `final_expiry_delta` clamped to proven network bounds (`ENG-03`).
  */
 export function computeHoldExpiryDelta(params: HoldExpiryParams): HoldExpiryResult {
-  const desiredExpiresAtMs = params.eventEndsAtMs + params.graceDurationMs + params.safetyMarginMs;
+  const desiredExpiresAtMs = params.eventEndsAtMs + params.graceDurationMs + SETTLEMENT_WINDOW_MS + params.safetyMarginMs;
   const desiredDeltaMs = desiredExpiresAtMs - params.nowMs;
 
   let clampedToMin = false;

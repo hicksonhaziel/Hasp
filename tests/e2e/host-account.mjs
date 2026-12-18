@@ -33,7 +33,7 @@ const inbox=createServer(socket=>{
     } else {
       // Undo SMTP dot stuffing before joining quoted-printable soft breaks.
       message+=line.replace(/^\.\./,'.')+'\r\n';
-      if(line.startsWith('Enter '))code=line.match(/Enter (\d{6})/)?.[1];
+      if(line.startsWith('Enter '))code??=line.match(/Enter (\d{6})/)?.[1];
     }
    }else if(line==='DATA'){body=true;socket.write('354 ready\r\n')}
    else if(line==='QUIT')socket.end('221 done\r\n');
@@ -51,7 +51,7 @@ config.publicWebUrl='https://hasp.example.invalid';
 config.smtpUrl='smtp://127.0.0.1:'+inbox.address().port;
 const {app}=await buildServer({pool,config});
 try{
-const email='local-signin-'+Date.now()+'@example.invalid';
+const email='local-signin-'+Date.now()+'@example.test';
 const requestedAt=Date.now();
 const send=await app.inject({method:'POST',url:'/api/auth/code',payload:{email}});
 assert.equal(send.statusCode,200);
@@ -92,6 +92,8 @@ assert.ok(details.organisation_logo.startsWith('/api/artwork/'));
 const update='events/'+event.slug+'/flyer';
 await call(update,{flyer:photo},'PATCH');
 assert.notEqual((await call('events/'+event.slug)).event.cover_image_url,event.cover_image_url);
+// A weekly copy cannot ask for an immediate lock that exceeds the hold cap.
+await assert.rejects(call('events/'+event.slug+'/clone',{shiftDays:7}),/clone 400/);
 const cloned=await call('events/'+event.slug+'/clone',{shiftDays:1});
 assert.equal(cloned.cover_image_url,(await call('events/'+event.slug)).event.cover_image_url);
 await call(update,{flyer:null},'PATCH');
@@ -130,9 +132,9 @@ async function signIn(email) {
     return response.json();
   };
 }
-const helperEmail='door-'+crypto.randomUUID()+'@example.invalid';
-const managerEmail='manager-'+crypto.randomUUID()+'@example.invalid';
-const guestEmail='guest-'+crypto.randomUUID()+'@example.invalid';
+const helperEmail='door-'+crypto.randomUUID()+'@example.test';
+const managerEmail='manager-'+crypto.randomUUID()+'@example.test';
+const guestEmail='guest-'+crypto.randomUUID()+'@example.test';
 await assign(event,helperEmail,'checkin_staff');
 await assign(other.event,managerEmail,'admin');
 const helper=await signIn(helperEmail);
@@ -161,6 +163,25 @@ await manager(team(other.event),{email:guestEmail,role:'admin'});
 assert.deepEqual(await roles(guest),[[other.event.organisation_id,'admin']]);
 assert.deepEqual((await call(team(event))).members.map(m=>m.email).sort(),[email,helperEmail].sort());
 console.log('Separate accounts, independent rosters, door access, role changes and repeated saves passed.');
+// A future deposit reservation and a free pass both start in REGISTERED.
+for(const free of [false,true]){
+  const {event:room}=await call('events',{...publication,flyer:undefined,requestId:crypto.randomUUID(),
+    organisationId:event.organisation_id,mode:free?'baseline_off':'confirm_to_lock',
+    lockWindowHours:1,depositCkb:free?'0':'2'});
+  const base='events/'+room.slug;
+  const {commitment:seat}=await guest(base+'/rsvp',{name:'Guest',email:guestEmail});
+  assert.equal(seat.state,'REGISTERED');
+  const path='commitments/'+seat.id;
+  const scan={method:'venue_qr',venueToken:(await call(base+'/venue-qr')).token};
+  if(free)assert.equal((await guest(path+'/checkin',scan)).invoiceStatus,'NoDeposit');
+  await assert.rejects(guest(path+'/checkin',scan),/checkin 400/);
+  const ticket=await guest(path);
+  assert.equal(ticket.commitment.state,free?'RELEASED':'REGISTERED');
+  assert.equal(ticket.invoice,null);
+  const proofs=await pool.query('SELECT id FROM checkins WHERE commitment_id=$1',[seat.id]);
+  assert.equal(proofs.rowCount,free?1:0);
+}
+console.log('Free admission, duplicate entry and delayed deposit checks passed.');
 const {commitment}=await call('events/'+event.slug+'/rsvp',{name:'Local guest',email});
 const waiting=await guest('events/'+event.slug+'/rsvp',{name:'Waiting guest',email:guestEmail});
 assert.equal(waiting.registrationStatus,'WAITLISTED');

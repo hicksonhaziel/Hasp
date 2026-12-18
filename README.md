@@ -1,32 +1,34 @@
-# **Hasp**
+# Hasp
 
-**Event registration, refundable deposits and live attendance on Nervos Fiber Network.**
+**Refundable seat deposits for free workshops on Nervos Fiber Network**
 
-[Open Hasp](https://www.hasp.lol/) · **[Run locally](#local-setup)** · [Architecture](#architecture) · [Payment evidence](#what-we-verified) · [Documentation](docs/README.md)
+[Try the walkthrough](https://www.hasp.lol/trust) · [Open Hasp](https://www.hasp.lol/) · [Run locally](#local-setup) · [Payment evidence](#what-we-verified) · [Architecture](#architecture) · [Roadmap](docs/ROADMAP.md)
 
-Hasp helps organisers of free workshops manage limited seats. Guests can reserve a place, lock a refundable deposit and check in with a QR code. When a guest cancels early, Hasp releases the hold and offers the seat to the next person waiting.
+A workshop can have a full guest list and an unused kit. With Hasp, a guest can reserve a seat with a Fiber hold. Checking in releases the hold, and cancelling early lets someone on the waitlist take the seat.
 
-The live room tracks **offers, confirmed replacements and actual arrivals** separately. In the [one-seat rehearsal](evidence/seat-recovery-dec15.json), the recovered count moved from zero to one only when the replacement checked in.
+## Review the demo
 
-**Review Hasp:** open the [public deposit walkthrough](https://www.hasp.lol/trust) without an account, then follow the [judge walkthrough](docs/JUDGE_WALKTHROUGH.md) for the real Fiber sequence and the [evidence register](evidence/README.md) for the recorded results. The public walkthrough explains the policy; it does not move funds.
+| Start here | What to check |
+| --- | --- |
+| [Public walkthrough](https://www.hasp.lol/trust) | Select **I check in**, **I cancel** and **I miss it**. No login, reservation or payment occurs. |
+| [Recorded Fiber payment](evidence/README.md#follow-one-hosted-deposit) | Match the 2 HUSD hold to the [receipt](docs/images/guest.png). The receiver reported `Received` and then `Cancelled`. |
+| [Live interface](https://www.hasp.lol/#events) | An active invitation, verified account, funded route and host are needed for the full deposit flow. The pictured synth workshop has ended. |
+| [Local rehearsal](#6-run-a-free-check-in) | Use two browser profiles to publish, reserve and check in without a wallet. |
 
 > [!NOTE]
-> Hasp runs on **CKB testnet**. Use test funds only. HUSD is a test token issued by Hasp and has no redemption value.
+> Hasp uses **CKB testnet**. HUSD is a test token with no redemption value. The homepage animation illustrates a booking. The [judge walkthrough](docs/JUDGE_WALKTHROUGH.md) explains how to verify an actual payment.
 
-![Hasp event discovery with the pocket synth workshop](docs/images/home.png)
+![Hasp event discovery during the pocket synth rehearsal](docs/images/home.png)
 
-## Choose where to start
+## Who it helps
 
-| Goal | Start here | What you need |
-| --- | --- | --- |
-| Try the app | [Explore events](https://www.hasp.lol/#events) · [Organiser dashboard](https://www.hasp.lol/organiser) | A browser. Sign in to book or publish. |
-| Run the web app and API | [Local setup](#local-setup) | Node.js, pnpm and Docker |
-| Review the payment results | [Evidence register](evidence/README.md) | No wallet or account |
-| Run a payment yourself | [Fiber testnet setup](#fiber-testnet-setup) | Funded channels and a compatible payer |
+Hasp is for organisers of recurring workshops with limited equipment, coaches or seats. A [reported workshop turnout gap and a deposit precedent](docs/MARKET_AND_GTM.md) motivated the project. Neither establishes that Hasp improves attendance.
 
-## What you can do
+The host can distinguish **a waitlist offer**, **a confirmed replacement** and **an arrival**. In the [one-seat rehearsal](evidence/seat-recovery-dec15.json), recovery counted only when the replacement checked in. An independent pilot is still open.
 
-### As an organiser
+## How a workshop runs
+
+### Organiser workflow
 
 - **Publish an event.** Add a flyer, time, location and seat limit. Leave the limit blank for open registration.
 - **Choose a commitment policy.** Offer free registration, request a deposit at RSVP or open confirmation closer to the event.
@@ -35,10 +37,10 @@ The live room tracks **offers, confirmed replacements and actual arrivals** sepa
 
 ![Organiser event editor with flyer upload, optional capacity and live ticket preview](docs/images/host.png)
 
-### As a guest
+### Guest workflow
 
 1. **Reserve.** Choose an active invitation from [Explore events](https://www.hasp.lol/#events), review the terms and enter a ticket name. Verify your account with Google or an email code. A waitlisted guest pays nothing until offered a seat.
-2. **Confirm.** For a deposit, use the optional passkey-protected Hasp wallet or take the invoice QR or link to a compatible Fiber wallet. The browser wallet keeps its signing keys on the guest's device. First use needs a supported passkey plus a funded route; eligible test events can provide test funds. Free events skip this step.
+2. **Confirm.** For a deposit, use the optional passkey-protected Hasp wallet or take the invoice QR or link to a compatible Fiber wallet. The browser wallet keeps its signing keys on the guest's device. First use needs a supported passkey plus a funded route. Eligible test events can provide test funds. Free events skip this step.
 3. **Check in.** Show your ticket, scan the venue QR or enter the rotating code. Find your receipt in [My Tickets](https://www.hasp.lol/me).
 
 | The invitation | The receipt |
@@ -85,7 +87,7 @@ docker compose --env-file .env -f infra/docker-compose.yml up -d --wait postgres
 pnpm build
 ```
 
-PostgreSQL listens on `127.0.0.1:5433`. The build compiles the shared packages, API and Next.js app. You only need to rebuild after code or build-time configuration changes.
+Compose uses fixed container names and a fixed subnet. On a machine with a previous installation, check stopped containers too. Use [isolated PostgreSQL](docs/LOCAL_SETUP.md#isolated-postgresql) if names overlap. PostgreSQL listens on `127.0.0.1:5433`. The build compiles the shared packages, API and Next.js app. You only need to rebuild after code or build-time configuration changes.
 
 ### 4. Run the two services
 
@@ -116,7 +118,7 @@ curl http://localhost:4000/api/status
 | `{"status":"degraded"}` | Expected when the Fiber nodes are offline. Check the event endpoint separately. |
 | `{"status":"operational"}` | The service can reach its required nodes. Each currency still needs a funded route. |
 
-### 6. Enable sign-in and create an event
+### 6. Run a free check-in
 
 Choose one sign-in method in the root `.env`, then restart the API.
 
@@ -125,7 +127,12 @@ Choose one sign-in method in the root `.env`, then restart the API.
 | Google | Set `GOOGLE_CLIENT_ID` and authorise `http://localhost:3000` as a JavaScript origin. |
 | Email codes | Set `SMTP_URL` and `SMTP_FROM` for a working SMTP account and approved sender. |
 
-Open [Create an event](http://localhost:3000/organiser/new). Choose **No deposit**, publish the event and open its invitation in a separate guest profile. This checks registration and the host room without requiring payment channels.
+1. In the host profile, open [Create an event](http://localhost:3000/organiser/new). Choose a future time, one seat and **No deposit**. Review, publish and copy the invitation.
+2. In a second browser profile, open the invitation, enter a name and verify a different account. Choose **Get my ticket**. There should be no wallet prompt.
+3. In the host room, open **Venue screen** and choose **Copy venue code**. On the guest ticket, choose **Enter venue code instead**, paste the current code and check in before it rotates.
+4. Expect a receipt showing no payment and one arrival in the host room. For a deposit rehearsal, follow [the funded testnet steps](docs/QA.md#repeat-on-dedicated-funded-testnet-nodes).
+
+Without a sign-in provider, open [the local walkthrough](http://localhost:3000/trust) to inspect the policy and run the [workspace checks](#verification-and-development).
 
 For hot reload while editing the frontend, stop Terminal B and run `pnpm --filter @hasp/web dev`.
 
@@ -135,7 +142,7 @@ To shut down, stop both terminals with Ctrl+C and run `docker compose --env-file
 
 ## Fiber testnet setup
 
-The hosted app already has a hub and receiving node. Follow these steps only if you want to operate your own payment environment.
+The hosted app already has a hub and receiving node. A fresh checkout has no funded channels. Follow these steps only if you want to operate your own payment environment.
 
 **Start fresh nodes** with the password generated in step 2. Never boot a stale copy of an active channel database.
 
@@ -158,6 +165,12 @@ docker compose --env-file .env -f infra/docker-compose.yml ps
 
 **Connect a payer.** For a self-hosted browser wallet, configure a secure WebSocket gateway and pin your own hub identity. The repository ships with the hosted hub identity. See [node setup](docs/LOCAL_SETUP.md#add-real-testnet-payments) and [wallet configuration](docs/BROWSER_WALLET.md) before attempting a payment.
 
+### Using a laptop without a phone
+
+For a new Hasp wallet, select **Use Hasp wallet** on a deposit ticket. After the route check, choose **Create with passkey**. If Chrome prompts for a phone, go back and look for **Google Password Manager** or **This device**. On Linux, use a regular signed-in Chrome profile with saving passkeys enabled. A compatible provider must support the WebAuthn PRF extension to protect the wallet keys.
+
+A passkey alone cannot restore channel state. Keep the original browser profile, site data and passkey. If setup is unavailable, a compatible funded Fiber wallet can use the invoice. See [wallet requirements](docs/BROWSER_WALLET.md) and [Chrome passkey settings](https://support.google.com/chrome/answer/13168025).
+
 ## Why Fiber fits a seat deposit
 
 A [Fiber hold invoice](https://www.fiber.world/docs/concept/payments/hold-invoice) reserves the deposit until attendance is resolved. When the guest checks in, the host collects nothing.
@@ -167,6 +180,8 @@ A [Fiber hold invoice](https://www.fiber.world/docs/concept/payments/hold-invoic
 | The guest approves the invoice | Waits for the receiving node to report `Received` | A locked deposit and an admission pass |
 | The guest arrives or cancels in time | Calls `cancel_invoice` and checks the result | A release receipt. No second payment is needed. |
 | The guest misses the grace period | Marks a no-show. An eligible settlement uses `settle_invoice` with the preimage. | A forfeit only after settlement is confirmed |
+
+For new events, allow seven days at most from first lock through event end, grace and ten additional minutes for resolution. [Timing details](docs/TRUST_AND_TERMS.md#timing-for-new-testnet-invoices). Your wallet balance may take time to recover after expiry.
 
 **Hasp runs the resolution service.** The browser wallet keeps its signing keys on the guest’s device. Hasp controls the receiving node and can resolve a hold. The attendance decision comes from Hasp and the host. CKB cannot establish who walked through the door.
 
@@ -223,7 +238,7 @@ pnpm test
 node evidence/verify.mjs
 ```
 
-The evidence verifier checks stored results; it does not create a payment. Run payment scenarios only in a dedicated testnet environment with an isolated database and disposable node identities. See [QA history](docs/QA.md) for prerequisites.
+The evidence verifier checks stored results without creating a payment. Run payment scenarios only in a dedicated testnet environment with an isolated database and disposable node identities. See [QA history](docs/QA.md) for prerequisites.
 
 Two optional checks use public network services. Neither initiates a payment.
 
@@ -235,7 +250,7 @@ node evidence/verify.mjs --chain
 node tests/e2e/hosted-boundary.mjs
 ```
 
-### Repository map
+## Repository map
 
 | Directory | Start here for |
 | --- | --- |
@@ -248,7 +263,7 @@ node tests/e2e/hosted-boundary.mjs
 | [tests/e2e](tests/e2e) | End-to-end scenarios, including tests that move testnet assets |
 | [evidence](evidence/README.md) | Recorded results, transaction hashes and their limitations |
 
-### Common setup issues
+## Troubleshooting
 
 | Symptom | Check first |
 | --- | --- |
@@ -257,8 +272,14 @@ node tests/e2e/hosted-boundary.mjs
 | Login does not persist | Use the same browser hostname. Check `PUBLIC_WEB_URL` and the web build's `NEXT_PUBLIC_API_URL`. |
 | Invoice exists but payment cannot route | Compare the network, token script and available liquidity on each hop. Check the ticket before retrying. |
 
-## Where this goes next
+## Pilot and distribution plan
 
-Start with recurring hands-on workshops. Ask hosts how much notice a replacement needs and count how often an offered seat becomes an actual arrival. A testnet rehearsal establishes the mechanics. It cannot establish whether deposits improve turnout.
+Start with CKB meetups and campus developer communities. Ask hosts about their last waitlist, then offer a voluntary rehearsal. Compare reminder-only registration with a deposit event. Track how many guests finish wallet setup, how many seats get filled and how much support the host provides.
+
+The next milestone is a host choosing to run a second workshop. Test willingness to pay for coordination and reporting independently of no-show collections.
+
+## Team and review access
+
+The [private repository](https://github.com/hicksonhaziel/Hasp) is maintained under [hicksonhaziel](https://github.com/hicksonhaziel). Reviewers need GitHub access to inspect the code and evidence. Public visitors can use the [hosted interface](https://www.hasp.lol/) without repository access. The [documentation index](docs/README.md) links to security, deployment and pilot materials.
 
 [Judging guide](docs/JUDGING_REVIEW.md) · [Market and acquisition](docs/MARKET_AND_GTM.md) · [Pilot worksheet](docs/PILOT_KIT.md) · [Roadmap](docs/ROADMAP.md) · [Credits](docs/CREDITS.md)

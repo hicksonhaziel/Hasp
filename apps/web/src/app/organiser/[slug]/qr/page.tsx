@@ -14,12 +14,26 @@ export default function DoorQrKioskPage(){
   const {slug}=useParams<{slug:string}>();
   return <VenueScreen key={slug} slug={slug}/>;
 }
+function VenueCode({token}:{token:string}){
+  const [result,setResult]=useState<'copied'|'manual'>();
+  async function copy(){
+    try{await navigator.clipboard.writeText(token);setResult('copied')}
+    catch{setResult('manual')}
+  }
+  return <>
+    <button type="button" className="bare" onClick={copy}><Copy weight="duotone"/>Copy venue code</button>
+    {result==='copied'&&<p role="status">Copied. Paste it into the guest ticket before the code changes.</p>}
+    {result==='manual'&&<label>Copy this code manually
+      <input readOnly className="w-full font-mono" value={token} onFocus={e=>e.target.select()}/>
+    </label>}
+  </>;
+}
+
 function VenueScreen({slug}:{slug:string}){
   const [title,setTitle]=useState('');
   const [qr,setQr]=useState<Venue>();
   const [demo,setDemo]=useState(false);
   const [failed,setFailed]=useState(false);
-  const [copied,setCopied]=useState('');
   const [now,setNow]=useState(Date.now);
   const [closed,setClosed]=useState(false);
   const running=useRef(false);
@@ -65,11 +79,7 @@ function VenueScreen({slug}:{slug:string}){
         {closed?<h2>Check-in closed</h2>:qr&&seconds>0?<>
           <QRCodeSVG value={qr.token} title="Venue check-in code" size={380} marginSize={4}/>
           <p className="serial">New code in {seconds}s</p>
-          {demo&&<button className="bare" onClick={async()=>{
-            try{await navigator.clipboard.writeText(qr.token);setCopied('Copied · paste into your ticket')}
-            catch{setCopied('Copy unavailable. Scan instead.')}
-            setTimeout(()=>setCopied(''),2400)
-          }}><Copy weight="duotone"/>{copied||'Copy venue code'}</button>}
+          <VenueCode key={qr.expiresAtMs} token={qr.token}/>
         </>:failed?<><p>Check your connection and host access.</p>
           <Link href={'/organiser/login?room='+encodeURIComponent(slug)} className="ink">Sign in</Link>
           <button className="line" onClick={refresh}>Retry</button>

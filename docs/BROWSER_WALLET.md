@@ -10,6 +10,16 @@ RSVP with a verified account on a public deposit event. Stay on the canonical ww
 
 The paired rehearsal keeps its own API and test payer. No browser grant is made for paired demo tickets. External Fiber payment remains available separately.
 
+## Laptop passkey setup
+
+The phone QR comes from the browser’s passkey chooser. Hasp [prefers the current device](https://developer.chrome.com/blog/passkeys-updates-chrome-129) but leaves other authenticators available. A compatible passkey must return PRF output. Phone pairing for a private workshop and the rotating venue QR are separate features.
+
+1. In a regular Chrome profile on Linux, sign in to Chrome. Open `chrome://password-manager/settings` and enable **Offer to save passwords and passkeys**. Signing in to Hasp alone does not sign you in to Chrome.
+2. For a new wallet, return to the same ticket and choose **Use Hasp wallet**. After the route check, choose **Create with passkey**. If a phone QR appears, go back and look for Google Password Manager or this device. Chrome may request a [Google Password Manager PIN](https://support.google.com/chrome/answer/16608973).
+3. If neither choice appears or the provider lacks PRF, cancel setup. A supported external Fiber wallet can take the invoice. Keep any existing wallet’s profile and data intact. Never clear site data to retry.
+
+[Chrome platform support](https://developers.google.com/identity/passkeys/supported-environments) · [Manage passkeys](https://support.google.com/chrome/answer/13168025)
+
 ## Deposit currencies
 
 The browser wallet selects its channel from the event asset. External wallets can use the same invoice independently. RUSD needs both reserve tokens and an incoming organiser channel. A layer-one token balance must first be made spendable in a channel with an available route to the organiser. RUSD invoice support alone does not provide that route. The organiser needs inbound RUSD liquidity.

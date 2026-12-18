@@ -1,5 +1,5 @@
 export type Ticket = {
-  id:string; state:string; registration_status:string; waitlist_position:number|null; claim_expires_at:string|null; lock_window_closes_at?:string;
+  id:string; state:string; registration_status:string; waitlist_position:number|null; claim_expires_at:string|null; lock_window_opens_at?:string; lock_window_closes_at?:string;
   demoPayment:boolean; localDemo:boolean; event_mode:string; forfeit_policy:string; attendee_name:string;
   deposit_waived:boolean; experiment_arm:string|null; hasOnlineCode:boolean; checkin_id:string|null;
   cover_image_url:string|null;organisation_name:string; event_slug:string; event_title:string; event_status:string; event_starts_at:string; event_ends_at:string;
@@ -44,4 +44,18 @@ export const ticketHeadings:Record<ReturnType<typeof ticketStage>,string> = {
 export function confirmationDeadline(c:Pick<Ticket,'claim_expires_at'|'lock_window_closes_at'|'event_ends_at'>,expiry?:string){
   return Math.min(...[c.claim_expires_at,c.lock_window_closes_at,c.event_ends_at,expiry]
     .filter((value):value is string=>!!value).map(value=>Date.parse(value)));
+}
+
+// An invalid timestamp makes both ordinary deadline comparisons false.
+export function canConfirmInvoice(c:Pick<Ticket,'claim_expires_at'|'lock_window_closes_at'|'event_ends_at'>,expiry?:string,now=Date.now()){
+  if(!expiry || !c.event_ends_at)return false;
+  const deadline=confirmationDeadline(c,expiry);
+  return Number.isFinite(deadline) && now<deadline;
+}
+
+// Keep invitation guidance aligned with the wallet button and browser funding limits.
+export function supportsHaspWallet(asset:string,raw:string){
+  const amount=BigInt(raw);
+  return ['HUSD','SUSD','CKB','RUSD'].includes(asset) && amount>0n &&
+    amount<=(asset==='CKB'?9900000000n:999000000n);
 }

@@ -561,6 +561,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       graceMinutes: body.graceMinutes,
       cancelCutoffHours: body.cancelCutoffHours,
       maxProvenHoldMs: deps.config.provenMaxHoldDeltaMs,
+      safetyMarginMs: deps.config.safetyMarginMs,
     });
     if (!validation.valid) {
       return reply.status(400).send({ error: validation.errors.join(' ') });
@@ -1161,6 +1162,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
               o.name AS organisation_name, e.cover_image_url, o.logo_url AS organisation_logo, e.slug AS event_slug, e.title AS event_title, e.deposit_amount_shannons, e.asset,
               e.starts_at AS event_starts_at, e.ends_at AS event_ends_at, e.location_or_url,
               e.status AS event_status, e.grace_minutes, e.cancel_cutoff_hours, e.credit_toward_bill,
+              c.event_starts_at - e.lock_window_hours * interval '1 hour' AS lock_window_opens_at,
               e.is_demo, e.mode AS event_mode, e.forfeit_policy, e.online_checkin_code
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
@@ -1528,6 +1530,7 @@ export async function buildServer(deps: ServerDeps): Promise<{
       const cloned = await cloneOrRecurEvent({
         pool: deps.pool,
         sourceSlug: slug,
+        limits: deps.config,
         shiftDays: body.shiftDays,
         titleOverride: body.title,
         asTemplate: body.asTemplate,

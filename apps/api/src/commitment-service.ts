@@ -263,6 +263,8 @@ export class CommitmentService {
       maxHoldDeltaMs: this.config.provenMaxHoldDeltaMs,
     });
 
+    if (expiry.clampedToMax) throw new Error('The hold would expire too soon. Try closer to the event.');
+
     const { preimageHex, paymentHash } = generatePreimageAndHash();
     const encrypted = encryptPreimage(preimageHex, this.config.preimageMasterKeyHex);
 
@@ -556,8 +558,10 @@ export class CommitmentService {
       event_ends_at: Date;
       grace_ends_at: Date;
       online_checkin_code: string | null;
+      no_deposit: boolean;
     }>(
-      `SELECT c.state, c.payment_hash, r.event_id, r.checkin_secret_nonce, c.event_ends_at, c.grace_ends_at, e.online_checkin_code
+      `SELECT c.state, c.payment_hash, r.event_id, r.checkin_secret_nonce, c.event_ends_at, c.grace_ends_at, e.online_checkin_code,
+              (e.mode='baseline_off' OR r.deposit_waived OR r.experiment_arm='reminder_only') IS TRUE AS no_deposit
        FROM commitments c
        JOIN registrations r ON r.id = c.registration_id
        JOIN events e ON e.id = r.event_id
@@ -568,13 +572,18 @@ export class CommitmentService {
     if (!info) throw new Error('Commitment not found');
 
     if (info.state === 'CHECKED_IN' || info.state === 'RELEASING' || info.state === 'RELEASED') {
-      throw new Error('Already checked in — deposit already released (duplicate scan blocked)');
+      throw new Error('Already checked in. Open the ticket for the latest status.');
     }
 
-    // Sync first in case watcher hasn't polled yet
-    if (info.state === 'LOCK_PENDING') {
-      await this.syncInvoiceState(params.commitmentId);
+    // REGISTERED also covers guests waiting for a future deposit window.
+    // Reject before consuming the venue code or recording attendance.
+    const state = info.state === 'LOCK_PENDING'
+      ? (await this.syncInvoiceState(params.commitmentId))?.state
+      : info.state;
+    if (state !== 'LOCKED' && !(state === 'REGISTERED' && info.no_deposit)) {
+      throw new Error('This ticket is not ready for check-in. Check your reservation status.');
     }
+    if (Date.now() > info.grace_ends_at.getTime()) throw new Error('Check-in has ended.');
 
     let tokenRef: string | null = null;
     if (params.method === 'venue_qr') {

@@ -13,3 +13,7 @@
 **After release.** A receipt reports invoice cancellation. Check the paying wallet for the available balance and fees. Keep the original browser and channel state. Never send a second payment just because a balance update is delayed.
 
 **Privacy.** Hosts should collect only the guest information needed, restrict exports and agree on a retention period before inviting participants. Funding transactions are public. Keep ticket links, personal codes and staff credentials private. See [security and incident response](SECURITY.md).
+
+## Timing for new testnet invoices
+
+The earliest lock must leave room within seven days for the event, check-in grace, five minutes for a host decision and a final five-minute safety margin. Choose **Closer to the event** and shorten the confirmation window if needed. The network minimum can extend short holds. The scheduler flags missed check-ins after grace. A host must request collection while eligible, and the engine blocks settlement in the final safety margin. Expiry alone does not confirm a spendable wallet balance.

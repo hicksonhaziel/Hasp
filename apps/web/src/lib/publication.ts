@@ -22,7 +22,13 @@ export function publicationIssue(d:Draft,step:number,now=Date.now()){
   if(d.eventType==='online'&&!/^https?:\/\/[^\s/]+/i.test(d.locationOrUrl.trim()))return 'Enter a meeting link starting with https:// or http://.';
   if(step===0||d.mode==='baseline_off')return '';
   if(!/^\d{1,10}(\.\d{1,8})?$/.test(d.depositCkb)||Number(d.depositCkb)<=0)return 'Enter a positive deposit with up to eight decimal places.';
-  if(d.mode==='lock_at_rsvp'&&end-now>7*86400000)return 'For events ending more than a week away, choose confirmation closer to the event.';
+  // Match the engine's five-minute settlement window and five-minute safety margin.
+  const firstLock=d.mode==='lock_at_rsvp'?now:Math.max(now,start-Number(d.lockWindowHours)*3600000);
+  if(end+(Number(d.graceMinutes)+10)*60000-firstLock>7*86400000){
+    return d.mode==='lock_at_rsvp'
+      ? 'Choose Closer to the event. The seven-day hold must cover check-in plus ten minutes for settlement and safety.'
+      : 'Ask for confirmation later or shorten the event. Allow seven days at most through check-in plus ten minutes.';
+  }
   if(d.forfeitPolicy==='split'&&Number(d.organiserPct)+Number(d.kickbackPct)+Number(d.donationPct)!==100)return 'The shares must add up to 100%.';
   return '';
 }
