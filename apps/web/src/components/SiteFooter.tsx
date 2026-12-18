@@ -23,6 +23,12 @@ export function SiteFooter(){
     </div>
     <div className="foot-note"><LockOpen weight="duotone" size={20} aria-hidden/>
       <span>CKB testnet · Only use test funds</span>
+      <span>
+        © {new Date().getFullYear()} Hasp. All rights reserved. Built by{' '}
+        <a href="https://github.com/JesseJohn7" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Jesse</a>
+        {' '}and{' '}
+        <a href="https://github.com/hicksonhaziel" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Hickson</a>.
+      </span>
     </div>
   </footer>;
 }
