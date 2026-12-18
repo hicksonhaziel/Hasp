@@ -1,10 +1,10 @@
 # Release checks
 
-The current target is a hosted testnet demonstration. [Evidence](../evidence/README.md) identifies which results came from a local rehearsal.
+The [final demo](https://youtu.be/6YDOnkwzcDA) shows the hosted testnet flow on Android. [Evidence](../evidence/README.md) identifies which results came from a local rehearsal.
 
 | Area | Checked | Still to establish |
 |---|---|---|
-| Hosted payment | HUSD channel, hold, venue code, cancellation, receipt, zero payouts | Independent wallet, physical camera and another device family |
+| Hosted payment | Android QR scan and release of 2 SUSD, plus a separate Chrome check-in with 2 HUSD and a typed code | Independent wallet, camera permission recovery and another device family |
 | Routes | Native CKB and SUSD paid and cancelled through the test nodes | RUSD inbound liquidity and a funded release |
 | Identity | Hosted email accepted and reported delivered, origin and access checks | Unassisted guest onboarding across inbox providers |
 | Roles | Local account separation and role changes, hosted anonymous denials | Repeat the full member matrix on the hosted deployment |

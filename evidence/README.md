@@ -2,6 +2,12 @@
 
 The records below come from separate runs. Match the environment and payer before comparing them. Timestamps are UTC. All token movements used testnet.
 
+## Android check-in · December 18
+
+In the [final demo](https://youtu.be/6YDOnkwzcDA), a guest [approves a 2 SUSD hold](https://youtu.be/6YDOnkwzcDA?t=49) in Hasp’s passkey wallet on CKB testnet. The guest [scans the rotating venue QR](https://youtu.be/6YDOnkwzcDA?t=70) on Android. The [receipt and host view](https://youtu.be/6YDOnkwzcDA?t=83) show one arrival, a released deposit and 0 SUSD collected. The cancelled invoice leaves the attendance record intact.
+
+This is an edited recording of a team-run test. The [waitlist animation](https://youtu.be/6YDOnkwzcDA?t=108) uses the [December 15 HUSD results](seat-recovery-dec15.json). The transaction and payment hash below identify a different HUSD payment.
+
 ## Follow one hosted deposit
 
 On December 16, a QA guest reserved a seat on [Hasp](https://www.hasp.lol). Chrome created a passkey-protected wallet on a new browser node. The guest approved **2 HUSD**. The organiser node saw `Received`. Entering the rotating venue code returned HTTP 200. The invoice changed to `Cancelled`, the ticket became `RELEASED` and the event had zero payouts.

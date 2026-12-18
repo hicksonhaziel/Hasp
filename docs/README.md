@@ -1,5 +1,7 @@
 # Hasp documentation
 
+[Watch the Android demo](https://youtu.be/6YDOnkwzcDA) · [Try the guest guide](https://www.hasp.lol/trust) · [Compare the test runs](../evidence/README.md)
+
 | If you want to… | Start here | Go deeper |
 |---|---|---|
 | Review the product | [Walkthrough](JUDGE_WALKTHROUGH.md) | [Judging criteria](JUDGING_REVIEW.md) · [Evidence register](../evidence/README.md) |

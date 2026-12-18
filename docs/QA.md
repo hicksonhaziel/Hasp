@@ -1,12 +1,18 @@
 # Verification history
 
+## December 18 · Android check-in
+
+The [final demo](https://youtu.be/6YDOnkwzcDA) shows a team-run check-in on CKB testnet. The guest approved 2 SUSD in Hasp’s browser wallet and scanned the host’s rotating venue QR with an Android phone. The [receipt and live room](https://youtu.be/6YDOnkwzcDA?t=83) show a release, one arrival and 0 SUSD collected.
+
+This covers one guest device. Earlier entries describe what was verified on their respective dates. The staff scanner, other device families and third-party wallets need separate checks.
+
 ## December 18 · Laptop and wallet checks
 
 The production build, workspace type checks, 70 tests and isolated host account suite passed. The production dependency audit reported one low advisory. The evidence verifier checked five earlier chain transactions. These checks used a fresh PostgreSQL container and a loopback mail inbox.
 
 - **Wallet.** Chrome 150 created and reopened an encrypted vault with a virtual CTAP2 passkey and PRF. Unit tests checked the device preference, cancelled unlock, mismatched credential, unsupported PRF and invalid invoice deadlines. The browser controls which providers it offers. No personal passkey or funded wallet was used.
 - **Check-in.** Separate host and guest profiles completed free admission at 390 × 844 and 1366 × 768. The mobile run used **Copy venue code** on the authenticated host screen. The desktop run disabled the clipboard API in the test browser and exercised manual selection. Both entered the code through the guest form, rejected an invalid code, accepted the current code and blocked a duplicate. The live room counted one arrival in each event. No camera was used.
-- **Limits.** A missing route left the HUSD reservation awaiting confirmation. The free receipt proves attendance only. The last recorded hosted hold and release remains the [December 16 run](../evidence/hosted-checkin-dec16.json).
+- **Limits.** A missing route left the HUSD reservation awaiting confirmation. The free receipt proves attendance only. For the separate hosted HUSD hold and release, see the [December 16 run](../evidence/hosted-checkin-dec16.json).
 
 ## December 17 · Quest 3 branch rehearsal
 
@@ -36,13 +42,13 @@ node tests/e2e/seat-recovery.mjs
 
 Compare engine actions to the wrapped receiver RPC log by payment hash. Expect Received then Cancelled for check-in and early cancellation, Received then Paid for a confirmed forfeit. Verify no duplicate arrival or extra payout. Run again with new seats only after reconciliation. Keep raw logs private. The short no-show scenario exercises the minimum hold. Separately rehearse an event longer than that minimum before relying on the new settlement window.
 
-For the **browser** recording, restart with sandbox flags off. Set `NEXT_PUBLIC_FIBER_HOST` to the dedicated WSS hostname before building the web app and replace both hub pins as described in [local setup](LOCAL_SETUP.md#add-real-testnet-payments). Configure the API grant budget with `HASP_WALLET_GRANTS` and supply `HASP_UDT_ISSUER_KEY` only through the operator secret store for the matching test issuer. Use separate verified accounts. Follow the [shot list](JUDGE_WALKTHROUGH.md#record-one-payment). Use the same guest profile for a second seat to reuse the channel. Label any grant and distinguish the passkey payer from the scripted payer.
+For a **browser wallet** rehearsal, restart with sandbox flags off. Set `NEXT_PUBLIC_FIBER_HOST` to the dedicated WSS hostname before building the web app and replace both hub pins as described in [local setup](LOCAL_SETUP.md#add-real-testnet-payments). Configure the API grant budget with `HASP_WALLET_GRANTS` and supply `HASP_UDT_ISSUER_KEY` only through the operator secret store for the matching test issuer. Use separate verified accounts. Follow the [payment walkthrough](JUDGE_WALKTHROUGH.md#repeat-the-payment-on-testnet). Use the same guest profile for a second seat to reuse the channel. Label any grant and distinguish the passkey payer from the scripted payer.
 
 ## December 17 · Current deployment
 
 The [evidence register](../evidence/README.md) supersedes older availability notes. Railway hosts the API and three nodes. PostgreSQL runs on Supabase. The December 16 browser rehearsal on www.hasp.lol reached a confirmed HUSD release, and separate node tests verified CKB and SUSD. Resend reported a delivered sign-in email. The laptop stack is retired.
 
-On December 17 the hosted boundary script passed all eight checks. A local production web build at 375 × 812 showed no horizontal overflow on the landing, Trust and ticket index routes. The footer appeared on the first two only. The Trust outcome selector responded to a change. The physical camera and independent wallet remain open.
+On December 17 the hosted boundary script passed all eight checks. A local production web build at 375 × 812 showed no horizontal overflow on the landing, Trust and ticket index routes. The footer appeared on the first two only. The Trust outcome selector responded to a change. That run did not exercise a physical camera or independent wallet.
 
 ~~~sh
 node tests/e2e/hosted-boundary.mjs
@@ -94,7 +100,7 @@ Apply migration 007 before serving profile or artwork requests. The local accoun
 
 - In Chrome, open Edit profile on the organiser dashboard and My tickets. Save a photo and name, reload and remove the photo. Demo profiles stay in this browser. Signed-in accounts share their personal profile across both views. Use Team → Organisation profile for public branding.
 - In New event → Details, choose a JPG, PNG or WebP up to 10 MB. Reload the draft. In the live room, replace the flyer and open the public event and an issued ticket again. Remove the flyer and check that the default illustration returns.
-- The local demo rehearsal covered draft recovery, published flyer changes and an existing ticket. Public page widths checked were 320, 360, 390, 768 and 1280 CSS pixels. Physical camera testing remains open.
+- The local demo rehearsal covered draft recovery, published flyer changes and an existing ticket. Public page widths checked were 320, 360, 390, 768 and 1280 CSS pixels. This rehearsal did not exercise the camera.
 
 Removing a public image clears its reference. Unreferenced artwork still occupies database storage. Account for shared references from duplicated events before purging unused images.
 
@@ -124,7 +130,7 @@ Run `HASP_CHECKIN=staff node tests/e2e/seat-recovery.mjs` against a dedicated te
 
 In Chrome at 320, 390, 768 and 1280 CSS pixels, open a staff link created in the demo live room, paste it into the staff entrance and use the keyboard to open the scanner. With reduced motion enabled, verify the camera-denied message, manual entry, invalid input, offline and online actions, then end the shift and reload. Confirm the entrance returns. Offline scans live in the open tab until sent. Closing or reloading loses unsent scans. The staff link itself remains valid until expiry.
 
-Open /trust and use the keyboard to switch between check-in, cancellation and a missed event. The controls and the staff screens passed the local width checks. A physical phone scan and delivery on a deployed network remain open.
+Open /trust and use the keyboard to switch between check-in, cancellation and a missed event. The controls and the staff screens passed the local width checks. These local checks did not cover staff scanning on a physical phone or delivery on a deployed network.
 
 Queue positions are relative to guests still waiting. Filtering the roster to one name preserves the guest's full queue position. Closing the event excludes people who never received a place from the registration count. The queue rehearsal checks the guest ticket, filtered roster and final report together.
 
@@ -185,7 +191,7 @@ The production startup rehearsal checks that /health returns just a boolean and 
 Run `node tests/e2e/payout-session.mjs` for the 15-minute sign-in gate and `HASP_PAYOUT_LIMIT_HUSD=10 node tests/e2e/phase2-full.mjs` for the local payment rehearsal. The older session retained account access but both payout routes required a new sign-in. The funded run reconciled six commitments without drift or outstanding holds. The budget test covers the exact limit, one base unit over, an unset value and an incorrect asset. The 10 HUSD value is a local fixture only.
 
 ### D14-05b · Judging rehearsal
-The [organiser criteria](https://talk.nervos.org/t/show-me-the-use-case-fiber-network-product-hackathon-announcement/11371) cover user experience, usefulness, technical quality, Fiber relevance, market viability, documentation and future development. Lead with the one-seat workshop story. Show the original guest cancelling, the next guest accepting, the live deposit, the door scan and the release receipt. Show the host the recovered attendance count. Identify the Hasp-operated test payer on screen. Demonstrate the no-show outcome separately. Keep scripted results separate from workshop interviews or adoption evidence. Provide private repository access and a tested setup path for judges.
+The original one-seat rehearsal tested a waitlist handoff using a Hasp-operated test payer. The [final demo](https://youtu.be/6YDOnkwzcDA?t=108) illustrates its results separately from the Android guest’s payment. See the [review guide](JUDGING_REVIEW.md) for the public code, test instructions and scope of each result.
 
 ### D15-03 · Workshop guest and host paths
 Chrome on loopback displayed the public flyer, host room, report and venue screen at 390 px. The guest flow also opened and closed the flyer before reserving. A separate rehearsal routed the dev web app to an isolated API and real Fiber nodes, with a virtual camera. The guest locked 2 HUSD, staff scanned offline, and reconnecting confirmed one arrival, a released receipt and zero remaining holds. The local Patch Club invitation was left empty. Public HTTPS, a physical scan and an independent paying wallet still need separate verification.

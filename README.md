@@ -1,22 +1,26 @@
 # Hasp
 
-**Refundable seat deposits for free workshops on Nervos Fiber Network**
+**Seat deposits for free workshops on Nervos Fiber Network**
 
-[Try the walkthrough](https://www.hasp.lol/trust) · [Open Hasp](https://www.hasp.lol/) · [Run locally](#local-setup) · [Payment evidence](#what-we-verified) · [Architecture](#architecture) · [Roadmap](docs/ROADMAP.md)
+A workshop can have a full guest list and still have unused kits. With Hasp, guests reserve a seat with a deposit that the organiser never collects if they check in. An early cancellation gives someone on the waitlist a chance to attend.
 
-A workshop can have a full guest list and an unused kit. With Hasp, a guest can reserve a seat with a Fiber hold. Checking in releases the hold, and cancelling early lets someone on the waitlist take the seat.
+**[Watch the demo on YouTube · Free When You Show Up](https://youtu.be/6YDOnkwzcDA)** · [Try the walkthrough](https://www.hasp.lol/trust) · [Open Hasp](https://www.hasp.lol/) · [Run locally](#local-setup)
 
 ## Review the demo
 
-| Start here | What to check |
-| --- | --- |
-| [Public walkthrough](https://www.hasp.lol/trust) | Select **I check in**, **I cancel** and **I miss it**. No login, reservation or payment occurs. |
-| [Recorded Fiber payment](evidence/README.md#follow-one-hosted-deposit) | Match the 2 HUSD hold to the [receipt](docs/images/guest.png). The receiver reported `Received` and then `Cancelled`. |
-| [Live interface](https://www.hasp.lol/#events) | An active invitation, verified account, funded route and host are needed for the full deposit flow. The pictured synth workshop has ended. |
-| [Local rehearsal](#6-run-a-free-check-in) | Use two browser profiles to publish, reserve and check in without a wallet. |
+Follow the organiser on the left and the guest’s Android phone on the right. Both are using Hasp on CKB testnet.
 
-> [!NOTE]
-> Hasp uses **CKB testnet**. HUSD is a test token with no redemption value. The homepage animation illustrates a booking. The [judge walkthrough](docs/JUDGE_WALKTHROUGH.md) explains how to verify an actual payment.
+| Jump to | What to watch for |
+| --- | --- |
+| [0:34 · Invitation](https://youtu.be/6YDOnkwzcDA?t=34) | The guest reviews the cancellation cutoff and no-show rules before reserving a seat. |
+| [0:49 · Fiber hold](https://youtu.be/6YDOnkwzcDA?t=49) | The guest unlocks the browser wallet with a passkey and approves **2 SUSD**. Hasp waits for the receiving node to confirm the hold before issuing the pass. |
+| [1:10 · Check-in](https://youtu.be/6YDOnkwzcDA?t=70) | The guest scans the rotating venue QR. The phone shows the release and the host sees one arrival. |
+| [1:30 · Receipt](https://youtu.be/6YDOnkwzcDA?t=90) | **Cancelled** refers to the Fiber invoice. The check-in stands, the host collected **0 SUSD** and no refund payment was needed. |
+| [1:48 · Waitlist](https://youtu.be/6YDOnkwzcDA?t=108) | An animation shows a [separate HUSD rehearsal](evidence/seat-recovery-dec15.json). A recovered seat counts only when the replacement checks in. |
+
+The payment and scan were real. The edit shortens sign-in and channel setup. The route diagram illustrates how the payment travels. The filmed event has ended. The [interactive guide](https://www.hasp.lol/trust) lets you explore all three outcomes without an account or funds.
+
+[Repeat the demo](docs/JUDGE_WALKTHROUGH.md) · [Payment evidence](#what-we-verified) · [Architecture](#architecture) · [Roadmap](docs/ROADMAP.md)
 
 ![Hasp event discovery during the pocket synth rehearsal](docs/images/home.png)
 
@@ -46,7 +50,7 @@ The host can distinguish **a waitlist offer**, **a confirmed replacement** and *
 | The invitation | The receipt |
 | --- | --- |
 | ![Workshop invitation showing the deposit, rules and name field](docs/images/invite.png) | ![Hosted rehearsal receipt showing 2 HUSD released and nothing collected](docs/images/guest.png) |
-| A guest sees the terms before signing in. | A separate hosted rehearsal reached a confirmed release. |
+| A guest sees the terms before signing in. | This receipt comes from the December 16 Chrome test with 2 HUSD. The Android video uses 2 SUSD. |
 
 [Guest guide](https://www.hasp.lol/trust) · [Phone checklist](docs/PHONE_TEST.md) · [Hosted walkthrough](docs/JUDGE_WALKTHROUGH.md)
 
@@ -66,7 +70,7 @@ pnpm --version
 docker compose version
 ```
 
-The repository is private. Sign in to GitHub with an account that has access. If pnpm is missing, run `npm install --global pnpm@9.15.0`. Run the remaining commands from the repository root.
+If pnpm is missing, run `npm install --global pnpm@9.15.0`. Run the remaining commands from the repository root.
 
 ### 2. Install dependencies and create local settings
 
@@ -217,14 +221,15 @@ The [engine](packages/engine/src/state-machine.ts) defines legal transitions. Th
 
 | Test | Result | Evidence |
 | --- | --- | --- |
-| Hosted 2 HUSD check-in | A new browser node placed a hold through the hub. Venue-code check-in cancelled it before collection. Zero payouts. | [Hosted run](evidence/hosted-checkin-dec16.json) · [CKB funding transaction](https://pudge.explorer.nervos.org/transaction/0x65cfe1511df44e54988abf6684996c1955a1cc8b5068f6270fae9113a9844236) |
+| Android guest · December 18 | The guest scanned the venue QR and released a 2 SUSD hold. The host recorded one check-in and collected 0 SUSD. | [Scan](https://youtu.be/6YDOnkwzcDA?t=70) · [Receipt](https://youtu.be/6YDOnkwzcDA?t=90) |
+| Chrome guest · December 16 | A new browser node placed a 2 HUSD hold through the hub. Venue-code check-in cancelled it before collection. Zero payouts. | [Hosted run](evidence/hosted-checkin-dec16.json) · [CKB funding transaction](https://pudge.explorer.nervos.org/transaction/0x65cfe1511df44e54988abf6684996c1955a1cc8b5068f6270fae9113a9844236) |
 | One-seat handoff | One replacement arrived. Both deposits were released. | [Before, confirmed and after](evidence/seat-recovery-dec15.json) |
 | No-show | A local real-node run reached `FORFEITED`. Public settlement controls are restricted. | [Both outcomes](evidence/raw/e2e-walking-skeleton.json) |
 | Other assets | Native CKB and SUSD reached `Received` and `Cancelled` in node tests. RUSD invoice creation and cancellation only. | [RPC summary](evidence/deposit-assets-dec16.json) |
 
-**Test conditions.** The hosted run used QA accounts, a virtual passkey in Chrome and manual entry of a rotating venue code. All four screenshots came from the running app.
+**Test conditions.** The December 16 test used QA accounts, a virtual passkey and manual code entry. Its [payment hash and funding transaction](evidence/README.md#follow-one-hosted-deposit) belong to that HUSD run. The Android demo uses a separate testnet invoice. The homepage animation illustrates booking.
 
-**Still open.** Physical camera testing, a third-party wallet, a funded RUSD route and an independent organiser pilot.
+**Still open.** Testing on additional phones, an independent Fiber wallet, a funded RUSD route and an outside organiser pilot.
 
 ## Verification and development
 
@@ -280,6 +285,8 @@ The next milestone is a host choosing to run a second workshop. Test willingness
 
 ## Team and review access
 
-The [private repository](https://github.com/hicksonhaziel/Hasp) is maintained under [hicksonhaziel](https://github.com/hicksonhaziel). Reviewers need GitHub access to inspect the code and evidence. Public visitors can use the [hosted interface](https://www.hasp.lol/) without repository access. The [documentation index](docs/README.md) links to security, deployment and pilot materials.
+Hickson Haziel built the application and Fiber integration. Jesse (Billionaire Dev) led organiser outreach. Both spoke with workshop organisers.
+
+The [source code](https://github.com/hicksonhaziel/Hasp), [evidence register](evidence/README.md) and [documentation](docs/README.md) are public. You can [try a free local check-in](#6-run-a-free-check-in) without a funded Fiber channel.
 
 [Judging guide](docs/JUDGING_REVIEW.md) · [Market and acquisition](docs/MARKET_AND_GTM.md) · [Pilot worksheet](docs/PILOT_KIT.md) · [Roadmap](docs/ROADMAP.md) · [Credits](docs/CREDITS.md)

@@ -1,4 +1,4 @@
-# Feature inventory and priorities · December 17
+# Feature inventory and priorities · December 18
 
 The hosted check-in establishes that a browser can lock and release a deposit. The next question is whether the confirmation step helps a host fill a room at an acceptable cost to guests.
 
@@ -6,8 +6,8 @@ The hosted check-in establishes that a browser can lock and release a deposit. T
 
 | Area | Working evidence | Partial or unverified |
 |---|---|---|
-| Guest entry | Public [walkthrough](https://www.hasp.lol/trust) without login. Local email sign-in, free ticket, cancellation and typed check-in. | No open hosted sample at review time. Verify current invitations and funding before sharing a live link. |
-| Guest payment | [Hosted HUSD](../evidence/hosted-checkin-dec16.json) with a browser node, operator grant and virtual passkey. [Early release](../evidence/browser-wallet-dec16.json) tested separately. | Physical camera, independent payer and recovery across devices remain unverified. PRF, gateway, funding and liquidity constrain onboarding. |
+| Guest entry | Public [walkthrough](https://www.hasp.lol/trust) without login. Local email sign-in, free ticket, cancellation and typed check-in. | The filmed event has ended. Verify current invitations and funding before sharing a live link. |
+| Guest payment | [Android demo](https://youtu.be/6YDOnkwzcDA?t=49) with a 2 SUSD hold and venue QR scan. [Chrome test](../evidence/hosted-checkin-dec16.json) with 2 HUSD and manual entry. [Early release](../evidence/browser-wallet-dec16.json) tested separately. | Independent wallet compatibility, camera permissions on other devices and recovery across devices remain open. |
 | Host operations | Local publication, retry, staff permissions, branding, waitlist mail and ticket recovery. [Replacement arrival](../evidence/seat-recovery-dec15.json) measured separately. | An offer or confirmed seat alone cannot count as a recovered arrival. Door staffing and repeat use need field observation. |
 | Fiber controls | Receiver verifies hold, cancellation and settlement. [Recorded node tests](../evidence/README.md) cover HUSD, CKB and SUSD with different payers. Engine guards expiry. | RUSD lacks a funded proof. New settlement timing passed engine tests only. The operator controls resolution and the host supplies attendance. |
 | Service readiness | Public status and private RPC boundary, redacted evidence and reconciliation tools. | Status cannot prove route balance. Recovery, independent review, operator response and availability under load remain open. |
@@ -15,7 +15,7 @@ The hosted check-in establishes that a browser can lock and release a deposit. T
 
 ## Priorities in order
 
-**P0 · Before recording.** Secure a dedicated funded route, a test host, a separate guest and reviewer access. Verify that a new guest sees the invitation without pairing and can identify the amount and cutoff. Capture the same invoice reaching Received then Cancelled, a released ticket and a single arrival. Repeat with another seat. Keep the guide available if a live step fails.
+**First pilot.** Recruit a host with a real waitlist. Check funding and available channel liquidity before publishing the invitation. Track where guests need help and compare turnout against a similar workshop with reminders alone.
 
 | Next decision | Work | Evidence needed to proceed |
 |---|---|---|

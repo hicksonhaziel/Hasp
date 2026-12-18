@@ -16,4 +16,6 @@ Use a separate Fiber testnet wallet with matching xUDT support, sufficient liqui
 
 ## Evidence boundary
 
-The [hosted Chrome rehearsal](../evidence/hosted-checkin-dec16.json) used a virtual authenticator and typed the venue code. The [local camera scenario](../tests/e2e/door-browser.mjs) uses a virtual camera. Physical permission prompts and third-party wallet compatibility remain unverified. Never publish an active QR, session cookie or email address.
+The [Android demo](https://youtu.be/6YDOnkwzcDA?t=70) shows the guest scanning the venue QR and releasing a 2 SUSD hold. The [Chrome rehearsal](../evidence/hosted-checkin-dec16.json) used a virtual authenticator and typed code for 2 HUSD. The [staff scanner test](../tests/e2e/door-browser.mjs) used a virtual camera to read a guest ticket.
+
+Repeat permission refusal and recovery on other devices. Independent wallet compatibility remains unverified. Never publish an active QR, session cookie or email address.
